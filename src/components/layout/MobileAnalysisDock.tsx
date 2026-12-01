@@ -105,7 +105,7 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
       {/* 手數導航列（放大字體與觸控目標，符合手機端閱讀與單手操作準則） */}
       {showNavBar && (
         <div
-          className="flex items-center gap-1.5 min-w-0"
+          className="flex shrink-0 items-center gap-1.5 min-w-0"
           role="group"
           aria-label={isEn ? 'Move navigation' : '手數導航'}
           data-mobile-move-nav="true"
@@ -162,7 +162,7 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
 
       {/* 手機版精簡勝率狀態列（僅顯示目前勝率與目差，不繪製曲線以節省空間並避免棋盤重排閃爍） */}
       <div
-        className="w-full rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 flex flex-col gap-1.5"
+        className="w-full shrink-0 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 flex flex-col gap-1.5"
         data-mobile-winrate-bar="true"
       >
         <div className="flex items-center justify-between gap-2 min-w-0 min-h-6">
@@ -197,7 +197,7 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
       </div>
 
       {/* KaTrain 核心分析快捷列（其餘進階設定收斂至 Drawer） */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={toggleAnalysisMode}
