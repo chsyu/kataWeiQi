@@ -1,0 +1,67 @@
+# Project Rules: Mobile-First PWA Go App (Based on Sir-Teo/web-katrain)
+
+## 1. 專案願景與核心架構原則
+本專案基於開源專案 `Sir-Teo/web-katrain(https://github.com/Sir-Teo/web-katrain)` 進行二次開發，目標是打造一款**完全離線運行、無獨立後端伺服器**的跨平台圍棋 PWA（支援 iPhone Safari WebGPU 與 macOS 桌機瀏覽器）。
+- **技術棧**：React + TypeScript + Vite + Tailwind CSS + TensorFlow.js (WebGPU/WebGL) + PWA (`vite-plugin-pwa`)。
+- **設計優先級**：Mobile-First（優先優化 iPhone 單手與雙指觸控體驗），並透過 CSS 斷點（`md:` / `lg:`）支援 Mac 寬螢幕多欄專業分析佈局。
+- **語言規範**：所有新增的 UI 介面文字、錯誤提示與程式碼註解一律使用**繁體中文**。
+
+---
+
+## 2. 底層運算與核心禁區（嚴格保護，切勿破壞）
+在修改程式碼時，必須嚴格區分「核心引擎層」與「應用介面層」：
+
+### 【禁區 A】神經網路特徵提取與推論管道（`src/engine/` 相關張量與模型檔）
+- **絕對禁止隨意修改** KataGo 輸入特徵張量（Input Features / Spatial & Global 22-channel 矩陣構造邏輯）、對稱性變換（Symmetry transforms）以及 TensorFlow.js 模型推論（`model.execute` / `predict`）的張量維度與記憶體釋放（`tf.tidy` / `.dispose()`）。
+- 任何張量未正確 `.dispose()` 都會導致 iPhone Safari WebGPU 記憶體溢出（OOM）閃退，新增功能時若涉及模型呼叫，必須確保零記憶體洩漏。
+
+### 【禁區 B】圍棋規則與 SGF 樹狀狀態機（`src/game/` 與 `src/sgf/`）
+- 完整保留原有的圍棋規則判定（氣數計算、提子、禁著點、打劫 Ko 狀態追蹤）與 `GameNode` 雙向樹狀結構。
+- 擴充新功能（如死活題、拍照匯入）時，**必須透過呼叫既有的 `Game` / `GameNode` 標準方法**來建立分支或設定初始盤面（`AB` / `AW` 屬性），禁止繞過規則引擎直接修改底層棋盤二維陣列。
+
+### 【安全擴充區】MCTS 搜索器（`mcts.ts` / 搜索迴圈）
+- 允許為支援「自訂死活題解題」擴充 MCTS 參數，但必須保持向後相容（預設為全盤標準模式）：
+  - 新增可選參數 `allowedMoves?: Set<string>`（限定搜索座標集合）與 `overrideKomi?: number`（死活題預設設為 `0`）。
+  - 當 `allowedMoves` 存在時，僅在根節點與子節點擴展合法著手（Legal Moves）時過濾出位於該集合內的座標（保留 Pass），**不可更動 UCB1 / PUCT 公式權重與價值網路（Value Head）評估邏輯**。
+
+---
+
+## 3. 資料持久化與離線快取規範（`src/store/`）
+- **使用者偏好設定（`localStorage`）**：
+  - 建立統一的 `useSettingsStore`（建議搭配 Zustand `persist` 中介軟體）儲存於 `localStorage`。
+  - 涵蓋項目：棋盤木紋/配色主題、落子確認開關（手機防誤觸預設開啟）、AI 預設思考次數（iPhone 預設建議 150–300 visits 以防過熱，Mac 可設 800+）、音效開關、模型權重選擇。
+- **題庫與棋譜資料庫（`IndexedDB`）**：
+  - 使用 `Dexie.js` 封裝 `IndexedDB`，建立以下資料表：
+    1. `tsumego_collections` & `tsumego_problems`：儲存內建與使用者匯入的 SGF 死活題庫、正解路徑與作答紀錄（正確/錯誤次數、最後練習時間）。
+    2. `scanned_games`：儲存拍照辨識後的棋譜 SGF、原始裁切縮圖與 AI 勝負分析快照。
+- **AI 模型權重快取（PWA Offline）**：
+  - 確保 TensorFlow.js 模型檔（`model.json` 與權重分片 `.bin`）透過 Service Worker 或瀏覽器 `Cache API` 快取於本機，支援斷網離線載入。
+
+---
+
+## 4. 新增三大核心功能實作規範
+
+### 功能一：手機端 PWA 與防誤觸互動棋盤（`src/components/board/`）
+- **觸控優化**：在手機螢幕（寬度小於 `768px`）下，棋盤必須支援：
+  1. **點擊預覽 + 二次確認落子**（第一次點擊顯示半透明預覽子，再次點擊同點或按確認鈕才正式落子，避免手指遮擋誤觸）。
+  2. **雙指縮放與平移（Pinch-to-Zoom & Pan）**，方便在手機上操作 19 路棋盤局部細節。
+- **桌機適配**：在寬螢幕（`>= 1024px`）自動切換為三欄式佈局（左側資訊與題庫、中央主棋盤、右側勝率走勢圖與變化樹），並支援鍵盤左右方向鍵（`ArrowLeft` / `ArrowRight`）切換手數。
+
+### 功能二：死活題庫與「自訂題目 AI 求解」（`src/features/tsumego/`）
+- **題庫播放模式**：解析 SGF 中的 `AB`（黑子）、`AW`（白子）與分支註解（如 `C[RIGHT]` 或 `C[正解]`）。使用者落子後，系統自動比對 SGF 分支樹給予應手；若走出題庫外變化，可一鍵切換為「呼叫本機 AI 驗證變化」。
+- **自訂死活擺題模式（Editor Mode）**：
+  - 提供工具列：擺黑子、擺白子、擦除、設定先手方（黑先/白先），以及**「框選解題區域（Select Region）」**工具。
+  - 點擊「AI 求解」時，將目前盤面轉為初始狀態，並將框選的座標範圍轉為 `allowedMoves`、貼目設為 `0` 傳入本機 MCTS 引擎，即時顯示 AI 算出的正解序列與變化圖。
+
+### 功能三：棋譜拍照識別與勝負分析（`src/features/scanner/`）
+- **純前端影像處理管線**（嚴禁依賴外部 API）：
+  1. 呼叫 `<input type="file" accept="image/*" capture="environment" />` 或相機串流取得棋盤照片。
+  2. **互動式四點透視校正（Perspective Transform）**：在 Canvas 上提供 4 個可拖曳的角點控制柄（支援局部放大鏡輔助對準棋盤四角），利用單應性矩陣（Homography）將傾斜棋盤拉正為標準正方形影像。
+  3. **網格採樣與棋子分類**：將拉正影像切分為 $19 \times 19$ 網格（支援切換 9 路 / 13 路），針對每個交叉點周圍區域計算亮度、色度對比或呼叫輕量級分類器，判定為 `BLACK`、`WHITE` 或 `EMPTY`，並允許使用者手動點擊修正誤判棋子。
+  4. **一鍵導入分析**：確認盤面後，生成標準 SGF 載入主棋盤，自動觸發本機 KataGo 進行**勝率評估**、**目差計算**與**領地歸屬（Ownership Map）死活點目視覺化**。
+
+---
+
+## 5. Cursor 開發協作指令習慣
+- 每次修改前，先用簡短條列說明「預計修改的檔案路徑」與「是否會觸及核心引擎層」。
+- 優先保持元件小而美（單一檔案不超過 300 行），將複雜數學運算（如透視變換矩陣、MCTS 區域過濾）抽離為獨立的純函式（Pure Functions）放在 `src/utils/` 中，方便單元測試。
