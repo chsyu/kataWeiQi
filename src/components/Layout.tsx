@@ -7,6 +7,7 @@ import { AnalysisCommandBar } from './AnalysisCommandBar';
 import { EditToolbar } from './EditToolbar';
 import { ManualScorePanel } from './ManualScorePanel';
 import type { GameInfoValues, AiConfigValues, TimerConfigValues } from './NewGameModal';
+import type { PhotoBoardImportOptions } from './PhotoBoardModal';
 import { downloadSgfFromTree, formatSgfDate, generateSgfFromTree, getImportedSgfNameFromProperties, parseSgf, type KaTrainSgfExportOptions } from '../utils/sgf';
 import { copyBoardImage, downloadBoardImage } from '../utils/boardImageExport';
 import { buildShareUrl, decodeSgfFromFragment, hasSgfFragment, MAX_SHARE_FRAGMENT_LENGTH, MAX_SHARE_URL_LENGTH } from '../utils/shareLink';
@@ -2496,7 +2497,8 @@ export const Layout: React.FC = () => {
     setIsPasteSgfOpen(true);
   }, [handleOpenSgfFromText]);
 
-  const handlePhotoBoardImport = async (sgfText: string) => {
+  const handlePhotoBoardImport = async (sgfText: string, options?: PhotoBoardImportOptions) => {
+    const isZh = resolveUiLanguage(useGameStore.getState().settings.appLocale) === 'zh-TW';
     try {
       const parsed = parseSgf(sgfText);
       if (!(await prepareForGameReplacement())) return;
@@ -2504,10 +2506,22 @@ export const Layout: React.FC = () => {
       setLoadedLibraryFile(null);
       navigateStart();
       markCurrentGameCleanAndClearAutoSave();
+      // "Import & analyze" on the photo board: the same toggle the dock's
+      // AI 分析 button uses, so the engine path and the stop button are shared.
+      // Guarded so an already-running analysis is not switched off.
+      const analyze = !!options?.analyze;
+      if (analyze && !useGameStore.getState().isAnalysisMode) {
+        useGameStore.getState().toggleAnalysisMode();
+      }
       closePhotoBoard();
-      toast('Imported board position.', 'success');
+      toast(
+        analyze
+          ? (isZh ? '已匯入盤面，開始 AI 分析。' : 'Imported board position. Analysis started.')
+          : (isZh ? '已匯入盤面。' : 'Imported board position.'),
+        'success'
+      );
     } catch (error) {
-      toast(withFailureReason('Failed to import board position.', error), 'error');
+      toast(withFailureReason(isZh ? '匯入盤面失敗。' : 'Failed to import board position.', error), 'error');
     }
   };
 
@@ -2515,25 +2529,37 @@ export const Layout: React.FC = () => {
     stones: Array<{ x: number; y: number; player: Player }>,
     scannedBoardSize: number
   ) => {
+    const isZh = resolveUiLanguage(useGameStore.getState().settings.appLocale) === 'zh-TW';
     if (scannedBoardSize !== boardSize) {
-      toast(`Photo board is ${scannedBoardSize}x${scannedBoardSize}; current board is ${boardSize}x${boardSize}.`, 'error');
+      toast(
+        isZh
+          ? `拍照辨識為 ${scannedBoardSize}x${scannedBoardSize}，目前棋盤為 ${boardSize}x${boardSize}。`
+          : `Photo board is ${scannedBoardSize}x${scannedBoardSize}; current board is ${boardSize}x${boardSize}.`,
+        'error'
+      );
       return;
     }
     const changed = applySetupStones(stones);
     if (changed === 0) {
-      toast('No new photo board stones to add.', 'info');
+      toast(isZh ? '沒有可新增的拍照辨識棋子。' : 'No new photo board stones to add.', 'info');
       return;
     }
     closePhotoBoard();
-    toast(`Added ${changed} setup stone${changed === 1 ? '' : 's'} from photo board.`, 'success');
+    toast(
+      isZh
+        ? `已從拍照辨識加入 ${changed} 顆擺子。`
+        : `Added ${changed} setup stone${changed === 1 ? '' : 's'} from photo board.`,
+      'success'
+    );
   };
 
   const handlePhotoBoardPlayMove = async (x: number, y: number) => {
+    const isZh = resolveUiLanguage(useGameStore.getState().settings.appLocale) === 'zh-TW';
     const beforeNodeId = useGameStore.getState().currentNode.id;
     playMove(x, y);
     const after = useGameStore.getState();
     if (after.currentNode.id === beforeNodeId) {
-      toast('Could not play photo board move.', 'error');
+      toast(isZh ? '無法下出拍照辨識的這一手。' : 'Could not play photo board move.', 'error');
       return;
     }
     closePhotoBoard();

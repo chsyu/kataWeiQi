@@ -6312,7 +6312,10 @@
       aspect-ratio: auto !important;
     }
 
-    [data-photo-board-footer='true'][data-photo-board-empty='true'] button:disabled {
+    /* Disabled actions are hidden until there is something to act on, except
+       the import/analyze button: it stays visible so the user can see where
+       analysis starts, and its title says what is still missing. */
+    [data-photo-board-footer='true'][data-photo-board-empty='true'] button:disabled:not([data-photo-board-import='true']) {
       display: none;
     }
 

@@ -2518,7 +2518,7 @@ async function main() {
          * prints on it: the desktop File menu item reads "Board from photo"
          * and the mobile Tools sheet reads "Photo Board".
          */
-        const PHOTO_BOARD_LABELS = ['Board from photo', 'Photo Board'];
+        const PHOTO_BOARD_LABELS = ['Board from photo', 'Photo Board', '拍照辨識棋盤'];
         const findPhotoBoardButton = (scope = document) => {
           for (const label of PHOTO_BOARD_LABELS) {
             const button = findButtonByLabel(label, scope);
@@ -3025,7 +3025,7 @@ async function main() {
           const waitForAutoTrace = async (dialog) => {
             for (let i = 0; i < 90; i++) {
               const status = dialog.querySelector('[data-photo-board-auto-trace-status="true"]');
-              if ((status?.textContent || '').includes('Auto traced')) return status;
+              if ((status?.textContent || '').includes('已自動辨識')) return status;
               await waitForFrames(1);
             }
             return null;
@@ -3056,7 +3056,7 @@ async function main() {
             const tracePanel = dialog.querySelector('[data-photo-board-panel="trace"]');
             tracePanel?.scrollIntoView({ block: 'center', inline: 'nearest' });
             await waitForFrames(2);
-            const traceToolGroup = tracePanel?.querySelector('[aria-label="Trace tool"]') || null;
+            const traceToolGroup = tracePanel?.querySelector('[aria-label="標記工具"]') || null;
             const grid = tracePanel?.querySelector('[data-photo-board-trace-grid="true"]') || null;
             if (!tracePanel) failures.push('trace panel missing');
             if (!traceToolGroup) failures.push('trace tool group missing');
@@ -3100,10 +3100,10 @@ async function main() {
             if (!autoTraceStatus) failures.push('auto trace status missing');
             const blackTracePoint = grid.querySelector('[data-photo-board-index="' + blackIndex + '"]');
             const whiteTracePoint = grid.querySelector('[data-photo-board-index="' + whiteIndex + '"]');
-            if (!((blackTracePoint?.getAttribute('aria-label') || '').includes('black'))) {
+            if (!((blackTracePoint?.getAttribute('aria-label') || '').includes('黑子'))) {
               failures.push('auto trace missing black stone at synthetic point');
             }
-            if (!((whiteTracePoint?.getAttribute('aria-label') || '').includes('white'))) {
+            if (!((whiteTracePoint?.getAttribute('aria-label') || '').includes('白子'))) {
               failures.push('auto trace missing white stone at synthetic point');
             }
             const importButton = dialog.querySelector('[data-photo-board-import="true"]');
@@ -3130,7 +3130,8 @@ async function main() {
               if (importedStones[blackIndex] !== 'B') failures.push('photo board import missing traced black stone');
               if (importedStones[whiteIndex] !== 'W') failures.push('photo board import missing traced white stone');
             }
-            const importedToast = await waitForToastText('Imported board position.');
+            // Import is "匯入並分析", so the toast also says analysis started.
+            const importedToast = await waitForToastText('已匯入盤面');
             importedToast?.querySelector('.notification-toast-close')?.click();
             await waitForFrames(2);
           } catch (error) {

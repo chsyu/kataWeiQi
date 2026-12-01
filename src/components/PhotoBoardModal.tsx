@@ -19,7 +19,6 @@ import type { BoardSize, BoardState, Player } from '../types';
 import { BOARD_SIZES } from '../utils/boardSize';
 import {
   PHOTO_BOARD_IMAGE_ACCEPT,
-  PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE,
   buildPhotoBoardSetupSgf,
   computePhotoBoardDelta,
   findPhotoBoardMoveDelta,
@@ -48,6 +47,8 @@ import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { isTextEntryTarget } from '../utils/keyboardTarget';
 import { detectCameraAvailability, type CameraAvailability } from '../utils/cameraAvailability';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
+import { resolveUiLanguage } from '../utils/uiText';
+import { useGameStore } from '../store/gameStore';
 import {
   areCornersUsable,
   CORNER_LABELS,
@@ -59,9 +60,14 @@ import {
 } from '../utils/photoBoardCorners';
 import { CameraCaptureModal } from './CameraCaptureModal';
 
+export interface PhotoBoardImportOptions {
+  /** Start KataGo analysis as soon as the position is loaded. */
+  analyze?: boolean;
+}
+
 interface PhotoBoardModalProps {
   onClose: () => void;
-  onImportSgf: (sgf: string) => void | Promise<void>;
+  onImportSgf: (sgf: string, options?: PhotoBoardImportOptions) => void | Promise<void>;
   onAddSetupStones?: (stones: Array<{ x: number; y: number; player: Player }>, boardSize: BoardSize) => void | Promise<void>;
   onPlayMove?: (x: number, y: number) => void | Promise<void>;
   defaultBoardSize: BoardSize;
@@ -79,20 +85,11 @@ type MobilePhotoBoardTab = 'photo' | 'trace';
 const makeEmptyStones = (boardSize: BoardSize): PhotoBoardStone[] =>
   Array.from({ length: boardSize * boardSize }, () => null);
 
-const stoneLabel = (stone: PhotoBoardStone): string => {
-  if (stone === 'black') return 'black';
-  if (stone === 'white') return 'white';
-  return 'empty';
-};
-
 const gtpPoint = (index: number, boardSize: BoardSize): string =>
   photoBoardPointLabel(index % boardSize, Math.floor(index / boardSize), boardSize);
 
-const TRACE_TOOL_KEY_HINTS: Record<TraceTool, string> = {
-  black: '1, B',
-  white: '2, W',
-  erase: '3, E',
-};
+// Same order as CORNER_LABELS: top-left, top-right, bottom-right, bottom-left.
+const CORNER_NAMES_ZH = ['左上', '右上', '右下', '左下'] as const;
 
 export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   onClose,
@@ -106,6 +103,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   initialPhotoFile = null,
   returnFocus,
 }) => {
+  const appLocale = useGameStore((state) => state.settings.appLocale);
+  const isEn = resolveUiLanguage(appLocale) === 'en';
+  // Stable per language so the callbacks below do not churn every render.
+  const t = React.useMemo(() => (zh: string, en: string): string => (isEn ? en : zh), [isEn]);
   const galleryInputRef = React.useRef<HTMLInputElement>(null);
   const cameraInputRef = React.useRef<HTMLInputElement>(null);
   const photoUrlRef = React.useRef<string | null>(null);
@@ -263,20 +264,29 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const hasPhotoAlignmentChanges =
     photoZoom !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0 || photoRotation !== 0;
   const cameraUnavailable = cameraAvailability === 'unavailable' && !liveCameraSupported;
-  const cameraButtonTitle = cameraUnavailable ? 'No camera detected' : 'Take board photo with camera';
-  const clearBoardTitle = canClearBoard ? 'Clear all traced stones' : 'No traced stones to clear';
-  const transformTraceTitle = canTransformTrace ? 'Adjust traced board orientation' : 'Trace stones before transforming the board';
+  const cameraButtonTitle = cameraUnavailable
+    ? t('未偵測到相機', 'No camera detected')
+    : t('用相機拍攝棋盤', 'Take board photo with camera');
+  const clearBoardTitle = canClearBoard
+    ? t('清除所有標記的棋子', 'Clear all traced stones')
+    : t('沒有可清除的標記', 'No traced stones to clear');
+  const transformTraceTitle = canTransformTrace
+    ? t('調整標記盤面的方向', 'Adjust traced board orientation')
+    : t('先標記棋子，才能調整方向', 'Trace stones before transforming the board');
   const importBoardTitle = counts.total === 0
-    ? 'Trace at least one stone to import a board position'
+    ? t('先標記至少一顆棋子，才能匯入盤面', 'Trace at least one stone to import a board position')
     : komi === null
-      ? 'Enter a komi to import a board position'
-      : 'Import traced stones as a new board position';
+      ? t('請輸入貼目，才能匯入盤面', 'Enter a komi to import a board position')
+      : t('匯入標記的盤面，並開始 AI 分析', 'Import the traced position and start AI analysis');
   const addToCurrentTitle =
     counts.total === 0
-      ? 'Trace at least one stone to add it to the current board'
+      ? t('先標記至少一顆棋子，才能加入目前盤面', 'Trace at least one stone to add it to the current board')
       : currentBoardSize !== boardSize
-        ? `Current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}, not ${boardSize}x${boardSize}`
-        : 'Add traced stones as setup stones on the current board';
+        ? t(
+          `目前盤面是 ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}，不是 ${boardSize}x${boardSize}`,
+          `Current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}, not ${boardSize}x${boardSize}`
+        )
+        : t('把標記的棋子加入目前盤面作為擺子', 'Add traced stones as setup stones on the current board');
 
   const choosePhoto = React.useCallback((file: File | undefined) => {
     if (!file) return;
@@ -285,7 +295,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     if (!isPhotoBoardImageFile(file)) {
       setPhotoName('');
       setPhotoUrl(null);
-      setPhotoError(PHOTO_BOARD_UNSUPPORTED_IMAGE_MESSAGE);
+      setPhotoError(t('棋盤照片必須是 JPG、PNG、WebP 或 BMP。', 'Board photos must be JPG, PNG, WebP, or BMP.'));
       return;
     }
 
@@ -294,11 +304,12 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     if (!objectUrl) {
       setPhotoName('');
       setPhotoUrl(null);
-      setPhotoError('Photo preview is unavailable in this browser.');
+      setPhotoError(t('此瀏覽器無法預覽照片。', 'Photo preview is unavailable in this browser.'));
       return;
     }
+
     photoUrlRef.current = objectUrl;
-    setPhotoName(file.name || 'Camera photo');
+    setPhotoName(file.name || t('相機照片', 'Camera photo'));
     setPhotoUrl(objectUrl);
     setPhotoUnderlay(true);
     setPhotoZoom(1);
@@ -306,13 +317,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setPhotoOffsetY(0);
     setPhotoRotation(0);
     setAutoTraceStatus(null);
-    // Land on the photo you just chose, not on the empty grid beside it. This
-    // read 'trace' from when the photo panel was only a preview; it now holds
-    // the corner handles, which is the step that comes before tracing and the
-    // one a phone photo actually needs. Auto trace still moves to the grid
-    // afterwards, so the order is choose, align, trace, review.
+    // Land on the photo you just chose, not on the empty grid beside it. The
+    // corner handles come before tracing, and Auto trace lives on this tab too,
+    // so the order is choose, align, auto trace, review.
     setMobileTab('photo');
-  }, []);
+  }, [t]);
 
   const handlePhotoInputChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     choosePhoto(event.target.files?.[0]);
@@ -514,7 +523,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const autoTracePhoto = React.useCallback(async () => {
     if (!photoUrl) return;
     setIsAutoTracing(true);
-    setAutoTraceStatus('Reading photo...');
+    setAutoTraceStatus(t('讀取照片中…', 'Reading photo...'));
     try {
       const corners =
         cornerFractions && photoNatural && areCornersUsable(cornerFractions)
@@ -528,15 +537,27 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       setMobileTab('trace');
       setAutoTraceStatus(
         result.total > 0
-          ? `Auto traced ${result.total} stone${result.total === 1 ? '' : 's'}. Review before importing.`
-          : 'No stones detected. Trace manually or adjust the photo.'
+          ? t(
+            `已自動辨識 ${result.total} 顆棋子，匯入前請先檢查。`,
+            `Auto traced ${result.total} stone${result.total === 1 ? '' : 's'}. Review before importing.`
+          )
+          : t(
+            '沒有偵測到棋子。請手動標記，或調整照片與角點後再試。',
+            'No stones detected. Trace manually or adjust the photo.'
+          )
       );
     } catch (error) {
-      setAutoTraceStatus(error instanceof Error ? error.message : 'Could not auto trace this photo.');
+      // The recognizer's own messages are developer-facing English; the user
+      // gets a localized line and the detail stays in the console.
+      console.warn('Photo board auto trace failed', error);
+      setAutoTraceStatus(t(
+        '無法自動辨識這張照片，請調整角點後再試，或手動標記。',
+        'Could not auto trace this photo. Adjust the corners or trace manually.'
+      ));
     } finally {
       setIsAutoTracing(false);
     }
-  }, [autoTraceSensitivity, boardSize, cornerFractions, photoNatural, photoUrl]);
+  }, [autoTraceSensitivity, boardSize, cornerFractions, photoNatural, photoUrl, t]);
 
   const updateAutoTraceSensitivity = (value: number) => {
     const next = Math.max(0, Math.min(100, Number.isFinite(value) ? value : DEFAULT_PHOTO_BOARD_RECOGNITION_SENSITIVITY));
@@ -556,7 +577,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setPhotoRotation(0);
   };
 
-  const importBoard = () => {
+  const importBoard = (analyze: boolean) => {
     if (komi === null) return;
     const sgf = buildPhotoBoardSetupSgf({
       boardSize,
@@ -565,7 +586,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       nextPlayer,
       sourceName: photoName,
     });
-    void onImportSgf(sgf);
+    void onImportSgf(sgf, { analyze });
   };
 
   const addToCurrent = () => {
@@ -577,6 +598,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     if (!onPlayMove || !playMoveDelta) return;
     void onPlayMove(playMoveDelta.x, playMoveDelta.y);
   };
+
+  const stoneLabel = (stone: PhotoBoardStone): string => {
+    if (stone === 'black') return t('黑子', 'black');
+    if (stone === 'white') return t('白子', 'white');
+    return t('空', 'empty');
+  };
+  const playerLabel = (player: Player): string => (player === 'black' ? t('黑', 'Black') : t('白', 'White'));
 
   const toolButtonClass = (active: boolean) => [
     'min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors',
@@ -624,6 +652,12 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       : 'border-[var(--ui-danger)] bg-[var(--ui-danger)] text-white',
   ].join(' ');
 
+  const autoTraceStatusNode = autoTraceStatus ? (
+    <span className="basis-full text-xs font-medium text-[var(--ui-text-muted)]" data-photo-board-auto-trace-status="true">
+      {autoTraceStatus}
+    </span>
+  ) : null;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-0 mobile-safe-inset mobile-safe-area-bottom md:p-2 lg:p-4">
       {cameraCaptureOpen && (
@@ -641,12 +675,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         aria-labelledby="photo-board-title"
       >
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-3 py-2 sm:px-4 sm:py-3">
-          <h2 id="photo-board-title" className="text-lg font-semibold text-[var(--ui-text)]">Photo Board</h2>
+          <h2 id="photo-board-title" className="text-lg font-semibold text-[var(--ui-text)]">{t('拍照辨識棋盤', 'Photo Board')}</h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            aria-label="Close photo board"
+            aria-label={t('關閉拍照辨識', 'Close photo board')}
+            title={t('關閉拍照辨識', 'Close photo board')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -663,8 +698,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               data-photo-board-mobile-tab="photo"
             >
               <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">1</span>
-              <span>Photo</span>
-              {photoUrl && <span className="rounded-full bg-[var(--ui-success-soft)] px-1.5 py-0.5 text-[0.625rem] text-[var(--ui-success)]">set</span>}
+              <span>{t('照片', 'Photo')}</span>
+              {photoUrl && <span className="rounded-full bg-[var(--ui-success-soft)] px-1.5 py-0.5 text-[0.625rem] text-[var(--ui-success)]">{t('已選', 'set')}</span>}
             </button>
             <button
               type="button"
@@ -675,7 +710,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               data-photo-board-mobile-tab="trace"
             >
               <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">2</span>
-              <span>Trace</span>
+              <span>{t('盤面', 'Trace')}</span>
               <span className="rounded-full bg-[var(--ui-surface)] px-1.5 py-0.5 text-[0.625rem] text-[var(--ui-text-muted)]">{counts.total}</span>
             </button>
           </div>
@@ -693,23 +728,25 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={openCameraSource}
                 disabled={cameraUnavailable}
-                aria-label={cameraUnavailable ? 'No camera detected for board photo' : 'Take board photo with camera'}
+                aria-label={cameraUnavailable
+                  ? t('未偵測到可拍照的相機', 'No camera detected for board photo')
+                  : t('用相機拍攝棋盤', 'Take board photo with camera')}
                 title={cameraButtonTitle}
                 data-photo-board-camera-state={cameraAvailability}
                 data-photo-board-live-camera={liveCameraSupported}
               >
                 <span className="flex items-center justify-center gap-2">
-                  <FaCamera /> {cameraUnavailable ? 'No camera' : 'Camera'}
+                  <FaCamera /> {cameraUnavailable ? t('無相機', 'No camera') : t('拍照', 'Camera')}
                 </span>
               </button>
               <button
                 type="button"
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
                 onClick={() => galleryInputRef.current?.click()}
-                aria-label="Choose board photo file"
-                title="Choose board photo file"
+                aria-label={t('選擇棋盤照片檔案', 'Choose board photo file')}
+                title={t('選擇棋盤照片檔案', 'Choose board photo file')}
               >
-                <span className="flex items-center justify-center gap-2"><FaFolderOpen /> Photo</span>
+                <span className="flex items-center justify-center gap-2"><FaFolderOpen /> {t('選擇照片', 'Photo')}</span>
               </button>
               <input
                 ref={cameraInputRef}
@@ -732,7 +769,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 className="rounded-lg border border-[var(--ui-warning)] bg-[var(--ui-warning-soft)] px-3 py-2 text-xs font-medium text-[var(--ui-warning)]"
                 data-photo-board-camera-unavailable="true"
               >
-                No camera detected.
+                {t('未偵測到相機。', 'No camera detected.')}
               </div>
             )}
 
@@ -742,7 +779,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   <img
                     ref={photoImgRef}
                     src={photoUrl}
-                    alt={photoName || 'Board photo'}
+                    alt={photoName || t('棋盤照片', 'Board photo')}
                     onLoad={handlePhotoLoad}
                     className="h-auto max-h-[42dvh] w-full object-contain"
                   />
@@ -791,7 +828,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                             className="absolute grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
                             style={{ left: point.x, top: point.y, touchAction: 'none' }}
                             data-photo-board-corner={index}
-                            aria-label={`${CORNER_LABELS[index]} board corner`}
+                            aria-label={t(`${CORNER_NAMES_ZH[index]}角點`, `${CORNER_LABELS[index]} board corner`)}
                             onPointerDown={(event) => {
                               event.preventDefault();
                               // Capture keeps the drag alive when the pointer
@@ -855,7 +892,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 >
                   <div className="grid place-items-center gap-2 text-center">
                     <FaCamera size={28} aria-hidden="true" />
-                    <span>No board photo selected</span>
+                    <span>{t('尚未選擇棋盤照片', 'No board photo selected')}</span>
                   </div>
                 </div>
               )}
@@ -869,31 +906,85 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 aria-atomic="true"
                 data-photo-board-photo-error="true"
               >
-                <span className="sr-only">Error: </span>
+                <span className="sr-only">{t('錯誤：', 'Error: ')}</span>
                 {photoError}
               </div>
             )}
             {photoUrl && cornerFractions ? (
               <p className="text-xs ui-text-muted" data-photo-board-corner-hint="true">
-                Drag the four corners onto the board&apos;s outside lines, then Auto trace. A photo
-                taken at an angle needs this; one taken square to the board usually does not.
+                {t(
+                  '把四個角點拖到棋盤外框線上，再按「自動辨識」。斜拍的照片需要這一步；正面拍的通常不用。',
+                  "Drag the four corners onto the board's outside lines, then Auto trace. A photo taken at an angle needs this; one taken square to the board usually does not."
+                )}
               </p>
             ) : null}
-            {photoUrl && photoName ? (
-              <div
-                className="flex min-w-0 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs"
-                data-photo-board-source-name="true"
+
+            {/* Auto trace lives here, on the photo step, so it is reachable
+                straight after choosing and aligning the photo. On a phone the
+                trace grid is the other tab, and this button used to sit there. */}
+            <div className="flex flex-wrap items-center gap-2" data-photo-board-auto-row="true">
+              <button
+                type="button"
+                className="min-h-11 flex-1 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-4 py-2 text-sm font-semibold text-[var(--ui-accent-contrast)] disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!photoUrl || isAutoTracing}
+                onClick={() => void autoTracePhoto()}
+                title={photoUrl
+                  ? t('依照對齊後的照片自動辨識棋子', 'Auto trace stones from an aligned board photo')
+                  : t('請先選擇棋盤照片', 'Choose a board photo before auto tracing')}
+                data-photo-board-auto-trace="true"
               >
-                <span className="shrink-0 font-semibold text-[var(--ui-text-muted)]">Source</span>
-                <span className="min-w-0 truncate font-mono text-[var(--ui-text)]" title={photoName}>
+                <span className="inline-flex items-center gap-2">
+                  <FaMagic aria-hidden="true" /> {isAutoTracing ? t('辨識中…', 'Tracing...') : t('自動辨識', 'Auto trace')}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!photoUrl || !photoNatural}
+                onClick={resetCorners}
+                title={t('把四個角點放回原本的位置', 'Put the four board corners back where they started')}
+                data-photo-board-reset-corners="true"
+              >
+                {t('重設角點', 'Reset corners')}
+              </button>
+              <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)]">
+                <span>{t('靈敏度', 'Sensitivity')}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={autoTraceSensitivity}
+                  onChange={(event) => updateAutoTraceSensitivity(Number.parseInt(event.target.value || '0', 10))}
+                  className="min-h-11 w-28 accent-[var(--ui-accent)]"
+                  aria-label={t('自動辨識靈敏度', 'Auto trace sensitivity')}
+                  title={t(
+                    '數值越低，越不會誤判弱的棋子；數值越高，會找出更多候選點',
+                    'Lower detects fewer weak stones; higher detects more candidates'
+                  )}
+                  data-photo-board-auto-trace-sensitivity="true"
+                />
+                <span className="w-8 text-right text-xs ui-text-faint" data-photo-board-auto-trace-sensitivity-value="true">
+                  {autoTraceSensitivity}%
+                </span>
+              </label>
+              {autoTraceStatusNode}
+            </div>
+
+            <div className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs">
+              <span className="font-semibold text-[var(--ui-text-muted)]">{t('來源', 'Source')}</span>
+              {photoUrl && photoName ? (
+                <span className="ml-2 min-w-0 truncate font-mono text-[var(--ui-text)]" title={photoName} data-photo-board-source-name="true">
                   {photoName}
                 </span>
-              </div>
-            ) : null}
+              ) : (
+                <span className="ml-2 text-[var(--ui-text-faint)]">{t('未選擇', 'None')}</span>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1 text-sm">
-                <span className="ui-text-muted">Board</span>
+                <span className="ui-text-muted">{t('棋盤', 'Board')}</span>
                 <select
                   value={boardSize}
                   onChange={(event) => updateBoardSize(Number(event.target.value) as BoardSize)}
@@ -905,7 +996,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 </select>
               </label>
               <label className="space-y-1 text-sm">
-                <span className="ui-text-muted">Komi</span>
+                <span className="ui-text-muted">{t('貼目', 'Komi')}</span>
                 <input
                   type="number"
                   step="0.5"
@@ -915,12 +1006,12 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   className="min-h-11 w-full rounded-lg border ui-input px-3 py-2 text-[var(--ui-text)]"
                 />
                 {komi === null && (
-                  <span className="block text-[0.6875rem] text-[var(--ui-danger)]">Enter a komi, such as 6.5.</span>
+                  <span className="block text-[0.6875rem] text-[var(--ui-danger)]">{t('請輸入貼目，例如 6.5。', 'Enter a komi, such as 6.5.')}</span>
                 )}
               </label>
             </div>
 
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Next player">
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('下一手顏色', 'Next player')}>
               {(['black', 'white'] as Player[]).map((player) => (
                 <button
                   key={player}
@@ -929,7 +1020,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   className={toolButtonClass(nextPlayer === player)}
                   onClick={() => setNextPlayer(player)}
                 >
-                  {player === 'black' ? 'Black next' : 'White next'}
+                  {player === 'black' ? t('黑下一手', 'Black next') : t('白下一手', 'White next')}
                 </button>
               ))}
             </div>
@@ -940,17 +1031,17 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             className={[mobileTab === 'trace' ? 'min-w-0 space-y-3' : 'hidden min-w-0 space-y-3 md:block'].join(' ')}
             data-photo-board-panel="trace"
           >
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Trace tool">
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('標記工具', 'Trace tool')}>
               <button
                 type="button"
                 aria-pressed={tool === 'black'}
                 className={toolButtonClass(tool === 'black')}
                 onClick={() => setTraceTool('black')}
-                title={`Trace black stones (${TRACE_TOOL_KEY_HINTS.black})`}
+                title={t('標記黑子（1 或 B）', 'Trace black stones (1, B)')}
                 aria-keyshortcuts="1 B"
               >
                 <span className="inline-flex items-center gap-2">
-                  <span className="h-4 w-4 rounded-full bg-black ring-1 ring-white/30" aria-hidden="true" /> Black
+                  <span className="h-4 w-4 rounded-full bg-black ring-1 ring-white/30" aria-hidden="true" /> {t('黑子', 'Black')}
                 </span>
               </button>
               <button
@@ -958,11 +1049,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 aria-pressed={tool === 'white'}
                 className={toolButtonClass(tool === 'white')}
                 onClick={() => setTraceTool('white')}
-                title={`Trace white stones (${TRACE_TOOL_KEY_HINTS.white})`}
+                title={t('標記白子（2 或 W）', 'Trace white stones (2, W)')}
                 aria-keyshortcuts="2 W"
               >
                 <span className="inline-flex items-center gap-2">
-                  <span className="h-4 w-4 rounded-full bg-white ring-1 ring-black/25" aria-hidden="true" /> White
+                  <span className="h-4 w-4 rounded-full bg-white ring-1 ring-black/25" aria-hidden="true" /> {t('白子', 'White')}
                 </span>
               </button>
               <button
@@ -970,10 +1061,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 aria-pressed={tool === 'erase'}
                 className={toolButtonClass(tool === 'erase')}
                 onClick={() => setTraceTool('erase')}
-                title={`Erase traced stones (${TRACE_TOOL_KEY_HINTS.erase})`}
+                title={t('清除標記（3 或 E）', 'Erase traced stones (3, E)')}
                 aria-keyshortcuts="3 E"
               >
-                <span className="inline-flex items-center gap-2"><FaEraser /> Erase</span>
+                <span className="inline-flex items-center gap-2"><FaEraser /> {t('橡皮擦', 'Erase')}</span>
               </button>
             </div>
 
@@ -981,81 +1072,44 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               <button
                 type="button"
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!photoUrl || isAutoTracing}
-                onClick={() => void autoTracePhoto()}
-                title={photoUrl ? 'Auto trace stones from an aligned board photo' : 'Choose a board photo before auto tracing'}
-                data-photo-board-auto-trace="true"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <FaMagic aria-hidden="true" /> {isAutoTracing ? 'Tracing...' : 'Auto trace'}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!photoUrl || !photoNatural}
-                onClick={resetCorners}
-                title="Put the four board corners back where they started"
-                data-photo-board-reset-corners="true"
-              >
-                Reset corners
-              </button>
-              <button
-                type="button"
-                className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!canUseCurrentBoard}
                 onClick={useCurrentBoard}
                 title={
                   canUseCurrentBoard
-                    ? `Copy ${currentBoardStoneCount} current stone${currentBoardStoneCount === 1 ? '' : 's'} into the trace grid`
-                    : 'No current stones to copy'
+                    ? t(
+                      `把目前盤面的 ${currentBoardStoneCount} 顆棋子複製到標記格`,
+                      `Copy ${currentBoardStoneCount} current stone${currentBoardStoneCount === 1 ? '' : 's'} into the trace grid`
+                    )
+                    : t('目前盤面沒有棋子', 'No current stones to copy')
                 }
               >
                 <span className="inline-flex items-center gap-2">
-                  <FaLayerGroup aria-hidden="true" /> Use current
+                  <FaLayerGroup aria-hidden="true" /> {t('沿用目前盤面', 'Use current')}
                 </span>
               </button>
-              <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)]">
-                <span>Sensitivity</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={autoTraceSensitivity}
-                  onChange={(event) => updateAutoTraceSensitivity(Number.parseInt(event.target.value || '0', 10))}
-                  className="min-h-11 w-28 accent-[var(--ui-accent)]"
-                  aria-label="Auto trace sensitivity"
-                  title="Lower detects fewer weak stones; higher detects more candidates"
-                  data-photo-board-auto-trace-sensitivity="true"
-                />
-                <span className="w-8 text-right text-xs ui-text-faint" data-photo-board-auto-trace-sensitivity-value="true">
-                  {autoTraceSensitivity}%
-                </span>
-              </label>
               {currentBoardStoneCount > 0 && (
                 <span className="text-xs font-medium text-[var(--ui-text-muted)]">
-                  {currentBoardStoneCount} current stone{currentBoardStoneCount === 1 ? '' : 's'}
+                  {t(`目前盤面有 ${currentBoardStoneCount} 顆棋子`, `${currentBoardStoneCount} current stone${currentBoardStoneCount === 1 ? '' : 's'}`)}
                 </span>
               )}
-              {autoTraceStatus && (
-                <span className="basis-full text-xs font-medium text-[var(--ui-text-muted)]" data-photo-board-auto-trace-status="true">
+              {autoTraceStatus ? (
+                <span className="basis-full text-xs font-medium text-[var(--ui-text-muted)]" data-photo-board-auto-trace-status-copy="true">
                   {autoTraceStatus}
                 </span>
-              )}
+              ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Trace board transforms">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('標記盤面方向', 'Trace board transforms')}>
               <button
                 type="button"
                 className={traceTransformButtonClass}
                 disabled={!canTransformTrace}
                 onClick={() => transformTrace('rotate-left')}
                 title={transformTraceTitle}
-                aria-label="Rotate traced board left"
+                aria-label={t('標記盤面向左轉', 'Rotate traced board left')}
                 data-photo-board-transform="rotate-left"
               >
-                <span className="inline-flex items-center gap-1.5"><FaUndo aria-hidden="true" /> Rotate L</span>
+                <span className="inline-flex items-center gap-1.5"><FaUndo aria-hidden="true" /> {t('左轉', 'Rotate L')}</span>
               </button>
               <button
                 type="button"
@@ -1063,10 +1117,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 disabled={!canTransformTrace}
                 onClick={() => transformTrace('rotate-right')}
                 title={transformTraceTitle}
-                aria-label="Rotate traced board right"
+                aria-label={t('標記盤面向右轉', 'Rotate traced board right')}
                 data-photo-board-transform="rotate-right"
               >
-                <span className="inline-flex items-center gap-1.5"><FaRedo aria-hidden="true" /> Rotate R</span>
+                <span className="inline-flex items-center gap-1.5"><FaRedo aria-hidden="true" /> {t('右轉', 'Rotate R')}</span>
               </button>
               <button
                 type="button"
@@ -1074,10 +1128,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 disabled={!canTransformTrace}
                 onClick={() => transformTrace('flip-horizontal')}
                 title={transformTraceTitle}
-                aria-label="Flip traced board horizontally"
+                aria-label={t('標記盤面水平翻轉', 'Flip traced board horizontally')}
                 data-photo-board-transform="flip-horizontal"
               >
-                <span className="inline-flex items-center gap-1.5"><FaArrowsAltH aria-hidden="true" /> Flip H</span>
+                <span className="inline-flex items-center gap-1.5"><FaArrowsAltH aria-hidden="true" /> {t('水平翻', 'Flip H')}</span>
               </button>
               <button
                 type="button"
@@ -1085,21 +1139,23 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 disabled={!canTransformTrace}
                 onClick={() => transformTrace('flip-vertical')}
                 title={transformTraceTitle}
-                aria-label="Flip traced board vertically"
+                aria-label={t('標記盤面垂直翻轉', 'Flip traced board vertically')}
                 data-photo-board-transform="flip-vertical"
               >
-                <span className="inline-flex items-center gap-1.5"><FaArrowsAltV aria-hidden="true" /> Flip V</span>
+                <span className="inline-flex items-center gap-1.5"><FaArrowsAltV aria-hidden="true" /> {t('垂直翻', 'Flip V')}</span>
               </button>
               <button
                 type="button"
                 className={traceTransformButtonClass}
                 disabled={!canTransformTrace}
                 onClick={swapTraceColors}
-                title={canTransformTrace ? 'Swap traced black and white stones' : 'Trace stones before swapping colors'}
-                aria-label="Swap traced stone colors"
+                title={canTransformTrace
+                  ? t('交換標記的黑白棋子', 'Swap traced black and white stones')
+                  : t('先標記棋子，才能交換顏色', 'Trace stones before swapping colors')}
+                aria-label={t('交換標記棋子顏色', 'Swap traced stone colors')}
                 data-photo-board-transform="swap-colors"
               >
-                <span className="inline-flex items-center gap-1.5"><FaExchangeAlt aria-hidden="true" /> Swap</span>
+                <span className="inline-flex items-center gap-1.5"><FaExchangeAlt aria-hidden="true" /> {t('換色', 'Swap')}</span>
               </button>
             </div>
 
@@ -1110,11 +1166,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="text-[0.6875rem] font-semibold uppercase tracking-wide ui-text-faint">
-                    Current diff
+                    {t('與目前盤面的差異', 'Current diff')}
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="text-xs ui-text-faint">
-                      {canCompareCurrentBoard ? `${deltaCounts.total} change${deltaCounts.total === 1 ? '' : 's'}` : 'Size mismatch'}
+                      {canCompareCurrentBoard
+                        ? t(`${deltaCounts.total} 處變更`, `${deltaCounts.total} change${deltaCounts.total === 1 ? '' : 's'}`)
+                        : t('棋盤大小不同', 'Size mismatch')}
                     </div>
                     <button
                       type="button"
@@ -1122,10 +1180,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                       onClick={() => setShowDeltaOverlay((value) => !value)}
                       disabled={!canCompareCurrentBoard || deltaCounts.total === 0}
                       aria-pressed={showDeltaOverlay}
-                      title={showDeltaOverlay ? 'Hide diff markers' : 'Show diff markers'}
+                      title={showDeltaOverlay ? t('隱藏差異標記', 'Hide diff markers') : t('顯示差異標記', 'Show diff markers')}
                       data-photo-board-delta-toggle="true"
                     >
-                      Overlay {showDeltaOverlay ? 'on' : 'off'}
+                      {t(`疊層${showDeltaOverlay ? '開' : '關'}`, `Overlay ${showDeltaOverlay ? 'on' : 'off'}`)}
                     </button>
                   </div>
                 </div>
@@ -1133,21 +1191,21 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   <div className="grid gap-2">
                     <div
                       className="flex flex-wrap items-center gap-2 text-[0.6875rem] font-medium text-[var(--ui-text-muted)]"
-                      aria-label="Photo board diff legend"
+                      aria-label={t('拍照辨識差異圖例', 'Photo board diff legend')}
                       data-photo-board-delta-legend="true"
                     >
                       <span className="inline-flex items-center gap-1">
                         <span className={deltaLegendMarkerClass('added')} aria-hidden="true">+</span>
-                        Added in trace
+                        {t('標記多出的棋子', 'Added in trace')}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <span className={deltaLegendMarkerClass('removed')} aria-hidden="true">-</span>
-                        Missing from trace
+                        {t('標記缺少的棋子', 'Missing from trace')}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {deltaCounts.total === 0 && (
-                        <span className={deltaChipClass('matched')}>Matched</span>
+                        <span className={deltaChipClass('matched')}>{t('一致', 'Matched')}</span>
                       )}
                       {deltaCounts.addedBlack > 0 && (
                         <span className={deltaChipClass('added')}>{deltaCountLabel('added', 'black', deltaCounts.addedBlack)}</span>
@@ -1163,21 +1221,27 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                       )}
                       {playMoveDelta && (
                         <span className={deltaChipClass('move')}>
-                          Move {playMoveDelta.player === 'black' ? 'B' : 'W'} {gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize)}
+                          {t(
+                            `落子 ${playMoveDelta.player === 'black' ? '黑' : '白'} ${gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize)}`,
+                            `Move ${playMoveDelta.player === 'black' ? 'B' : 'W'} ${gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize)}`
+                          )}
                         </span>
                       )}
                     </div>
                     {deltaSummary.items.length > 0 && (
                       <div
                         className="flex flex-wrap gap-1"
-                        aria-label="Changed intersections"
+                        aria-label={t('變更的交叉點', 'Changed intersections')}
                         data-photo-board-delta-list="true"
                       >
                         {deltaSummary.items.map((item, index) => (
                           <span
                             key={`${item.type}-${item.player}-${item.x}-${item.y}-${index}`}
                             className={deltaChipClass(item.type)}
-                            title={`${item.type === 'added' ? 'Added' : 'Removed'} ${item.player} at ${item.pointLabel}`}
+                            title={t(
+                              `${item.type === 'added' ? '多出' : '缺少'}${item.player === 'black' ? '黑' : '白'}子於 ${item.pointLabel}`,
+                              `${item.type === 'added' ? 'Added' : 'Removed'} ${item.player} at ${item.pointLabel}`
+                            )}
                             data-photo-board-delta-list-item={item.type}
                             data-photo-board-delta-list-player={item.player}
                           >
@@ -1186,7 +1250,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                         ))}
                         {deltaSummary.hiddenCount > 0 && (
                           <span className={deltaChipClass('matched')} data-photo-board-delta-list-more="true">
-                            +{deltaSummary.hiddenCount} more
+                            {t(`另 ${deltaSummary.hiddenCount} 處`, `+${deltaSummary.hiddenCount} more`)}
                           </span>
                         )}
                       </div>
@@ -1194,7 +1258,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   </div>
                 ) : (
                   <div className="text-xs text-[var(--ui-text-muted)]">
-                    Current board is {currentBoardSize ?? '?'}x{currentBoardSize ?? '?'}.
+                    {t(
+                      `目前盤面為 ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}。`,
+                      `Current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}.`
+                    )}
                   </div>
                 )}
               </div>
@@ -1210,24 +1277,24 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                     onChange={(event) => setPhotoUnderlay(event.target.checked)}
                     className="h-4 w-4 accent-[var(--ui-accent)] disabled:opacity-50"
                   />
-                  Photo under grid
+                  {t('照片疊在格線下', 'Photo under grid')}
                 </label>
                 <label className="ml-auto flex items-center gap-2 text-sm">
-                  <span className="ui-text-muted">Fit</span>
+                  <span className="ui-text-muted">{t('縮放方式', 'Fit')}</span>
                   <select
                     value={photoFit}
                     onChange={(event) => setPhotoFit(event.target.value as PhotoFit)}
                     disabled={!photoUrl || !photoUnderlay}
                     className="min-h-11 ui-input rounded border px-2 py-1 text-sm text-[var(--ui-text)] disabled:opacity-50 desktop-shell:min-h-0"
-                    aria-label="Photo underlay fit"
+                    aria-label={t('照片疊層縮放方式', 'Photo underlay fit')}
                   >
-                    <option value="cover">Cover</option>
-                    <option value="contain">Contain</option>
+                    <option value="cover">{t('填滿', 'Cover')}</option>
+                    <option value="contain">{t('完整顯示', 'Contain')}</option>
                   </select>
                 </label>
               </div>
               <label className="mt-3 grid grid-cols-[auto_minmax(0,1fr)_3rem] items-center gap-2 text-xs">
-                <span className="ui-text-muted">Opacity</span>
+                <span className="ui-text-muted">{t('透明度', 'Opacity')}</span>
                 <input
                   type="range"
                   min={0.15}
@@ -1237,7 +1304,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   disabled={!photoUrl || !photoUnderlay}
                   onChange={(event) => setPhotoOpacity(Number(event.target.value))}
                   className="h-11 w-full accent-[var(--ui-accent)] disabled:opacity-50 lg:h-6"
-                  aria-label="Photo underlay opacity"
+                  aria-label={t('照片疊層透明度', 'Photo underlay opacity')}
                 />
                 <span className="text-right font-mono text-[var(--ui-text-muted)]">
                   {Math.round(photoOpacity * 100)}%
@@ -1245,7 +1312,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               </label>
               <div className="mt-3 grid gap-2" data-photo-board-photo-align="true">
                 <label className="grid grid-cols-[auto_minmax(0,1fr)_3.5rem] items-center gap-2 text-xs">
-                  <span className="ui-text-muted">Zoom</span>
+                  <span className="ui-text-muted">{t('縮放', 'Zoom')}</span>
                   <input
                     type="range"
                     min={1}
@@ -1255,7 +1322,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                     disabled={photoAlignmentDisabled}
                     onChange={(event) => setPhotoZoom(Number(event.target.value))}
                     className="h-11 w-full accent-[var(--ui-accent)] disabled:opacity-50 lg:h-6"
-                    aria-label="Photo underlay zoom"
+                    aria-label={t('照片疊層縮放', 'Photo underlay zoom')}
                     data-photo-board-photo-zoom="true"
                   />
                   <span className="text-right font-mono text-[var(--ui-text-muted)]">
@@ -1264,7 +1331,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 </label>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <label className="grid grid-cols-[auto_minmax(0,1fr)_3rem] items-center gap-2 text-xs">
-                    <span className="ui-text-muted">X</span>
+                    <span className="ui-text-muted">{t('水平', 'X')}</span>
                     <input
                       type="range"
                       min={-50}
@@ -1274,7 +1341,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                       disabled={photoAlignmentDisabled}
                       onChange={(event) => setPhotoOffsetX(Number(event.target.value))}
                       className="h-11 w-full accent-[var(--ui-accent)] disabled:opacity-50 lg:h-6"
-                      aria-label="Photo underlay horizontal position"
+                      aria-label={t('照片疊層水平位置', 'Photo underlay horizontal position')}
                       data-photo-board-photo-offset-x="true"
                     />
                     <span className="text-right font-mono text-[var(--ui-text-muted)]">
@@ -1282,7 +1349,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                     </span>
                   </label>
                   <label className="grid grid-cols-[auto_minmax(0,1fr)_3rem] items-center gap-2 text-xs">
-                    <span className="ui-text-muted">Y</span>
+                    <span className="ui-text-muted">{t('垂直', 'Y')}</span>
                     <input
                       type="range"
                       min={-50}
@@ -1292,7 +1359,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                       disabled={photoAlignmentDisabled}
                       onChange={(event) => setPhotoOffsetY(Number(event.target.value))}
                       className="h-11 w-full accent-[var(--ui-accent)] disabled:opacity-50 lg:h-6"
-                      aria-label="Photo underlay vertical position"
+                      aria-label={t('照片疊層垂直位置', 'Photo underlay vertical position')}
                       data-photo-board-photo-offset-y="true"
                     />
                     <span className="text-right font-mono text-[var(--ui-text-muted)]">
@@ -1306,39 +1373,39 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                     className={traceTransformButtonClass}
                     disabled={photoAlignmentDisabled}
                     onClick={() => rotatePhoto(-90)}
-                    title="Rotate photo underlay left"
-                    aria-label="Rotate photo underlay left"
+                    title={t('將照片疊層向左轉', 'Rotate photo underlay left')}
+                    aria-label={t('將照片疊層向左轉', 'Rotate photo underlay left')}
                     data-photo-board-photo-rotate="left"
                   >
-                    <span className="inline-flex items-center gap-1.5"><FaUndo aria-hidden="true" /> Rotate L</span>
+                    <span className="inline-flex items-center gap-1.5"><FaUndo aria-hidden="true" /> {t('左轉', 'Rotate L')}</span>
                   </button>
                   <button
                     type="button"
                     className={traceTransformButtonClass}
                     disabled={photoAlignmentDisabled}
                     onClick={() => rotatePhoto(90)}
-                    title="Rotate photo underlay right"
-                    aria-label="Rotate photo underlay right"
+                    title={t('將照片疊層向右轉', 'Rotate photo underlay right')}
+                    aria-label={t('將照片疊層向右轉', 'Rotate photo underlay right')}
                     data-photo-board-photo-rotate="right"
                   >
-                    <span className="inline-flex items-center gap-1.5"><FaRedo aria-hidden="true" /> Rotate R</span>
+                    <span className="inline-flex items-center gap-1.5"><FaRedo aria-hidden="true" /> {t('右轉', 'Rotate R')}</span>
                   </button>
                   <button
                     type="button"
                     className={traceTransformButtonClass}
                     disabled={photoAlignmentDisabled || !hasPhotoAlignmentChanges}
                     onClick={resetPhotoAlignment}
-                    title="Reset photo underlay alignment"
-                    aria-label="Reset photo underlay alignment"
+                    title={t('重設照片疊層對齊', 'Reset photo underlay alignment')}
+                    aria-label={t('重設照片疊層對齊', 'Reset photo underlay alignment')}
                     data-photo-board-photo-reset="true"
                   >
-                    Reset
+                    {t('重設', 'Reset')}
                   </button>
                   <span
                     className="ml-auto text-xs font-mono text-[var(--ui-text-muted)]"
                     data-photo-board-photo-rotation="true"
                   >
-                    {photoRotation}deg
+                    {photoRotation}°
                   </span>
                 </div>
               </div>
@@ -1347,7 +1414,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             <div className="mx-auto w-full max-w-[min(78vh,640px)] rounded-lg border border-[var(--ui-border)] bg-[#c89a55] p-2 shadow-inner">
               <div
                 className="relative overflow-hidden rounded border border-black/35 bg-[#d7ad68]"
-                aria-label={`${boardSize} by ${boardSize} trace board`}
+                aria-label={t(`${boardSize}×${boardSize} 標記棋盤`, `${boardSize} by ${boardSize} trace board`)}
               >
                 {photoUrl && photoUnderlay && (
                   <img
@@ -1445,15 +1512,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-lg bg-[var(--ui-surface)] px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Black</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('黑', 'Black')}</div>
                 <div className="text-sm font-semibold">{counts.black}</div>
               </div>
               <div className="rounded-lg bg-[var(--ui-surface)] px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">White</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('白', 'White')}</div>
                 <div className="text-sm font-semibold">{counts.white}</div>
               </div>
               <div className="rounded-lg bg-[var(--ui-surface)] px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Total</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{t('合計', 'Total')}</div>
                 <div className="text-sm font-semibold">{counts.total}</div>
               </div>
             </div>
@@ -1473,7 +1540,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             title={clearBoardTitle}
             data-photo-board-clear="true"
           >
-            <span className="inline-flex items-center gap-2"><FaTrash /> Clear</span>
+            <span className="inline-flex items-center gap-2"><FaTrash /> {t('清除', 'Clear')}</span>
           </button>
           <div className="contents md:flex md:flex-wrap md:items-center md:justify-end md:gap-2">
             <button
@@ -1481,7 +1548,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
               onClick={onClose}
             >
-              Cancel
+              {t('取消', 'Cancel')}
             </button>
             {onPlayMove && (
               <button
@@ -1491,12 +1558,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 onClick={playMove}
                 title={
                   playMoveDelta
-                    ? `Play ${playMoveDelta.player} at ${gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize)}`
-                    : 'Trace exactly one next-player stone to play it as a move'
+                    ? t(
+                      `以${playerLabel(playMoveDelta.player)}下在 ${gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize)}`,
+                      `Play ${playMoveDelta.player} at ${gtpPoint(playMoveDelta.y * boardSize + playMoveDelta.x, boardSize)}`
+                    )
+                    : t('只標記一顆輪到的顏色棋子，即可當成一手下出', 'Trace exactly one next-player stone to play it as a move')
                 }
               >
                 <span className="inline-flex items-center gap-2">
-                  <FaPlay aria-hidden="true" /> Play Move
+                  <FaPlay aria-hidden="true" /> {t('下這一手', 'Play Move')}
                 </span>
               </button>
             )}
@@ -1509,19 +1579,26 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 title={addToCurrentTitle}
               >
                 <span className="inline-flex items-center gap-2">
-                  <FaLayerGroup aria-hidden="true" /> Add to Current
+                  <FaLayerGroup aria-hidden="true" /> {t('加入目前盤面', 'Add to Current')}
                 </span>
               </button>
             )}
+            {/* Always rendered, even before any stone is traced: a disabled
+                button with a reason is what tells the user where the analysis
+                starts. The footer CSS used to hide disabled buttons in the
+                empty state, which left only Cancel on screen. */}
             <button
               type="button"
               className="col-span-2 min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-4 py-2 text-sm font-semibold text-[var(--ui-accent-contrast)] disabled:cursor-not-allowed disabled:opacity-50 md:col-span-1"
               disabled={counts.total === 0 || komi === null}
-              onClick={importBoard}
+              onClick={() => importBoard(true)}
               title={importBoardTitle}
               data-photo-board-import="true"
+              data-photo-board-import-mode="analyze"
             >
-              Import Position
+              <span className="inline-flex items-center gap-2">
+                <FaPlay aria-hidden="true" /> {t('匯入並分析', 'Import & analyze')}
+              </span>
             </button>
           </div>
         </div>
