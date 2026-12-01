@@ -268,13 +268,11 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
         </button>
       </div>
 
-      {/* 候選變化列：開啟分析模式時保留固定最小高度，避免落子後動態出現／消失導致上方棋盤縮放閃爍 */}
-      {isAnalysisMode ? (
-        <div className="min-h-[34px] flex items-center">
+      {/* 候選變化列：僅在開啟 AI 分析模式時顯示，並固定容器高度，避免對局落子時棋盤忽大忽小 */}
+      {isAnalysisMode && (
+        <div className="h-10 w-full flex items-center overflow-hidden" data-mobile-candidate-slot="true">
           <CandidatePvTiles pinnedKey={pinnedCandidateKey} onPin={onPinCandidate} />
         </div>
-      ) : (
-        <CandidatePvTiles pinnedKey={pinnedCandidateKey} onPin={onPinCandidate} />
       )}
     </section>
   );
