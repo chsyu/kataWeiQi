@@ -92,7 +92,6 @@ const HINT_SCALE = 0.98;
 const ALTERNATIVE_HINT_SCALE = 0.82;
 const UNCERTAIN_HINT_SCALE = 0.7;
 const TOP_MOVE_BORDER_COLOR = [10 / 255, 200 / 255, 250 / 255, 1] as const;
-const HINT_TEXT_COLOR = 'black';
 const DOT_URL = publicUrl('katrain/dot.png');
 const INNER_URL = publicUrl('katrain/inner.png');
 const TOPMOVE_URL = publicUrl('katrain/topmove.png');
