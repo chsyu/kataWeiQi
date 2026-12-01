@@ -196,7 +196,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   }, [aiColor]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-2 sm:p-4">
       <div
         className="new-game-modal ui-panel rounded-lg shadow-xl w-full max-w-2xl max-h-[90dvh] overflow-hidden border flex flex-col"
         ref={dialogRef}
@@ -1295,15 +1295,16 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             )}
           </div>
         </div>
-        <div className="new-game-modal-footer px-4 py-3 border-t border-[var(--ui-border)] flex justify-end gap-2 ui-bar">
+        <div className="new-game-modal-footer shrink-0 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-[var(--ui-border)] flex justify-end gap-2 ui-bar">
           <button type="button"
-            className="px-3 py-2 rounded bg-[var(--ui-surface-2)] text-[var(--ui-text)] hover:brightness-110"
+            className="min-h-10 px-4 py-2 rounded bg-[var(--ui-surface-2)] text-[var(--ui-text)] hover:brightness-110 touch-manipulation"
             onClick={onClose}
           >
             {isEn ? 'Cancel' : '取消'}
           </button>
           <button type="button"
-            className="px-3 py-2 rounded ui-accent-bg not-disabled:hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
+            data-new-game-start-button="true"
+            className="min-h-10 px-4 py-2 rounded ui-accent-bg font-semibold not-disabled:hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed touch-manipulation"
             disabled={komi === null}
             title={komi === null ? 'Enter a komi first' : undefined}
             onClick={() =>

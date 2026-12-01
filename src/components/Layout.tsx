@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { setNotificationHeld, useGameStore } from '../store/gameStore';
+import { resolveUiLanguage } from '../utils/uiText';
 import { GoBoard } from './GoBoard';
 import { AnalysisCommandBar } from './AnalysisCommandBar';
 import { EditToolbar } from './EditToolbar';
@@ -4132,6 +4133,18 @@ export const Layout: React.FC = () => {
               after.scheduleAiMove();
             }
             markCurrentGameCleanAndClearAutoSave();
+            if (isMobile) {
+              setMobileTab('board');
+            }
+            useGameStore.setState({
+              notification: {
+                message:
+                  resolveUiLanguage(settings.appLocale) === 'en'
+                    ? `New ${nextBoardSize}×${nextBoardSize} game started (komi ${nextKomi})`
+                    : `已開始新棋局：${nextBoardSize}×${nextBoardSize} · 貼目 ${nextKomi}`,
+                type: 'info',
+              },
+            });
             setIsNewGameOpen(false);
           }}
             defaultKomi={komi}
@@ -4726,7 +4739,7 @@ export const Layout: React.FC = () => {
                     ? 'mobile-board-canvas--edit items-center portrait:pt-2 portrait:pb-44'
                     : scoringMode
                       ? 'mobile-board-canvas--scoring items-center portrait:pt-2 portrait:pb-52'
-                      : 'items-center portrait:py-6',
+                      : 'items-center portrait:py-0.5',
               ].join(' ')}
             >
               <GoBoard

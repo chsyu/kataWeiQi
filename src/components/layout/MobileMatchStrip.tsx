@@ -100,15 +100,15 @@ export const MobileMatchStrip: React.FC<MobileMatchStripProps> = ({
   };
 
   return (
-    <div className="w-full shrink-0 relative flex flex-col gap-1 px-2 pt-0.5" data-mobile-match-strip-wrapper="true">
-      {/* 精簡純文字對局資訊列（移至最上方，節省空間留給下方勝率曲線） */}
+    <div className="w-full shrink-0 relative flex flex-col gap-1 px-2.5 pt-0.5 overflow-x-hidden" data-mobile-match-strip-wrapper="true">
+      {/* 精簡純文字對局資訊列（減少垂直佔位，把最大空間留給 19 路棋盤） */}
       <div
-        className="flex items-center justify-between gap-2 text-[11px] leading-tight text-[var(--ui-text-muted)]"
+        className="flex items-center justify-between gap-1.5 min-w-0 text-[11px] leading-tight text-[var(--ui-text-muted)]"
         role="group"
         aria-label="Match status"
         data-mobile-match-strip="true"
       >
-        <div className="flex items-center gap-2.5 min-w-0 truncate">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
           <span
             className={['inline-flex items-center gap-1 min-w-0 truncate', currentPlayer === 'black' ? 'text-[var(--ui-text)] font-semibold' : ''].join(' ')}
             data-mobile-match-player="black"
@@ -155,22 +155,22 @@ export const MobileMatchStrip: React.FC<MobileMatchStripProps> = ({
         </div>
       </div>
 
-      {/* 對局階段控制列：加大觸控面積，下棋中顯示「悔棋 / 認輸」；開局前或終局後顯示「開始新棋局」 */}
+      {/* 對局階段控制列：精簡高度，把更多空間留給棋盤；下棋中顯示「悔棋 / 認輸」，開局前或終局後顯示「開始新棋局」 */}
       {showActionRow && (
         <div
-          className="flex items-center justify-between gap-2 pb-0.5"
+          className="flex items-center justify-between gap-1.5 pb-0.5"
           data-mobile-match-actions={isInProgress ? 'in-progress' : 'new-game'}
         >
           {isInProgress ? (
-            <div className="flex items-center gap-2 w-full">
+            <div className="flex items-center gap-1.5 w-full">
               {onUndo && (
                 <button
                   type="button"
                   onClick={onUndo}
                   data-mobile-undo-button="true"
-                  className="flex-1 min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] hover:bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors touch-manipulation"
+                  className="flex-1 min-h-8 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] hover:bg-[var(--ui-surface)] px-2.5 py-1 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors touch-manipulation"
                 >
-                  <FaUndo size={12} aria-hidden="true" />
+                  <FaUndo size={11} aria-hidden="true" />
                   <span>{isEn ? 'Undo' : '悔棋'}</span>
                 </button>
               )}
@@ -179,9 +179,9 @@ export const MobileMatchStrip: React.FC<MobileMatchStripProps> = ({
                   type="button"
                   onClick={onResign}
                   data-mobile-resign-button="true"
-                  className="flex-1 min-h-11 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 px-3 py-2 text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors touch-manipulation"
+                  className="flex-1 min-h-8 rounded-md border border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 px-2.5 py-1 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors touch-manipulation"
                 >
-                  <FaFlag size={12} aria-hidden="true" />
+                  <FaFlag size={11} aria-hidden="true" />
                   <span>{isEn ? 'Resign' : '認輸'}</span>
                 </button>
               )}
@@ -193,9 +193,9 @@ export const MobileMatchStrip: React.FC<MobileMatchStripProps> = ({
                   type="button"
                   onClick={onStartNewGame}
                   data-mobile-new-game-button="true"
-                  className="min-h-11 rounded-lg bg-[var(--ui-surface-2)] border border-[var(--ui-border)] text-[var(--ui-text)] hover:bg-[var(--ui-surface)] px-5 py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors touch-manipulation"
+                  className="w-full min-h-8 rounded-md bg-[var(--ui-surface-2)] border border-[var(--ui-border)] text-[var(--ui-text)] hover:bg-[var(--ui-surface)] px-3 py-1 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors touch-manipulation"
                 >
-                  <FaPlay size={12} aria-hidden="true" />
+                  <FaPlay size={10} aria-hidden="true" />
                   <span>{isEn ? 'Start New Game (Players & Strength)' : '開始新棋局（設定黑白與棋力）'}</span>
                 </button>
               )}

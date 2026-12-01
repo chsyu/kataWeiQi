@@ -124,12 +124,12 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
     <section
       aria-label={ui.sectionLabel}
       data-mobile-analysis-dock="true"
-      className="mobile-analysis-dock w-full shrink-0 border-t border-[var(--ui-border)] bg-[var(--ui-panel)] px-2.5 pt-1.5 pb-1.5 flex flex-col gap-1.5"
+      className="mobile-analysis-dock w-full shrink-0 border-t border-[var(--ui-border)] bg-[var(--ui-panel)] px-2 py-1 flex flex-col gap-1 overflow-x-hidden"
     >
-      {/* KaTrain 風格手數導航列（開局 / 前一手 / 目前手數 / 下一手 / 最新手，加大觸控高度） */}
+      {/* KaTrain 風格手數導航列（精簡高度與間距，將更多垂直空間留給 19 路棋盤） */}
       {showNavBar && (
         <div
-          className="flex items-center gap-1.5"
+          className="flex items-center gap-1 min-w-0"
           role="group"
           aria-label={isEn ? 'Move navigation' : '手數導航'}
           data-mobile-move-nav="true"
@@ -141,9 +141,9 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
               disabled={!canNavigateBack}
               aria-label={isEn ? 'First move' : '回到開局'}
               title={isEn ? 'First move' : '回到開局'}
-              className="min-h-10 min-w-10 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
+              className="min-h-8 min-w-8 shrink-0 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
             >
-              <FaStepBackward size={12} aria-hidden="true" />
+              <FaStepBackward size={11} aria-hidden="true" />
             </button>
           )}
           <button
@@ -151,12 +151,12 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
             onClick={onNavigateBack}
             disabled={!canNavigateBack}
             data-mobile-prev-move="true"
-            className="flex-1 min-h-10 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] px-2.5 text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
+            className="flex-1 min-w-0 min-h-8 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] px-2 text-xs font-medium inline-flex items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
           >
-            <FaChevronLeft size={12} aria-hidden="true" />
-            <span>{isEn ? 'Prev' : '前一手'}</span>
+            <FaChevronLeft size={11} aria-hidden="true" />
+            <span className="truncate">{isEn ? 'Prev' : '前一手'}</span>
           </button>
-          <span className="px-2 text-xs font-mono tabular-nums text-[var(--ui-text-muted)] shrink-0">
+          <span className="px-1.5 text-[11px] font-mono tabular-nums text-[var(--ui-text-muted)] shrink-0">
             {isEn ? `Move ${moveNumber}` : `第 ${moveNumber} 手`}
           </span>
           <button
@@ -164,10 +164,10 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
             onClick={onNavigateForward}
             disabled={!canNavigateForward}
             data-mobile-next-move="true"
-            className="flex-1 min-h-10 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] px-2.5 text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
+            className="flex-1 min-w-0 min-h-8 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] px-2 text-xs font-medium inline-flex items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
           >
-            <span>{isEn ? 'Next' : '下一手'}</span>
-            <FaChevronRight size={12} aria-hidden="true" />
+            <span className="truncate">{isEn ? 'Next' : '下一手'}</span>
+            <FaChevronRight size={11} aria-hidden="true" />
           </button>
           {onNavigateEnd && (
             <button
@@ -176,18 +176,18 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
               disabled={!canNavigateForward}
               aria-label={isEn ? 'Last move' : '跳至最新手'}
               title={isEn ? 'Last move' : '跳至最新手'}
-              className="min-h-10 min-w-10 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
+              className="min-h-8 min-w-8 shrink-0 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
             >
-              <FaStepForward size={12} aria-hidden="true" />
+              <FaStepForward size={11} aria-hidden="true" />
             </button>
           )}
         </div>
       )}
 
-      {/* KaTrain 風格即時勝負分析曲線（加大高度，勝率與目差顯示在最後一點上方） */}
+      {/* KaTrain 風格即時勝負分析曲線（精簡高度，讓 19 路棋盤在手機直式畫面盡可能撐滿寬度） */}
       {graphMode !== 'hidden' && (
         <div
-          className="relative h-32 w-full rounded-lg overflow-hidden border border-[var(--ui-border)] bg-[var(--ui-surface)]"
+          className="relative h-16 w-full rounded-md overflow-hidden border border-[var(--ui-border)] bg-[var(--ui-surface)]"
           data-mobile-live-graph="true"
         >
           <ScoreWinrateGraph
