@@ -98,7 +98,7 @@ function deduplicatePoints(points: MokuDetectionPoint[], minDist: number): MokuD
 export function decodeMokuDetections(
   logits: ArrayLike<number>,
   predBoxes: ArrayLike<number>,
-  options: { stoneThreshold?: number; cornerThreshold?: number; ignoreCornerQueries?: boolean } = {}
+  options: { stoneThreshold?: number; cornerThreshold?: number } = {}
 ): MokuDecodedDetections {
   const stoneThreshold = options.stoneThreshold ?? MOKU_DEFAULT_STONE_THRESHOLD;
   const cornerThreshold = options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD;
@@ -131,12 +131,15 @@ export function decodeMokuDetections(
     const cx = predBoxes[i * 4] ?? 0;
     const cy = predBoxes[i * 4 + 1] ?? 0;
 
+    // 角點 class 永遠不當成棋子；query 角點保留作為 corner head 失敗時的備援。
     if (bestClass === MOKU_CLASS_CORNER) {
-      if (options.ignoreCornerQueries) continue;
       if (bestScore >= cornerThreshold) {
         rawCorners.push({ x: cx, y: cy, score: bestScore, classId: bestClass });
       }
-    } else if (bestScore >= stoneThreshold) {
+      continue;
+    }
+
+    if (bestScore >= stoneThreshold) {
       const point: MokuDetectionPoint = { x: cx, y: cy, score: bestScore, classId: bestClass };
       if (bestClass === MOKU_CLASS_BLACK) blackStones.push(point);
       else whiteStones.push(point);
@@ -146,7 +149,7 @@ export function decodeMokuDetections(
   return {
     blackStones,
     whiteStones,
-    // 5% of unit diagonal ≈ 0.05 * √2 ≈ 0.0707；正規化座標用固定分數距離。
+    // 與 Kaya 相同：約影像對角線 5%（正規化座標下以 0.05 近似）。
     corners: deduplicatePoints(rawCorners, 0.05),
   };
 }
@@ -406,12 +409,15 @@ export function buildBoardFromMokuOutputs(
   const decoded = decodeMokuDetections(logits, predBoxes, {
     stoneThreshold: options.stoneThreshold ?? MOKU_DEFAULT_STONE_THRESHOLD,
     cornerThreshold: options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD,
-    ignoreCornerQueries: hasCornerHead,
   });
 
-  const cornerCandidates = hasCornerHead
+  // moku-v4 優先用 corner head；若有效角點不足 2 個，退回 DETR query 角點（與 Kaya 相容備援）。
+  let cornerCandidates = hasCornerHead
     ? decodeCornerPointsHead(options.cornerPoints!, options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD)
     : decoded.corners;
+  if (cornerCandidates.length < 2 && decoded.corners.length >= 2) {
+    cornerCandidates = decoded.corners;
+  }
 
   const corners =
     options.overrideCorners && areCornersUsable(options.overrideCorners)

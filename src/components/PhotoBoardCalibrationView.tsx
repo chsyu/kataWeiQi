@@ -264,11 +264,19 @@ export const PhotoBoardCalibrationView: React.FC<Props> = ({
         />
       ) : null}
 
-      <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-3 pt-8 text-center text-xs text-white">
-        {step === 'corners'
-          ? t('拖動角點使其與棋盤邊緣精確對齊', 'Drag the corners to align with the board edges')
-          : t('點擊交叉點可手動校正棋子', 'Tap intersections to correct stones')}
-      </p>
+      {!corners ? (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/35 px-4">
+          <p className="rounded-full bg-black/70 px-4 py-2 text-sm text-white">
+            {t('AI 正在自動辨識棋盤範圍…', 'AI is detecting the board bounds…')}
+          </p>
+        </div>
+      ) : (
+        <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-3 pt-8 text-center text-xs text-white">
+          {step === 'corners'
+            ? t('拖動角點使其與棋盤邊緣精確對齊', 'Drag the corners to align with the board edges')
+            : t('點擊交叉點可手動校正棋子', 'Tap intersections to correct stones')}
+        </p>
+      )}
     </div>
   );
 };

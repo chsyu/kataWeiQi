@@ -72,7 +72,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   onClose,
   onImportSgf,
   onAddSetupStones,
-  defaultBoardSize,
+  defaultBoardSize: _defaultBoardSize,
   defaultKomi,
   currentBoard,
   currentPlayer,
@@ -90,12 +90,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const autoRecognizedUrlRef = React.useRef<string | null>(null);
   const suppressRemapRef = React.useRef(false);
 
-  const [boardSize, setBoardSize] = React.useState<BoardSize>(defaultBoardSize);
+  // 拍照辨識預設 19 路（與 kayago 相同）；不沿用目前對局的 9/13，以免格線錯位。
+  const [boardSize, setBoardSize] = React.useState<BoardSize>(19);
   const [komiText, setKomiText] = React.useState(() => String(defaultKomi));
   const komi = parseKomiInput(komiText);
   const [nextPlayer, setNextPlayer] = React.useState<Player>(() => currentPlayer ?? 'black');
   const [tool, setToolState] = React.useState<TraceTool>(currentPlayer ?? 'black');
-  const [stones, setStones] = React.useState<PhotoBoardStone[]>(() => makeEmptyStones(defaultBoardSize));
+  const [stones, setStones] = React.useState<PhotoBoardStone[]>(() => makeEmptyStones(19));
   const [photoUrl, setPhotoUrl] = React.useState<string | null>(null);
   const [photoName, setPhotoName] = React.useState('');
   const [photoError, setPhotoError] = React.useState<string | null>(null);
@@ -108,6 +109,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const [mokuSensitivity, setMokuSensitivity] = React.useState(MOKU_DEFAULT_SENSITIVITY);
   const [mokuDownloadPercent, setMokuDownloadPercent] = React.useState<number | null>(null);
   const [cornerFractions, setCornerFractions] = React.useState<CornerFractions | null>(null);
+  const [photoNatural, setPhotoNatural] = React.useState<{ width: number; height: number } | null>(null);
   const [hasMokuCache, setHasMokuCache] = React.useState(false);
 
   useEscapeToClose(onClose, !cameraCaptureOpen);
@@ -200,11 +202,21 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     photoUrlRef.current = objectUrl;
     setPhotoName(file.name || t('相機照片', 'Camera photo'));
     setPhotoUrl(objectUrl);
+    // 先不要放預設大外框，等 AI 自動辨識完成再顯示角點（kayago 同款行為）。
     setCornerFractions(null);
+    setPhotoNatural(null);
     setStones(makeEmptyStones(boardSize));
     setStep('corners');
-    setAutoTraceStatus(null);
+    setAutoTraceStatus(t('AI 自動辨識棋盤與棋子中…', 'Auto-detecting board and stones...'));
   }, [boardSize, t]);
+
+  const ensureManualCorners = React.useCallback(() => {
+    setCornerFractions((current) => {
+      if (current && areCornersUsable(current)) return current;
+      if (photoNatural) return defaultCornerFractions(photoNatural.width, photoNatural.height);
+      return defaultCornerFractions(1000, 1000);
+    });
+  }, [photoNatural]);
 
   const handlePhotoInputChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     choosePhoto(event.target.files?.[0]);
@@ -291,7 +303,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     }
   }, [t]);
 
-  const autoTracePhoto = React.useCallback(async (overrideUrl?: string) => {
+  const autoTracePhoto = React.useCallback(async (overrideUrl?: string, useCurrentCorners = false) => {
     const targetUrl = overrideUrl ?? photoUrl;
     if (!targetUrl) return;
     setIsAutoTracing(true);
@@ -303,6 +315,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         try {
           const mokuResult = await recognizePhotoBoardWithMoku(targetUrl, boardSize, {
             sensitivity: mokuSensitivity,
+            overrideCorners:
+              useCurrentCorners && cornerFractions && areCornersUsable(cornerFractions)
+                ? cornerFractions
+                : null,
             onProgress: formatMokuProgress,
           });
           setMokuDownloadPercent(null);
@@ -310,30 +326,41 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           if (mokuResult.corners) {
             setCornerFractions(mokuResult.corners);
             setStones(mokuResult.stones);
-            setStep(mokuResult.total > 0 ? 'stones' : 'corners');
+            // 自動辨識成功後直接進入「校準棋子」，與 kayago 相同不必先手動拉角。
+            setStep('stones');
             setAutoTraceStatus(
               mokuResult.total > 0
                 ? t(
-                  `AI 已辨識 ${mokuResult.total} 顆棋子，請檢查後再匯入。`,
-                  `AI detected ${mokuResult.total} stones. Review before importing.`
+                  `AI 已自動辨識棋盤與 ${mokuResult.total} 顆棋子，請檢查後再匯入。`,
+                  `AI auto-detected the board and ${mokuResult.total} stones. Review before importing.`
                 )
                 : t(
-                  '已偵測到棋盤，但未辨識到棋子。可調高靈敏度或手動標記。',
-                  'Board detected, but no stones found. Try higher sensitivity or mark manually.'
+                  '已自動偵測到棋盤範圍，但未辨識到棋子。可調高靈敏度或手動標記。',
+                  'Board bounds detected, but no stones found. Try higher sensitivity or mark manually.'
                 )
             );
             return;
           }
+          ensureManualCorners();
+          setStep('corners');
           setAutoTraceStatus(
             t(
-              'AI 未能完整辨識棋盤四角，請手動拖曳角點對齊。',
-              'Could not detect board corners. Drag the corner handles to align.'
+              'AI 未能自動鎖定棋盤四角，已改為手動對齊。請拖曳彩色角點對準棋盤外緣後再辨識。',
+              'Could not auto-lock board corners. Drag the colored handles onto the board edges, then re-detect.'
             )
           );
+          return;
         } catch (mokuError) {
+          const message = mokuError instanceof Error ? mokuError.message : String(mokuError);
           console.warn('Moku AI board recognition failed, falling back to classic sampler', mokuError);
           setMokuDownloadPercent(null);
           setHasMokuCache(false);
+          setAutoTraceStatus(
+            t(
+              `AI 辨識失敗（${message}），改用備援模式…`,
+              `AI recognition failed (${message}), using fallback…`
+            )
+          );
         }
       }
 
@@ -343,30 +370,33 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           Number.isFinite(classicSensitivity) ? classicSensitivity : DEFAULT_PHOTO_BOARD_RECOGNITION_SENSITIVITY
         ),
       });
+      ensureManualCorners();
       setStones(result.stones);
-      setStep('stones');
+      setStep(result.total > 0 ? 'stones' : 'corners');
       setAutoTraceStatus(
         result.total > 0
           ? t(
-            `已使用備援模式辨識 ${result.total} 顆棋子，匯入前請先檢查。`,
-            `Fallback traced ${result.total} stone${result.total === 1 ? '' : 's'}. Review before importing.`
+            `已使用備援模式辨識 ${result.total} 顆棋子。若格線未對準，請回到「對齊角點」調整後再辨識。`,
+            `Fallback traced ${result.total} stones. If the grid is off, align corners then re-detect.`
           )
           : t(
-            '沒有偵測到棋子。請調整角點後再試，或手動標記。',
-            'No stones detected. Adjust corners or mark manually.'
+            '自動辨識未成功。請拖曳四個彩色角點對準棋盤，再按「重新自動辨識」。',
+            'Auto-detection failed. Drag the four colored corners onto the board, then tap Re-detect.'
           )
       );
     } catch (error) {
       console.warn('Photo board auto trace failed', error);
+      ensureManualCorners();
+      setStep('corners');
       setAutoTraceStatus(
-        t('無法自動辨識這張照片，請手動調整角點或標記棋子。', 'Could not auto trace this photo. Adjust corners or mark stones manually.')
+        t('無法自動辨識這張照片，請手動拖曳角點對齊棋盤後再辨識。', 'Could not auto-detect this photo. Drag corners onto the board, then re-detect.')
       );
     } finally {
       setMokuDownloadPercent(null);
       setIsAutoTracing(false);
       suppressRemapRef.current = false;
     }
-  }, [boardSize, formatMokuProgress, mokuSensitivity, photoUrl, t]);
+  }, [boardSize, cornerFractions, ensureManualCorners, formatMokuProgress, mokuSensitivity, photoUrl, t]);
 
   React.useEffect(() => {
     if (!photoUrl) {
@@ -376,7 +406,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     if (typeof Worker === 'undefined') return;
     if (autoRecognizedUrlRef.current === photoUrl) return;
     autoRecognizedUrlRef.current = photoUrl;
-    void autoTracePhoto(photoUrl);
+    // 首次選圖：完全交給 AI 找角點，不要用預設外框。
+    void autoTracePhoto(photoUrl, false);
   }, [autoTracePhoto, photoUrl]);
 
   // 拖曳角點或改靈敏度：用快取推論結果重映射，不必重跑 ONNX。
@@ -600,7 +631,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               <button
                 type="button"
                 className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 text-sm"
-                onClick={() => void autoTracePhoto()}
+                onClick={() => void autoTracePhoto(undefined, Boolean(cornerFractions))}
                 disabled={isAutoTracing}
                 data-photo-board-auto-trace="true"
               >
@@ -617,7 +648,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               tool={tool}
               t={t}
               onPhotoNaturalSize={(size) => {
-                setCornerFractions((current) => current ?? defaultCornerFractions(size.width, size.height));
+                setPhotoNatural(size);
               }}
               onCornersChange={setCornerFractions}
               onStonePaint={setStoneAt}

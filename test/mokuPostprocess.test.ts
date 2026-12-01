@@ -120,6 +120,38 @@ describe('mokuPostprocess', () => {
     expect(result.stones[4 * 9 + 4]).toBe('white');
   });
 
+  it('falls back to DETR query corners when the corner head is too weak', () => {
+    const logits = new Float32Array([
+      -5, -5, 4,
+      -5, -5, 4,
+      -5, -5, 4,
+      -5, -5, 4,
+      4, -5, -5,
+    ]);
+    const predBoxes = new Float32Array([
+      0.1, 0.1, 0.05, 0.05,
+      0.9, 0.1, 0.05, 0.05,
+      0.9, 0.9, 0.05, 0.05,
+      0.1, 0.9, 0.05, 0.05,
+      0.5, 0.5, 0.04, 0.04,
+    ]);
+    // corner head 全是低分噪音 → 應改用 query 四角
+    const cornerPoints = new Float32Array([
+      0.01, 0.01, 0.001,
+      0.02, 0.02, 0.001,
+      0.03, 0.03, 0.001,
+      0.04, 0.04, 0.001,
+      0.05, 0.05, 0.001,
+      0.06, 0.06, 0.001,
+      0.07, 0.07, 0.001,
+      0.08, 0.08, 0.001,
+    ]);
+    const result = buildBoardFromMokuOutputs(logits, predBoxes, 9, { cornerPoints });
+    expect(result.cornersDetected).toBe(true);
+    expect(result.corners).not.toBeNull();
+    expect(result.black).toBe(1);
+  });
+
   it('keeps low-confidence stones that Kaya would accept', () => {
     // sigmoid(logit) ≈ 0.05 when logit ≈ -2.94
     const logits = new Float32Array([
