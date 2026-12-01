@@ -3,14 +3,24 @@ import type { PhotoBoardStone } from './photoBoard';
 import { areCornersUsable, type CornerFraction, type CornerFractions } from './photoBoardCorners';
 
 export const MOKU_INPUT_SIZE = 640;
+export const MOKU_NUM_QUERIES = 300;
+export const MOKU_NUM_CLASSES = 3;
 export const MOKU_CLASS_BLACK = 0;
 export const MOKU_CLASS_WHITE = 1;
 export const MOKU_CLASS_CORNER = 2;
+
+/** Kaya 預設棋子門檻（對應靈敏度顯示值 0.965）。 */
+export const MOKU_DEFAULT_STONE_THRESHOLD = 0.035;
+/** 角點門檻遠低於棋子，確保盡可能收集候選角。 */
+export const MOKU_CORNER_MIN_THRESHOLD = 0.005;
+/** 靈敏度顯示值 = 1 - stoneThreshold；範圍約 0.5–1.0。 */
+export const MOKU_DEFAULT_SENSITIVITY = 1 - MOKU_DEFAULT_STONE_THRESHOLD;
 
 export type MokuDetectionPoint = {
   x: number;
   y: number;
   score: number;
+  classId?: number;
 };
 
 export type MokuDecodedDetections = {
@@ -22,8 +32,10 @@ export type MokuDecodedDetections = {
 export type MokuPostprocessOptions = {
   stoneThreshold?: number;
   cornerThreshold?: number;
-  /** 若提供手動角點，將優先使用這些角點做透視反投影，不重新估計角點。 */
+  /** 若提供手動角點，將優先使用這些角點做透視反投影。 */
   overrideCorners?: CornerFractions | null;
+  /** moku-v4 的 corner_points 輸出（x, y, score）× N。 */
+  cornerPoints?: ArrayLike<number> | null;
 };
 
 export type MokuBoardRecognitionResult = {
@@ -32,24 +44,36 @@ export type MokuBoardRecognitionResult = {
   white: number;
   total: number;
   corners: CornerFractions | null;
+  cornersDetected: boolean;
   detectedCornerCount: number;
+  rawBlackStones: MokuDetectionPoint[];
+  rawWhiteStones: MokuDetectionPoint[];
 };
 
 export const sigmoid = (value: number): number => 1 / (1 + Math.exp(-value));
 
 /**
- * 依據靈敏度（0–100）換算 Moku 的棋子與角點信心門檻。
- * 數值越高，門檻越低（找出更多候選棋子）；數值越低，門檻越高（減少誤判）。
+ * Kaya 靈敏度顯示值（越高越敏感）→ 實際棋子門檻。
+ * 顯示值預設 0.965，對應門檻 0.035。
  */
+export function stoneThresholdFromSensitivity(sensitivity: number): number {
+  const clamped = Math.max(0.5, Math.min(1, Number.isFinite(sensitivity) ? sensitivity : MOKU_DEFAULT_SENSITIVITY));
+  return 1 - clamped;
+}
+
+/** 相容舊 0–100 靈敏度或新的 0.5–1.0 顯示值。 */
 export function getMokuThresholdsForSensitivity(sensitivity: number): {
   stoneThreshold: number;
   cornerThreshold: number;
 } {
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(sensitivity) ? sensitivity : 50));
-  const normalized = (clamped - 50) / 50; // -1..1
+  const value = Number.isFinite(sensitivity) ? sensitivity : MOKU_DEFAULT_SENSITIVITY;
+  const stoneThreshold =
+    value > 1
+      ? stoneThresholdFromSensitivity(0.5 + (Math.max(0, Math.min(100, value)) / 100) * 0.5)
+      : stoneThresholdFromSensitivity(value);
   return {
-    stoneThreshold: Math.max(0.15, Math.min(0.85, 0.45 - normalized * 0.2)),
-    cornerThreshold: Math.max(0.15, Math.min(0.8, 0.35 - normalized * 0.12)),
+    stoneThreshold,
+    cornerThreshold: MOKU_CORNER_MIN_THRESHOLD,
   };
 }
 
@@ -74,11 +98,15 @@ function deduplicatePoints(points: MokuDetectionPoint[], minDist: number): MokuD
 export function decodeMokuDetections(
   logits: ArrayLike<number>,
   predBoxes: ArrayLike<number>,
-  options: { stoneThreshold?: number; cornerThreshold?: number } = {}
+  options: { stoneThreshold?: number; cornerThreshold?: number; ignoreCornerQueries?: boolean } = {}
 ): MokuDecodedDetections {
-  const stoneThreshold = options.stoneThreshold ?? 0.45;
-  const cornerThreshold = options.cornerThreshold ?? 0.35;
-  const numQueries = Math.min(Math.floor(logits.length / 3), Math.floor(predBoxes.length / 4));
+  const stoneThreshold = options.stoneThreshold ?? MOKU_DEFAULT_STONE_THRESHOLD;
+  const cornerThreshold = options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD;
+  const numQueries = Math.min(
+    MOKU_NUM_QUERIES,
+    Math.floor(logits.length / MOKU_NUM_CLASSES),
+    Math.floor(predBoxes.length / 4)
+  );
 
   const blackStones: MokuDetectionPoint[] = [];
   const whiteStones: MokuDetectionPoint[] = [];
@@ -104,11 +132,12 @@ export function decodeMokuDetections(
     const cy = predBoxes[i * 4 + 1] ?? 0;
 
     if (bestClass === MOKU_CLASS_CORNER) {
+      if (options.ignoreCornerQueries) continue;
       if (bestScore >= cornerThreshold) {
-        rawCorners.push({ x: cx, y: cy, score: bestScore });
+        rawCorners.push({ x: cx, y: cy, score: bestScore, classId: bestClass });
       }
     } else if (bestScore >= stoneThreshold) {
-      const point: MokuDetectionPoint = { x: cx, y: cy, score: bestScore };
+      const point: MokuDetectionPoint = { x: cx, y: cy, score: bestScore, classId: bestClass };
       if (bestClass === MOKU_CLASS_BLACK) blackStones.push(point);
       else whiteStones.push(point);
     }
@@ -117,59 +146,129 @@ export function decodeMokuDetections(
   return {
     blackStones,
     whiteStones,
-    corners: deduplicatePoints(rawCorners, 0.04),
+    // 5% of unit diagonal ≈ 0.05 * √2 ≈ 0.0707；正規化座標用固定分數距離。
+    corners: deduplicatePoints(rawCorners, 0.05),
   };
 }
 
-/**
- * 當只偵測到 3 個棋盤角點時，以平行四邊形幾何關係補齊第 4 個角點。
- */
-function completeFourthCorner(pts: readonly [CornerFraction, CornerFraction, CornerFraction]): CornerFraction {
-  const [a, b, c] = pts;
-  const dAB = Math.hypot(a.x - b.x, a.y - b.y);
-  const dBC = Math.hypot(b.x - c.x, b.y - c.y);
-  const dCA = Math.hypot(c.x - a.x, c.y - a.y);
+/** 解析 moku-v4 corner_points（已套用 sigmoid 的 score）。 */
+export function decodeCornerPointsHead(
+  cornerPoints: ArrayLike<number>,
+  cornerThreshold = MOKU_CORNER_MIN_THRESHOLD
+): MokuDetectionPoint[] {
+  const points: MokuDetectionPoint[] = [];
+  for (let i = 0; i + 2 < cornerPoints.length; i += 3) {
+    const score = cornerPoints[i + 2] ?? 0;
+    if (score < cornerThreshold) continue;
+    points.push({
+      x: cornerPoints[i] ?? 0,
+      y: cornerPoints[i + 1] ?? 0,
+      score,
+      classId: MOKU_CLASS_CORNER,
+    });
+  }
+  return deduplicatePoints(points, 0.05);
+}
 
-  // 最長邊視為對角線，另一點為對角頂點
-  if (dAB >= dBC && dAB >= dCA) {
-    return { x: a.x + b.x - c.x, y: a.y + b.y - c.y };
+function completeFromTwo(
+  p1: CornerFraction,
+  p2: CornerFraction
+): [CornerFraction, CornerFraction, CornerFraction, CornerFraction] {
+  const mx = (p1.x + p2.x) / 2;
+  const my = (p1.y + p2.y) / 2;
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const hdx = dx / 2;
+  const hdy = dy / 2;
+
+  const candidates: Array<[CornerFraction, CornerFraction, CornerFraction, CornerFraction]> = [
+    [p1, { x: mx + hdy, y: my - hdx }, p2, { x: mx - hdy, y: my + hdx }],
+    [p1, p2, { x: p2.x - dy, y: p2.y + dx }, { x: p1.x - dy, y: p1.y + dx }],
+    [p1, p2, { x: p2.x + dy, y: p2.y - dx }, { x: p1.x + dy, y: p1.y - dx }],
+  ];
+
+  let best = candidates[0]!;
+  let bestScore = -Infinity;
+  for (const quad of candidates) {
+    let inside = 0;
+    let marginSum = 0;
+    for (const pt of quad) {
+      const marginX = Math.min(pt.x, 1 - pt.x);
+      const marginY = Math.min(pt.y, 1 - pt.y);
+      if (marginX >= 0 && marginY >= 0) inside += 1;
+      marginSum += marginX + marginY;
+    }
+    const score = inside * 1e6 + marginSum;
+    if (score > bestScore) {
+      bestScore = score;
+      best = quad;
+    }
   }
-  if (dBC >= dAB && dBC >= dCA) {
-    return { x: b.x + c.x - a.x, y: b.y + c.y - a.y };
+  return best;
+}
+
+function completeFromThree(
+  pts: readonly [CornerFraction, CornerFraction, CornerFraction]
+): [CornerFraction, CornerFraction, CornerFraction, CornerFraction] {
+  let best: [CornerFraction, CornerFraction, CornerFraction, CornerFraction] | null = null;
+  let bestScore = Infinity;
+  for (let diag = 0; diag < 3; diag++) {
+    const a = pts[diag]!;
+    const b = pts[(diag + 1) % 3]!;
+    const c = pts[(diag + 2) % 3]!;
+    const p4 = { x: b.x + c.x - a.x, y: b.y + c.y - a.y };
+    const score = Math.abs(Math.hypot(a.x - p4.x, a.y - p4.y) - Math.hypot(b.x - c.x, b.y - c.y));
+    if (score < bestScore) {
+      bestScore = score;
+      best = [a, b, c, p4];
+    }
   }
-  return { x: c.x + a.x - b.x, y: c.y + a.y - b.y };
+  return best ?? [pts[0], pts[1], pts[2], pts[0]];
 }
 
 /**
- * 將偵測到的角點排序為 [左上, 右上, 右下, 左下]；若僅偵測到 3 個角點會嘗試幾何補齊。
+ * 將偵測到的角點排序為 [左上, 右上, 右下, 左下]。
+ * 支援 2 / 3 / 4+ 個角點（2、3 角以幾何補齊）。
  */
 export function orderBoardCorners(corners: readonly MokuDetectionPoint[]): CornerFractions | null {
-  if (corners.length < 3) return null;
+  if (corners.length < 2) return null;
 
+  const asFractions = corners.map((pt) => ({ x: pt.x, y: pt.y }));
   let quad: CornerFraction[];
-  if (corners.length >= 4) {
-    quad = corners.slice(0, 4).map((pt) => ({ x: pt.x, y: pt.y }));
+  if (asFractions.length === 2) {
+    quad = [...completeFromTwo(asFractions[0]!, asFractions[1]!)];
+  } else if (asFractions.length === 3) {
+    quad = [...completeFromThree([asFractions[0]!, asFractions[1]!, asFractions[2]!])];
   } else {
-    const three: [CornerFraction, CornerFraction, CornerFraction] = [
-      { x: corners[0]!.x, y: corners[0]!.y },
-      { x: corners[1]!.x, y: corners[1]!.y },
-      { x: corners[2]!.x, y: corners[2]!.y },
-    ];
-    quad = [...three, completeFourthCorner(three)];
+    quad = asFractions.slice(0, 4);
   }
 
-  // 依 y 分成上下兩組，再依 x 排序
-  const byY = [...quad].sort((a, b) => a.y - b.y);
-  const top = byY.slice(0, 2).sort((a, b) => a.x - b.x);
-  const bottom = byY.slice(2, 4).sort((a, b) => b.x - a.x);
-  const ordered: CornerFractions = [top[0]!, top[1]!, bottom[0]!, bottom[1]!];
+  const cx = quad.reduce((sum, p) => sum + p.x, 0) / 4;
+  const cy = quad.reduce((sum, p) => sum + p.y, 0) / 4;
+  const sorted = [...quad].sort(
+    (a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx)
+  );
+  let tlIdx = 0;
+  let minSum = Infinity;
+  for (let i = 0; i < sorted.length; i++) {
+    const sum = sorted[i]!.x + sorted[i]!.y;
+    if (sum < minSum) {
+      minSum = sum;
+      tlIdx = i;
+    }
+  }
+  const ordered: CornerFractions = [
+    sorted[tlIdx]!,
+    sorted[(tlIdx + 1) % 4]!,
+    sorted[(tlIdx + 2) % 4]!,
+    sorted[(tlIdx + 3) % 4]!,
+  ];
 
   return areCornersUsable(ordered) ? ordered : null;
 }
 
 /**
  * 建立由「影像四邊形座標」反投影回「標準棋盤 [0, 1] x [0, 1]」的單應性映射函式。
- * 先求單位正方形 -> 四邊形的 3x3 矩陣 M，再以伴隨矩陣（Adjugate）求其反投影。
  */
 export function createQuadToUnitSquareMap(
   corners: CornerFractions
@@ -207,7 +306,6 @@ export function createQuadToUnitSquareMap(
   const c = p0.x;
   const f = p0.y;
 
-  // M = [[a, b, c], [d, e, f], [g, h, 1]]，求伴隨矩陣 adj(M)
   const A = e - f * h;
   const B = c * h - b;
   const C = b * f - c * e;
@@ -228,6 +326,73 @@ export function createQuadToUnitSquareMap(
   };
 }
 
+/** 單位正方形 → 影像四邊形（用於在照片上畫格線／棋子標記）。 */
+export function createUnitSquareToQuadMap(
+  corners: CornerFractions
+): (u: number, v: number) => { x: number; y: number } {
+  const [p0, p1, p2, p3] = corners;
+  // 與 createQuadToUnitSquareMap 使用同一組前向係數（單位正方形 → 四邊形），再直接套用。
+  const dx1 = p1.x - p2.x;
+  const dx2 = p3.x - p2.x;
+  const dx3 = p0.x - p1.x + p2.x - p3.x;
+  const dy1 = p1.y - p2.y;
+  const dy2 = p3.y - p2.y;
+  const dy3 = p0.y - p1.y + p2.y - p3.y;
+
+  let a: number;
+  let b: number;
+  let d: number;
+  let e: number;
+  let g: number;
+  let h: number;
+  const denom = dx1 * dy2 - dx2 * dy1;
+  if ((Math.abs(dx3) < 1e-9 && Math.abs(dy3) < 1e-9) || Math.abs(denom) < 1e-9) {
+    g = 0;
+    h = 0;
+    a = p1.x - p0.x;
+    b = p3.x - p0.x;
+    d = p1.y - p0.y;
+    e = p3.y - p0.y;
+  } else {
+    g = (dx3 * dy2 - dx2 * dy3) / denom;
+    h = (dx1 * dy3 - dx3 * dy1) / denom;
+    a = p1.x - p0.x + g * p1.x;
+    b = p3.x - p0.x + h * p3.x;
+    d = p1.y - p0.y + g * p1.y;
+    e = p3.y - p0.y + h * p3.y;
+  }
+  const c = p0.x;
+  const f = p0.y;
+
+  return (u: number, v: number) => {
+    const w = g * u + h * v + 1;
+    const safe = Math.abs(w) < 1e-9 ? 1e-9 : w;
+    return {
+      x: (a * u + b * v + c) / safe,
+      y: (d * u + e * v + f) / safe,
+    };
+  };
+}
+
+function emptyResult(
+  boardSize: BoardSize,
+  detectedCornerCount: number,
+  rawBlack: MokuDetectionPoint[] = [],
+  rawWhite: MokuDetectionPoint[] = []
+): MokuBoardRecognitionResult {
+  return {
+    stones: Array.from({ length: boardSize * boardSize }, () => null),
+    black: 0,
+    white: 0,
+    total: 0,
+    corners: null,
+    cornersDetected: false,
+    detectedCornerCount,
+    rawBlackStones: rawBlack,
+    rawWhiteStones: rawWhite,
+  };
+}
+
 /**
  * 結合 Moku 模型輸出與棋盤路數，重建完整盤面陣列與偵測到的四角座標。
  */
@@ -237,28 +402,30 @@ export function buildBoardFromMokuOutputs(
   boardSize: BoardSize,
   options: MokuPostprocessOptions = {}
 ): MokuBoardRecognitionResult {
-  const decoded = decodeMokuDetections(logits, predBoxes, options);
+  const hasCornerHead = Boolean(options.cornerPoints && options.cornerPoints.length >= 6);
+  const decoded = decodeMokuDetections(logits, predBoxes, {
+    stoneThreshold: options.stoneThreshold ?? MOKU_DEFAULT_STONE_THRESHOLD,
+    cornerThreshold: options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD,
+    ignoreCornerQueries: hasCornerHead,
+  });
+
+  const cornerCandidates = hasCornerHead
+    ? decodeCornerPointsHead(options.cornerPoints!, options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD)
+    : decoded.corners;
+
   const corners =
     options.overrideCorners && areCornersUsable(options.overrideCorners)
       ? options.overrideCorners
-      : orderBoardCorners(decoded.corners);
+      : orderBoardCorners(cornerCandidates);
 
-  const stones: PhotoBoardStone[] = Array.from({ length: boardSize * boardSize }, () => null);
   if (!corners) {
-    return {
-      stones,
-      black: 0,
-      white: 0,
-      total: 0,
-      corners: null,
-      detectedCornerCount: decoded.corners.length,
-    };
+    return emptyResult(boardSize, cornerCandidates.length, decoded.blackStones, decoded.whiteStones);
   }
 
   const mapToBoard = createQuadToUnitSquareMap(corners);
   const lastLine = Math.max(1, boardSize - 1);
+  const stones: PhotoBoardStone[] = Array.from({ length: boardSize * boardSize }, () => null);
   const bestScores = new Float32Array(boardSize * boardSize);
-  const maxSnapDist = 0.45;
 
   const placeStones = (list: readonly MokuDetectionPoint[], color: 'black' | 'white') => {
     for (const pt of list) {
@@ -268,7 +435,6 @@ export function buildBoardFromMokuOutputs(
       const rx = Math.round(gx);
       const ry = Math.round(gy);
       if (rx < 0 || rx >= boardSize || ry < 0 || ry >= boardSize) continue;
-      if (Math.hypot(gx - rx, gy - ry) > maxSnapDist) continue;
       const idx = ry * boardSize + rx;
       if (pt.score > bestScores[idx]!) {
         bestScores[idx] = pt.score;
@@ -293,6 +459,49 @@ export function buildBoardFromMokuOutputs(
     white,
     total: black + white,
     corners,
-    detectedCornerCount: decoded.corners.length,
+    cornersDetected: true,
+    detectedCornerCount: cornerCandidates.length,
+    rawBlackStones: decoded.blackStones,
+    rawWhiteStones: decoded.whiteStones,
   };
+}
+
+/** 僅用既有原始偵測點 + 新角點／門檻重映射棋盤（不必重跑推論）。 */
+export function remapStonesWithCorners(
+  rawBlack: readonly MokuDetectionPoint[],
+  rawWhite: readonly MokuDetectionPoint[],
+  corners: CornerFractions,
+  boardSize: BoardSize,
+  stoneThreshold = MOKU_DEFAULT_STONE_THRESHOLD
+): { stones: PhotoBoardStone[]; black: number; white: number; total: number } {
+  const mapToBoard = createQuadToUnitSquareMap(corners);
+  const lastLine = Math.max(1, boardSize - 1);
+  const stones: PhotoBoardStone[] = Array.from({ length: boardSize * boardSize }, () => null);
+  const bestScores = new Float32Array(boardSize * boardSize);
+
+  const place = (list: readonly MokuDetectionPoint[], color: 'black' | 'white') => {
+    for (const pt of list) {
+      if (pt.score < stoneThreshold) continue;
+      const { u, v } = mapToBoard(pt.x, pt.y);
+      const rx = Math.round(u * lastLine);
+      const ry = Math.round(v * lastLine);
+      if (rx < 0 || rx >= boardSize || ry < 0 || ry >= boardSize) continue;
+      const idx = ry * boardSize + rx;
+      if (pt.score > bestScores[idx]!) {
+        bestScores[idx] = pt.score;
+        stones[idx] = color;
+      }
+    }
+  };
+
+  place(rawBlack, 'black');
+  place(rawWhite, 'white');
+
+  let black = 0;
+  let white = 0;
+  for (const s of stones) {
+    if (s === 'black') black += 1;
+    else if (s === 'white') white += 1;
+  }
+  return { stones, black, white, total: black + white };
 }

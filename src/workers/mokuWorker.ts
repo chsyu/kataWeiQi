@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import * as ort from 'onnxruntime-web/wasm';
 import { loadMokuModelBytes } from '../utils/mokuModelCache';
-import { MOKU_INPUT_SIZE } from '../utils/mokuPostprocess';
+import { MOKU_INPUT_SIZE, MOKU_NUM_QUERIES } from '../utils/mokuPostprocess';
 
 export type MokuWorkerRequest = {
   id: number;
@@ -13,7 +13,13 @@ export type MokuWorkerRequest = {
 export type MokuWorkerResponse =
   | { id: number; type: 'progress'; loaded: number; total: number | null }
   | { id: number; type: 'stage'; stage: 'loading-model' | 'initializing' | 'inferring' }
-  | { id: number; type: 'result'; logits: Float32Array; predBoxes: Float32Array }
+  | {
+      id: number;
+      type: 'result';
+      logits: Float32Array;
+      predBoxes: Float32Array;
+      cornerPoints: Float32Array | null;
+    }
   | { id: number; type: 'error'; message: string };
 
 let sessionPromise: Promise<ort.InferenceSession> | null = null;
@@ -42,10 +48,50 @@ async function getSession(
       });
 
       self.postMessage({ id, type: 'stage', stage: 'initializing' } satisfies MokuWorkerResponse);
-      return ort.InferenceSession.create(modelBytes, {
-        executionProviders: ['wasm'],
-        graphOptimizationLevel: 'all',
-      });
+      const modelBuffer = modelBytes.buffer.slice(
+        modelBytes.byteOffset,
+        modelBytes.byteOffset + modelBytes.byteLength
+      );
+
+      const levels: Array<'all' | 'basic' | 'disabled'> = ['all', 'basic', 'disabled'];
+      let session: ort.InferenceSession | null = null;
+      for (const level of levels) {
+        try {
+          session = await ort.InferenceSession.create(modelBuffer, {
+            executionProviders: ['wasm'],
+            graphOptimizationLevel: level,
+          });
+          break;
+        } catch {
+          // 某些平台對 RT-DETR 圖最佳化不相容，改試下一階
+        }
+      }
+
+      if (!session) {
+        const freeDimensionOverrides: Record<string, number> = {
+          batch_size: 1,
+          Gatherlogits_dim_1: MOKU_NUM_QUERIES,
+          Gatherpred_boxes_dim_1: MOKU_NUM_QUERIES,
+          Gatherpred_boxes_dim_2: 4,
+        };
+        for (const level of levels) {
+          try {
+            session = await ort.InferenceSession.create(modelBuffer, {
+              executionProviders: ['wasm'],
+              graphOptimizationLevel: level,
+              freeDimensionOverrides,
+            });
+            break;
+          } catch (err) {
+            if (level === 'disabled') throw err;
+          }
+        }
+      }
+
+      if (!session) {
+        throw new Error('無法初始化 Moku ONNX 工作階段。');
+      }
+      return session;
     })().catch((err) => {
       sessionPromise = null;
       throw err;
@@ -82,14 +128,22 @@ self.onmessage = async (event: MessageEvent<MokuWorkerRequest>) => {
 
     const logits = new Float32Array(logitsTensor.data as Float32Array);
     const predBoxes = new Float32Array(boxesTensor.data as Float32Array);
+    const cornerTensor = outputs.corner_points;
+    const cornerPoints = cornerTensor
+      ? new Float32Array(cornerTensor.data as Float32Array)
+      : null;
+
+    const transfer: Transferable[] = [logits.buffer, predBoxes.buffer];
+    if (cornerPoints) transfer.push(cornerPoints.buffer);
 
     const response: MokuWorkerResponse = {
       id: msg.id,
       type: 'result',
       logits,
       predBoxes,
+      cornerPoints,
     };
-    self.postMessage(response, [logits.buffer, predBoxes.buffer]);
+    self.postMessage(response, transfer);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     self.postMessage({ id: msg.id, type: 'error', message } satisfies MokuWorkerResponse);

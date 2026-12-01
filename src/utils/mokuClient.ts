@@ -3,8 +3,11 @@ import type { CornerFractions } from './photoBoardCorners';
 import {
   buildBoardFromMokuOutputs,
   getMokuThresholdsForSensitivity,
+  MOKU_DEFAULT_SENSITIVITY,
   MOKU_INPUT_SIZE,
+  remapStonesWithCorners,
   type MokuBoardRecognitionResult,
+  type MokuDetectionPoint,
 } from './mokuPostprocess';
 import type { MokuWorkerRequest, MokuWorkerResponse } from '../workers/mokuWorker';
 
@@ -14,14 +17,28 @@ export type MokuProgressEvent =
   | { stage: 'inferring' };
 
 type PendingRequest = {
-  resolve: (value: { logits: Float32Array; predBoxes: Float32Array }) => void;
+  resolve: (value: {
+    logits: Float32Array;
+    predBoxes: Float32Array;
+    cornerPoints: Float32Array | null;
+  }) => void;
   reject: (reason: unknown) => void;
   onProgress?: (event: MokuProgressEvent) => void;
+};
+
+type CachedInference = {
+  logits: Float32Array;
+  predBoxes: Float32Array;
+  cornerPoints: Float32Array | null;
+  rawBlackStones: MokuDetectionPoint[];
+  rawWhiteStones: MokuDetectionPoint[];
+  corners: CornerFractions | null;
 };
 
 let workerInstance: Worker | null = null;
 let nextRequestId = 1;
 const pendingRequests = new Map<number, PendingRequest>();
+let lastInference: CachedInference | null = null;
 
 function getMokuWorker(): Worker {
   if (!workerInstance) {
@@ -43,7 +60,11 @@ function getMokuWorker(): Worker {
         });
       } else if (msg.type === 'result') {
         pendingRequests.delete(msg.id);
-        pending.resolve({ logits: msg.logits, predBoxes: msg.predBoxes });
+        pending.resolve({
+          logits: msg.logits,
+          predBoxes: msg.predBoxes,
+          cornerPoints: msg.cornerPoints,
+        });
       } else if (msg.type === 'error') {
         pendingRequests.delete(msg.id);
         pending.reject(new Error(msg.message));
@@ -72,6 +93,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 /**
  * 將照片縮放至 640x640 並轉為 NCHW Float32 [0, 1] 張量（無 mean/std 正規化）。
+ * 與 Kaya 相同：squash resize（非 letterbox）。
  */
 async function imageUrlToMokuTensor(url: string): Promise<Float32Array> {
   if (typeof document === 'undefined') {
@@ -121,22 +143,85 @@ export async function recognizePhotoBoardWithMoku(
   const worker = getMokuWorker();
   const id = nextRequestId++;
 
-  const rawOutputs = await new Promise<{ logits: Float32Array; predBoxes: Float32Array }>(
-    (resolve, reject) => {
-      pendingRequests.set(id, { resolve, reject, onProgress: options.onProgress });
-      const request: MokuWorkerRequest = {
-        id,
-        type: 'infer',
-        pixelValues,
-        wasmPaths: resolveOrtWasmPaths(),
-      };
-      worker.postMessage(request, [pixelValues.buffer]);
-    }
-  );
+  const rawOutputs = await new Promise<{
+    logits: Float32Array;
+    predBoxes: Float32Array;
+    cornerPoints: Float32Array | null;
+  }>((resolve, reject) => {
+    pendingRequests.set(id, { resolve, reject, onProgress: options.onProgress });
+    const request: MokuWorkerRequest = {
+      id,
+      type: 'infer',
+      pixelValues,
+      wasmPaths: resolveOrtWasmPaths(),
+    };
+    worker.postMessage(request, [pixelValues.buffer]);
+  });
 
-  const thresholds = getMokuThresholdsForSensitivity(options.sensitivity ?? 50);
-  return buildBoardFromMokuOutputs(rawOutputs.logits, rawOutputs.predBoxes, boardSize, {
+  const thresholds = getMokuThresholdsForSensitivity(options.sensitivity ?? MOKU_DEFAULT_SENSITIVITY);
+  const result = buildBoardFromMokuOutputs(rawOutputs.logits, rawOutputs.predBoxes, boardSize, {
     ...thresholds,
     overrideCorners: options.overrideCorners,
+    cornerPoints: rawOutputs.cornerPoints,
   });
+
+  lastInference = {
+    logits: rawOutputs.logits,
+    predBoxes: rawOutputs.predBoxes,
+    cornerPoints: rawOutputs.cornerPoints,
+    rawBlackStones: result.rawBlackStones,
+    rawWhiteStones: result.rawWhiteStones,
+    corners: result.corners,
+  };
+
+  return result;
+}
+
+/**
+ * 以快取的推論結果重新映射棋子（調整角點或靈敏度時不必重跑 ONNX）。
+ */
+export function refilterCachedMokuRecognition(
+  boardSize: BoardSize,
+  options: {
+    sensitivity?: number;
+    overrideCorners?: CornerFractions | null;
+  } = {}
+): MokuBoardRecognitionResult | null {
+  if (!lastInference) return null;
+
+  const thresholds = getMokuThresholdsForSensitivity(options.sensitivity ?? MOKU_DEFAULT_SENSITIVITY);
+  const result = buildBoardFromMokuOutputs(lastInference.logits, lastInference.predBoxes, boardSize, {
+    ...thresholds,
+    overrideCorners: options.overrideCorners ?? lastInference.corners,
+    cornerPoints: lastInference.cornerPoints,
+  });
+
+  lastInference = {
+    ...lastInference,
+    rawBlackStones: result.rawBlackStones,
+    rawWhiteStones: result.rawWhiteStones,
+    corners: result.corners ?? lastInference.corners,
+  };
+  return result;
+}
+
+/** 僅用快取原始偵測點 + 指定角點重映射（拖曳角點時）。 */
+export function remapCachedMokuStones(
+  corners: CornerFractions,
+  boardSize: BoardSize,
+  sensitivity = MOKU_DEFAULT_SENSITIVITY
+) {
+  if (!lastInference) return null;
+  const { stoneThreshold } = getMokuThresholdsForSensitivity(sensitivity);
+  return remapStonesWithCorners(
+    lastInference.rawBlackStones,
+    lastInference.rawWhiteStones,
+    corners,
+    boardSize,
+    stoneThreshold
+  );
+}
+
+export function clearMokuInferenceCache(): void {
+  lastInference = null;
 }

@@ -1,11 +1,11 @@
 /**
- * Moku v3 ONNX 模型（kaya-go/moku-v3）的按需下載與 Cache API 離線快取工具。
- * 檔案大小約 80.8 MB，僅在使用者首次使用拍照辨識功能時下載並快取於本機。
+ * Moku v4 ONNX 模型（kaya-go/moku-v4）的按需下載與 Cache API 離線快取工具。
+ * 僅在使用者首次使用拍照辨識功能時下載並快取於本機。
  */
 
 export const MOKU_MODEL_URL =
-  'https://huggingface.co/kaya-go/moku-v3/resolve/main/model.onnx';
-export const MOKU_MODEL_CACHE_NAME = 'kataweb-moku-model-v3';
+  'https://huggingface.co/kaya-go/moku-v4/resolve/main/model.onnx';
+export const MOKU_MODEL_CACHE_NAME = 'kataweb-moku-model-v4';
 
 export type MokuDownloadProgress = {
   loaded: number;
