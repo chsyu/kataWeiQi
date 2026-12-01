@@ -41,6 +41,10 @@ import {
   getPhotoBoardRecognitionOptionsForSensitivity,
   recognizePhotoBoardFromImageUrl,
 } from '../utils/photoBoardRecognition';
+import {
+  recognizePhotoBoardWithMoku,
+  type MokuProgressEvent,
+} from '../utils/mokuClient';
 import { createObjectUrl, revokeObjectUrl } from '../utils/objectUrl';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
@@ -142,7 +146,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const [isAutoTracing, setIsAutoTracing] = React.useState(false);
   const [autoTraceStatus, setAutoTraceStatus] = React.useState<string | null>(null);
   const [autoTraceSensitivity, setAutoTraceSensitivity] = React.useState(DEFAULT_PHOTO_BOARD_RECOGNITION_SENSITIVITY);
+  const [mokuDownloadPercent, setMokuDownloadPercent] = React.useState<number | null>(null);
+  const [showManualCorners, setShowManualCorners] = React.useState(false);
   const photoImgRef = React.useRef<HTMLImageElement | null>(null);
+  const autoRecognizedUrlRef = React.useRef<string | null>(null);
   const [photoNatural, setPhotoNatural] = React.useState<{ width: number; height: number } | null>(null);
   const [cornerFractions, setCornerFractions] = React.useState<CornerFractions | null>(null);
   const [draggingCorner, setDraggingCorner] = React.useState<number | null>(null);
@@ -520,44 +527,124 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setCornerFractions(defaultCornerFractions(photoNatural.width, photoNatural.height));
   }, [photoNatural]);
 
-  const autoTracePhoto = React.useCallback(async () => {
-    if (!photoUrl) return;
+  const formatMokuProgress = React.useCallback((event: MokuProgressEvent) => {
+    if (event.stage === 'loading-model') {
+      if (event.loaded !== undefined && event.total) {
+        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        setMokuDownloadPercent(pct);
+        setAutoTraceStatus(
+          t(
+            `首次下載 AI 辨識模型中…（${pct}%，下載後可離線使用）`,
+            `Downloading AI board model... (${pct}%, cached for offline use)`
+          )
+        );
+      } else {
+        setMokuDownloadPercent(null);
+        setAutoTraceStatus(t('載入 AI 辨識模型中…', 'Loading AI board model...'));
+      }
+      return;
+    }
+    setMokuDownloadPercent(null);
+    if (event.stage === 'initializing') {
+      setAutoTraceStatus(t('初始化 AI 辨識引擎中…', 'Initializing AI recognition engine...'));
+    } else {
+      setAutoTraceStatus(t('AI 自動辨識棋盤與棋子中…', 'Auto-detecting board and stones...'));
+    }
+  }, [t]);
+
+  const autoTracePhoto = React.useCallback(async (overrideUrl?: string, useManualCorners = false) => {
+    const targetUrl = overrideUrl ?? photoUrl;
+    if (!targetUrl) return;
     setIsAutoTracing(true);
-    setAutoTraceStatus(t('讀取照片中…', 'Reading photo...'));
+    setMokuDownloadPercent(null);
+    setAutoTraceStatus(t('AI 自動辨識棋盤與棋子中…', 'Auto-detecting board and stones...'));
     try {
+      if (typeof Worker !== 'undefined') {
+        try {
+          const mokuResult = await recognizePhotoBoardWithMoku(targetUrl, boardSize, {
+            sensitivity: autoTraceSensitivity,
+            overrideCorners: useManualCorners && cornerFractions && areCornersUsable(cornerFractions)
+              ? cornerFractions
+              : null,
+            onProgress: formatMokuProgress,
+          });
+          setMokuDownloadPercent(null);
+          if (mokuResult.corners) {
+            setCornerFractions(mokuResult.corners);
+            setStones(mokuResult.stones);
+            setMobileTab('trace');
+            setAutoTraceStatus(
+              mokuResult.total > 0
+                ? t(
+                  `AI 已自動辨識棋盤與 ${mokuResult.total} 顆棋子，匯入前請先檢查。`,
+                  `AI detected the board and ${mokuResult.total} stone${mokuResult.total === 1 ? '' : 's'}. Review before importing.`
+                )
+                : t(
+                  '已偵測到棋盤，但未辨識到棋子。可調高靈敏度或手動標記。',
+                  'Board detected, but no stones found. Try higher sensitivity or trace manually.'
+                )
+            );
+            return;
+          }
+          setShowManualCorners(true);
+          setAutoTraceStatus(
+            t(
+              'AI 未能完整辨識棋盤四角，已開啟「手動調整角點」備援模式。',
+              'Could not detect all board corners automatically. Switched to manual corner fallback.'
+            )
+          );
+        } catch (mokuError) {
+          console.warn('Moku AI board recognition failed, falling back to classic sampler', mokuError);
+          setMokuDownloadPercent(null);
+        }
+      }
+
       const corners =
         cornerFractions && photoNatural && areCornersUsable(cornerFractions)
           ? cornersToImagePixels(cornerFractions, photoNatural.width, photoNatural.height)
           : undefined;
-      const result = await recognizePhotoBoardFromImageUrl(photoUrl, boardSize, {
+      const result = await recognizePhotoBoardFromImageUrl(targetUrl, boardSize, {
         ...getPhotoBoardRecognitionOptionsForSensitivity(autoTraceSensitivity),
         ...(corners ? { corners } : {}),
       });
       setStones(result.stones);
       setMobileTab('trace');
+      setShowManualCorners(true);
       setAutoTraceStatus(
         result.total > 0
           ? t(
-            `已自動辨識 ${result.total} 顆棋子，匯入前請先檢查。`,
-            `Auto traced ${result.total} stone${result.total === 1 ? '' : 's'}. Review before importing.`
+            `已使用備援模式辨識 ${result.total} 顆棋子，匯入前請先檢查。`,
+            `Fallback traced ${result.total} stone${result.total === 1 ? '' : 's'}. Review before importing.`
           )
           : t(
-            '沒有偵測到棋子。請手動標記，或調整照片與角點後再試。',
-            'No stones detected. Trace manually or adjust the photo.'
+            '沒有偵測到棋子。請調整進階角點後再試，或手動標記。',
+            'No stones detected. Adjust corners or trace manually.'
           )
       );
     } catch (error) {
-      // The recognizer's own messages are developer-facing English; the user
-      // gets a localized line and the detail stays in the console.
       console.warn('Photo board auto trace failed', error);
       setAutoTraceStatus(t(
-        '無法自動辨識這張照片，請調整角點後再試，或手動標記。',
-        'Could not auto trace this photo. Adjust the corners or trace manually.'
+        '無法自動辨識這張照片，請開啟進階角點調整或手動標記。',
+        'Could not auto trace this photo. Adjust corners or trace manually.'
       ));
     } finally {
+      setMokuDownloadPercent(null);
       setIsAutoTracing(false);
     }
-  }, [autoTraceSensitivity, boardSize, cornerFractions, photoNatural, photoUrl, t]);
+  }, [autoTraceSensitivity, boardSize, cornerFractions, formatMokuProgress, photoNatural, photoUrl, t]);
+
+  // 拍照或選取新照片後，自動觸發 Moku AI 辨識，免去手動調整四個角的步驟。
+  React.useEffect(() => {
+    if (!photoUrl) {
+      autoRecognizedUrlRef.current = null;
+      return;
+    }
+    if (typeof Worker === 'undefined') return;
+    if (autoRecognizedUrlRef.current === photoUrl) return;
+    autoRecognizedUrlRef.current = photoUrl;
+    setShowManualCorners(false);
+    void autoTracePhoto(photoUrl, false);
+  }, [autoTracePhoto, photoUrl]);
 
   const updateAutoTraceSensitivity = (value: number) => {
     const next = Math.max(0, Math.min(100, Number.isFinite(value) ? value : DEFAULT_PHOTO_BOARD_RECOGNITION_SENSITIVITY));
@@ -783,7 +870,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                     onLoad={handlePhotoLoad}
                     className="h-auto max-h-[42dvh] w-full object-contain"
                   />
-                  {cornerFractions && photoNatural && photoBox ? (
+                  {showManualCorners && cornerFractions && photoNatural && photoBox ? (
                     <>
                       {/* The quad, so the alignment is readable at a glance
                           rather than only through the four dots. */}
@@ -910,43 +997,65 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 {photoError}
               </div>
             )}
-            {photoUrl && cornerFractions ? (
+            {photoUrl && showManualCorners && cornerFractions ? (
               <p className="text-xs ui-text-muted" data-photo-board-corner-hint="true">
                 {t(
-                  '把四個角點拖到棋盤外框線上，再按「自動辨識」。斜拍的照片需要這一步；正面拍的通常不用。',
-                  "Drag the four corners onto the board's outside lines, then Auto trace. A photo taken at an angle needs this; one taken square to the board usually does not."
+                  '進階備援模式：將四個角點拖到棋盤外框線上，再按「重新辨識」。',
+                  "Advanced fallback: drag the four corners onto the board's outside lines, then run Auto trace."
                 )}
               </p>
             ) : null}
+            {mokuDownloadPercent !== null && (
+              <div className="space-y-1" data-photo-board-download-progress="true">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--ui-surface-2)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--ui-accent)] transition-[width] duration-150"
+                    style={{ width: `${mokuDownloadPercent}%` }}
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Auto trace lives here, on the photo step, so it is reachable
-                straight after choosing and aligning the photo. On a phone the
-                trace grid is the other tab, and this button used to sit there. */}
+                straight after choosing the photo. */}
             <div className="flex flex-wrap items-center gap-2" data-photo-board-auto-row="true">
               <button
                 type="button"
                 className="min-h-11 flex-1 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-4 py-2 text-sm font-semibold text-[var(--ui-accent-contrast)] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!photoUrl || isAutoTracing}
-                onClick={() => void autoTracePhoto()}
+                onClick={() => void autoTracePhoto(undefined, showManualCorners)}
                 title={photoUrl
-                  ? t('依照對齊後的照片自動辨識棋子', 'Auto trace stones from an aligned board photo')
+                  ? t('使用 AI 自動辨識棋盤區域與黑白棋子', 'Auto-detect board and stones with AI')
                   : t('請先選擇棋盤照片', 'Choose a board photo before auto tracing')}
                 data-photo-board-auto-trace="true"
               >
                 <span className="inline-flex items-center gap-2">
-                  <FaMagic aria-hidden="true" /> {isAutoTracing ? t('辨識中…', 'Tracing...') : t('自動辨識', 'Auto trace')}
+                  <FaMagic aria-hidden="true" /> {isAutoTracing ? t('辨識中…', 'Tracing...') : t('重新自動辨識', 'Auto trace')}
                 </span>
               </button>
               <button
                 type="button"
                 className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!photoUrl || !photoNatural}
-                onClick={resetCorners}
-                title={t('把四個角點放回原本的位置', 'Put the four board corners back where they started')}
-                data-photo-board-reset-corners="true"
+                onClick={() => setShowManualCorners((prev) => !prev)}
+                aria-expanded={showManualCorners}
+                title={t('展開或收合手動四角調整備援工具', 'Toggle manual 4-corner fallback alignment')}
+                data-photo-board-toggle-corners="true"
               >
-                {t('重設角點', 'Reset corners')}
+                {showManualCorners ? t('隱藏手動角點', 'Hide corners') : t('進階：手動調整角點', 'Manual corners')}
               </button>
+              {showManualCorners && (
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] not-disabled:hover:bg-[var(--ui-surface-2)] disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!photoUrl || !photoNatural}
+                  onClick={resetCorners}
+                  title={t('把四個角點放回原本的位置', 'Put the four board corners back where they started')}
+                  data-photo-board-reset-corners="true"
+                >
+                  {t('重設角點', 'Reset corners')}
+                </button>
+              )}
               <label className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)]">
                 <span>{t('靈敏度', 'Sensitivity')}</span>
                 <input
