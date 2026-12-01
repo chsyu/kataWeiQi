@@ -165,8 +165,8 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
         className="w-full rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 flex flex-col gap-1.5"
         data-mobile-winrate-bar="true"
       >
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 text-sm font-semibold tabular-nums text-[var(--ui-text)]">
+        <div className="flex items-center justify-between gap-2 min-w-0 min-h-6">
+          <div className="flex items-center gap-2 min-w-0 text-sm font-semibold tabular-nums text-[var(--ui-text)] whitespace-nowrap overflow-hidden">
             <span className="truncate">{winRateText}</span>
             <span className="text-[var(--ui-text-faint)]" aria-hidden="true">·</span>
             <span className="truncate text-[var(--ui-text-muted)] font-medium">{scoreLeadText}</span>
@@ -176,7 +176,7 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
               </span>
             )}
           </div>
-          <div className="shrink-0 inline-flex items-center gap-1.5 rounded bg-zinc-950/60 px-2 py-0.5 text-xs ui-text-faint tabular-nums">
+          <div className="shrink-0 inline-flex items-center gap-1.5 rounded bg-zinc-950/60 px-2 py-0.5 text-xs ui-text-faint tabular-nums whitespace-nowrap">
             <span className={`inline-block h-2 w-2 rounded-full shrink-0 ${engineDot}`} aria-hidden="true" />
             <span>{statusBadgeText}</span>
           </div>
@@ -268,9 +268,9 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
         </button>
       </div>
 
-      {/* 候選變化列：僅在開啟 AI 分析模式時顯示，並固定容器高度，避免對局落子時棋盤忽大忽小 */}
+      {/* 候選變化列：僅在開啟 AI 分析模式時顯示，並鎖定容器高度為 44px（與按鈕高度精準對齊），避免落子時棋盤忽大忽小 */}
       {isAnalysisMode && (
-        <div className="h-10 w-full flex items-center overflow-hidden" data-mobile-candidate-slot="true">
+        <div className="h-11 shrink-0 w-full flex items-center overflow-hidden" data-mobile-candidate-slot="true">
           <CandidatePvTiles pinnedKey={pinnedCandidateKey} onPin={onPinCandidate} />
         </div>
       )}

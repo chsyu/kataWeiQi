@@ -4947,6 +4947,11 @@
       scroll-snap-align: start;
     }
 
+    .mobile-analysis-dock .candidate-pv-tile {
+      min-height: 36px;
+      height: 36px;
+    }
+
     .manual-score-panel.manual-score-compact {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
