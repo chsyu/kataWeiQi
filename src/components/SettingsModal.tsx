@@ -1104,6 +1104,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className="toggle"
                                             />
                                         </div>
+                                        <div className={rowClass}>
+                                            <div>
+                                                <label htmlFor="settings-touch-move-confirm" className={labelClass}>
+                                                    {isZh ? '手機落子二次確認（防誤觸）' : 'Confirm Touch Moves'}
+                                                </label>
+                                                <p className={subtextClass}>
+                                                    {isZh
+                                                        ? '開啟時需點擊兩次同一位置才正式落子；關閉後點一下即直接落子。'
+                                                        : 'Require tapping the same intersection twice to place a stone on touch devices.'}
+                                                </p>
+                                            </div>
+                                            <input
+                                                id="settings-touch-move-confirm"
+                                                type="checkbox"
+                                                checked={settings.touchMoveConfirm}
+                                                onChange={(e) => updateSettings({ touchMoveConfirm: e.target.checked })}
+                                                className="toggle"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
 

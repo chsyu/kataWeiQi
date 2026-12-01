@@ -1346,6 +1346,7 @@ const defaultSettings: GameSettings = {
   analysisExperience: 'coach',
   gamepadNavigation: true,
   hapticFeedback: true,
+  touchMoveConfirm: true,
   defaultBoardSize: DEFAULT_BOARD_SIZE,
   defaultHandicap: 0,
   tsumegoFrameMargin: 4,

@@ -166,6 +166,8 @@ export interface GameSettings {
   analysisExperience: AnalysisExperience; // Coach explains decisions; Pro exposes full engine detail.
   gamepadNavigation: boolean;
   hapticFeedback: boolean;
+  /** 手機端觸控落子二次確認（防誤觸開關，預設開啟） */
+  touchMoveConfirm: boolean;
   defaultBoardSize: BoardSize;
   defaultHandicap: number;
   tsumegoFrameMargin: number; // KaTrain tsumego frame wall distance

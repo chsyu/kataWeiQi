@@ -2013,6 +2013,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       return;
     }
 
+    if (!settings.touchMoveConfirm) {
+      clearPendingTap();
+      tryPlayPoint(pt);
+      return;
+    }
+
     const confirmAction = getTapConfirmAction(pendingTap, pt, currentPlayer, Date.now());
     if (confirmAction.type === 'commit') {
       tryPlayPoint(pt);
