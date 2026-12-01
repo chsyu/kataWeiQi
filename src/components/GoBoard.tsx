@@ -2738,13 +2738,15 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     const primary = settings.trainerTopMovesShow;
     const secondary = settings.trainerTopMovesShowSecondary;
     const availableMetrics = [primary, secondary].filter((opt) => opt !== 'top_move_nothing');
-    const show = compactAnalysisHints ? availableMetrics.slice(0, 1) : availableMetrics;
+    // 手機版寬度（< 768px）僅顯示第一列分數，避免兩行文字過擠難以閱讀；桌機寬度才顯示完整兩列資料
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+    const show = compactAnalysisHints || isMobileViewport ? availableMetrics.slice(0, 1) : availableMetrics;
     const showText = show.length > 0;
     const sign = currentPlayer === 'black' ? 1 : -1;
     const stoneRadius = cellSize * STONE_SIZE;
     const fontFamily =
       'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
-    const baseFontSize = 10;
+    const baseFontSize = isMobileViewport ? 11 : 10;
     const subFontSize = 9;
     const baseFont = `700 ${baseFontSize}px ${fontFamily}`;
     const subFont = `700 ${subFontSize}px ${fontFamily}`;
@@ -2860,9 +2862,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       }
 
       if (textOn) {
-        ctx.fillStyle = HINT_TEXT_COLOR;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-        ctx.lineWidth = 2.5;
+        // 依建議點底色亮度自動切換高對比文字與描邊色（綠底等深色配白字＋黑邊，黃底等淺色配深黑字＋白邊）
+        const luminance = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2];
+        const useLightText = luminance < 0.62;
+        ctx.fillStyle = useLightText ? '#ffffff' : '#111827';
+        ctx.strokeStyle = useLightText ? 'rgba(0, 0, 0, 0.85)' : 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 2.6;
         ctx.lineJoin = 'round';
         if (singleMetric) {
           setCanvasFont(ctx, baseFont);
@@ -2878,7 +2883,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           const primaryWidth = ctx.measureText(primaryLabel).width;
           const collapse = shouldCollapseHintLabel(
             Math.max(primaryWidth, secondaryWidth),
-            baseFontSize + subFontSize,
+            baseFontSize + subFontSize + 3,
             cellSize,
             hasAdjacentHintLabel(labelledPoints, d.x, d.y)
           );
@@ -2887,12 +2892,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             ctx.strokeText(primaryLabel, cx, cy);
             ctx.fillText(primaryLabel, cx, cy);
           } else {
-            ctx.strokeText(primaryLabel, cx, cy - baseFontSize * 0.35);
-            ctx.fillText(primaryLabel, cx, cy - baseFontSize * 0.35);
+            ctx.strokeText(primaryLabel, cx, cy - baseFontSize * 0.55);
+            ctx.fillText(primaryLabel, cx, cy - baseFontSize * 0.55);
             setCanvasFont(ctx, subFont);
-            ctx.globalAlpha = 0.9;
-            ctx.strokeText(secondaryLabel, cx, cy + subFontSize * 0.55);
-            ctx.fillText(secondaryLabel, cx, cy + subFontSize * 0.55);
+            ctx.globalAlpha = 0.95;
+            ctx.strokeText(secondaryLabel, cx, cy + subFontSize * 0.65);
+            ctx.fillText(secondaryLabel, cx, cy + subFontSize * 0.65);
             ctx.globalAlpha = 1;
           }
         }

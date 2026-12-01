@@ -100,7 +100,7 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
     <section
       aria-label={ui.sectionLabel}
       data-mobile-analysis-dock="true"
-      className="mobile-analysis-dock w-full shrink-0 border-t border-[var(--ui-border)] bg-[var(--ui-panel)] px-2.5 py-1.5 flex flex-col gap-1.5 overflow-x-hidden"
+      className="mobile-analysis-dock w-full h-[156px] max-h-[156px] shrink-0 border-t border-[var(--ui-border)] bg-[var(--ui-panel)] px-2.5 py-1.5 flex flex-col gap-1.5 overflow-x-hidden overflow-y-auto overscroll-contain"
     >
       {/* 手數導航列（放大字體與觸控目標，符合手機端閱讀與單手操作準則） */}
       {showNavBar && (
