@@ -84,7 +84,8 @@ export const MobileMatchStrip: React.FC<MobileMatchStripProps> = ({
   const aiBadge = formatAiBadgeLabel(aiStrategy, aiRankKyu, appLocale);
   const humanLabel = isEn ? 'Human' : '人類';
 
-  const isInProgress = moveCount > 0 && !isGameEnded;
+  // 只要已落子，或已開啟 AI 對局且尚未終局，就視為對局進行中，避免開局第 0 手仍顯示「開始新棋局」造成誤會
+  const isInProgress = (moveCount > 0 || isAiPlaying) && !isGameEnded;
   const showActionRow = Boolean((isInProgress && (onUndo || onResign)) || (!isInProgress && onStartNewGame));
 
   const toggleKomiPopover = () => {
@@ -167,8 +168,9 @@ export const MobileMatchStrip: React.FC<MobileMatchStripProps> = ({
                 <button
                   type="button"
                   onClick={onUndo}
+                  disabled={moveCount === 0}
                   data-mobile-undo-button="true"
-                  className="flex-1 min-h-8 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] hover:bg-[var(--ui-surface)] px-2.5 py-1 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors touch-manipulation"
+                  className="flex-1 min-h-8 rounded-md border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[var(--ui-text)] hover:bg-[var(--ui-surface)] px-2.5 py-1 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
                 >
                   <FaUndo size={11} aria-hidden="true" />
                   <span>{isEn ? 'Undo' : '悔棋'}</span>
