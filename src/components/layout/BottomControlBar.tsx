@@ -470,7 +470,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
           )}
           <button type="button"
             ref={passBtnRef}
-            className="relative min-h-11 min-w-11 px-2.5 py-1.5 sm:px-3 sm:py-2 bg-transparent hover:bg-[var(--ui-surface-2)] rounded-md text-[0.6875rem] sm:text-xs font-medium text-[var(--ui-text)] transition-colors"
+            className="relative min-h-11 min-w-11 px-3 py-1.5 sm:px-3.5 sm:py-2 bg-transparent hover:bg-[var(--ui-surface-2)] rounded-md text-sm font-medium text-[var(--ui-text)] transition-colors"
             onClick={passTurn}
             aria-label="Pass turn"
             title={withShortcut(isEn ? 'Pass' : '虛手', 'pass')}
@@ -517,7 +517,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
             <FaChevronLeft />
           </IconButton>
           <div
-            className="mobile-bottom-meta min-w-0 max-w-full overflow-hidden px-2 py-1 text-[0.625rem] sm:text-xs font-mono text-[var(--ui-text-muted)] flex items-center gap-1"
+            className="mobile-bottom-meta min-w-0 max-w-full overflow-hidden px-2 py-1 text-sm font-mono text-[var(--ui-text-muted)] flex items-center gap-1"
             title={matchupSummary}
             aria-label={matchupSummary}
           >

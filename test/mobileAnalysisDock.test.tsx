@@ -46,9 +46,10 @@ describe('MobileAnalysisDock', () => {
     expect(html).toContain('前一手');
     expect(html).toContain('下一手');
     expect(html).toContain('第 15 手');
-    expect(html).toContain('data-mobile-live-graph="true"');
-    expect(html).toContain('data-mobile-graph-toggle="true"');
-    expect(html).toContain('曲線: 雙軌');
+    expect(html).toContain('data-mobile-winrate-bar="true"');
+    expect(html).not.toContain('data-mobile-live-graph="true"');
+    expect(html).not.toContain('data-mobile-graph-toggle="true"');
+    expect(html).toContain('黑 62.5%');
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('150 計算');
     expect(html).toContain('停止分析');
