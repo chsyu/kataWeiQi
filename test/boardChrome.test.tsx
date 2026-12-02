@@ -15,19 +15,21 @@ const baseControls = {
 };
 
 describe('board page chrome', () => {
-  it('wires ActionBar / StatusBar / optional AnalysisSummary into the mobile shell', () => {
+  it('wires ActionBar / StatusBar / scrollable analysis below a top-aligned board', () => {
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const css = readFileSync('src/index.css', 'utf8');
 
     expect(layout).toContain('BoardActionBar');
     expect(layout).toContain('BoardStatusBar');
     expect(layout).toContain('AnalysisSummaryBar');
+    expect(layout).toContain('mobile-board-below');
+    expect(layout).toContain('mobile-board-canvas--play');
+    expect(layout).toContain('[analysisSummaryOpen, setAnalysisSummaryOpen] = useState(true)');
     expect(layout).not.toMatch(/import \{[^}]*MobileMatchStrip/);
     expect(layout).not.toMatch(/import \{[^}]*MobileAnalysisDock/);
     expect(layout).not.toMatch(/import \{[^}]*BottomControlBar/);
-    expect(layout).not.toContain('<MobileMatchStrip');
-    expect(layout).not.toContain('<MobileAnalysisDock');
-    expect(layout).not.toContain('<BottomControlBar');
-    expect(layout).toContain('analysisSummaryOpen');
+    expect(css).toContain('.mobile-board-shell--chrome > .mobile-board-canvas--play');
+    expect(css).toContain('.mobile-board-shell--chrome > .mobile-board-below');
   });
 
   it('keeps Pass / Resign / Score / Analysis / Edit on the action bar', () => {
@@ -86,13 +88,18 @@ describe('board page chrome', () => {
     expect(html).toContain('2 提子');
   });
 
-  it('hides the analysis summary until opened', () => {
+  it('shows win rate, AI controls and suggested-move slot when open', () => {
     const closed = renderToStaticMarkup(
       <AnalysisSummaryBar
         open={false}
         isAnalysisMode={false}
+        toggleAnalysisMode={() => undefined}
+        onAiMove={() => undefined}
+        analysisControls={baseControls}
+        updateControls={() => undefined}
         winRate={0.55}
         scoreLead={1.5}
+        pointsLost={null}
         rootVisits={120}
         engineDot="#22c55e"
         engineStatus="ready"
@@ -106,9 +113,14 @@ describe('board page chrome', () => {
     const open = renderToStaticMarkup(
       <AnalysisSummaryBar
         open
-        isAnalysisMode={false}
+        isAnalysisMode
+        toggleAnalysisMode={() => undefined}
+        onAiMove={() => undefined}
+        analysisControls={baseControls}
+        updateControls={() => undefined}
         winRate={0.55}
         scoreLead={1.5}
+        pointsLost={0.8}
         rootVisits={120}
         engineDot="#22c55e"
         engineStatus="ready"
@@ -118,6 +130,13 @@ describe('board page chrome', () => {
       />,
     );
     expect(open).toContain('data-analysis-summary-bar="true"');
+    expect(open).toContain('data-analysis-controls="true"');
     expect(open).toContain('黑 55.0%');
+    expect(open).toContain('停止分析');
+    expect(open).toContain('AI 走一步');
+    expect(open).toContain('選點');
+    expect(open).toContain('領地');
+    expect(open).toContain('策略');
   });
 });
+

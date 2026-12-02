@@ -552,7 +552,8 @@ export const Layout: React.FC = () => {
   }, []);
   const [mobileTab, setMobileTab] = useState<MobileTab>('board');
   const [lastRightTab, setLastRightTab] = useState<MobileTab>('tree');
-  const [analysisSummaryOpen, setAnalysisSummaryOpen] = useState(false);
+  // 預設展開棋盤下方分析區，避免空曠留白卻看不到勝率／AI 控制
+  const [analysisSummaryOpen, setAnalysisSummaryOpen] = useState(true);
   const [uiState, setUiState] = useState<UiState>(() => loadUiState());
   const [libraryOpen, setLibraryOpen] = useState(getInitialLibraryOpen);
   const [showSidebar, setShowSidebar] = useState(() => {
@@ -4616,8 +4617,8 @@ export const Layout: React.FC = () => {
           <div
             ref={boardShellRef}
             className={[
-              'flex-1 flex flex-col justify-center ui-bg overflow-hidden relative',
-              isMobile ? 'mobile-board-shell px-0 pt-1 pb-0' : 'p-4 xl:p-6',
+              'flex-1 flex flex-col ui-bg overflow-hidden relative',
+              isMobile ? 'mobile-board-shell mobile-board-shell--chrome justify-start px-0 pt-1 pb-0' : 'justify-center p-4 xl:p-6',
               isMobile && isEditMode ? 'mobile-board-shell--edit' : '',
               isMobile && scoringMode ? 'mobile-board-shell--scoring' : '',
             ].filter(Boolean).join(' ')}
@@ -4729,28 +4730,16 @@ export const Layout: React.FC = () => {
               {...(isMobile ? { role: 'tabpanel', id: MOBILE_TAB_PANEL_IDS.board, 'aria-labelledby': mobileTabId('board') } : {})}
               data-board-tooltip-boundary="true"
               className={[
-                'mobile-board-canvas flex-1 flex justify-center min-h-0 min-w-0 relative',
-                // On mobile the Score (top-left) and Edit (bottom-left) launchers float
-                // over the board shell. Reserve vertical clearance so the board never
-                // grows under them and covers the corner coordinates / play area.
-                // When the Edit toolbar is expanded it becomes a taller bottom strip, and
-                // the active scoring bar docks at the bottom too — reserve extra bottom
-                // space in both cases so the whole board stays visible above them.
-                // Portrait only: in landscape the board is height-limited and centered with
-                // the launchers in the side margins, so vertical padding there would just
-                // squash/clip the board.
-                // The padding is what places the board, not alignment: the board shell
-                // takes the canvas's content box exactly, so align-items has no free
-                // space to distribute and portrait:items-start moved nothing in any of
-                // the three states. Shrinking the box with pb-44 / pb-52 is what lifts
-                // the board clear of the edit and scoring strips.
+                'mobile-board-canvas flex justify-center min-h-0 min-w-0 relative',
+                // 一般下棋：棋盤鎖定寬度正方形、頂對齊，垂直剩餘空間留給下方分析捲動區。
+                // 編輯／點目：維持 flex-1 並預留底部工具列空間。
                 !isMobile
-                  ? 'items-center'
+                  ? 'flex-1 items-center'
                   : isEditMode
-                    ? 'mobile-board-canvas--edit items-center portrait:pt-2 portrait:pb-44'
+                    ? 'mobile-board-canvas--edit flex-1 items-center portrait:pt-2 portrait:pb-44'
                     : scoringMode
-                      ? 'mobile-board-canvas--scoring items-center portrait:pt-2 portrait:pb-52'
-                      : 'items-center portrait:py-0.5',
+                      ? 'mobile-board-canvas--scoring flex-1 items-center portrait:pt-2 portrait:pb-52'
+                      : 'mobile-board-canvas--play flex-none items-start w-full',
               ].join(' ')}
             >
               <GoBoard
@@ -4769,9 +4758,12 @@ export const Layout: React.FC = () => {
               />
             </div>
 
-            {/* 手機版：對局狀態列 + 可開關分析摘要（取代常駐 Dock／底部重複控制列） */}
+            {/* 手機版：鎖定棋盤，下方對局狀態 + 分析區可捲動 */}
             {showMobileBoardChrome && (
-              <>
+              <div
+                className="mobile-board-below flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+                data-mobile-board-below="true"
+              >
                 <BoardStatusBar
                   appLocale={settings.appLocale}
                   currentPlayer={currentPlayer}
@@ -4792,8 +4784,13 @@ export const Layout: React.FC = () => {
                   appLocale={settings.appLocale}
                   open={analysisSummaryOpen}
                   isAnalysisMode={isAnalysisMode}
+                  toggleAnalysisMode={toggleAnalysisMode}
+                  onAiMove={requestAiMove}
+                  analysisControls={modeControls}
+                  updateControls={updateControls}
                   winRate={winRate ?? null}
                   scoreLead={scoreLead ?? null}
+                  pointsLost={pointsLost}
                   rootVisits={currentNode.analysis?.rootVisits ?? analysisData?.rootVisits ?? null}
                   engineDot={engineDot}
                   engineStatus={engineStatus}
@@ -4801,7 +4798,7 @@ export const Layout: React.FC = () => {
                   pinnedCandidateKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
                   onPinCandidate={setCandidateHoverMove}
                 />
-              </>
+              </div>
             )}
           </div>
 

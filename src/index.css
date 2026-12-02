@@ -6691,6 +6691,43 @@
     padding-left: 0.5rem;
   }
 
+  /* 下棋頁：棋盤鎖定為寬度正方形並頂對齊，下方分析／狀態列吃剩餘高度並可捲動。 */
+  @media (orientation: portrait) {
+    .mobile-board-shell--chrome {
+      justify-content: flex-start !important;
+    }
+
+    .mobile-board-shell--chrome > .mobile-board-canvas--play {
+      flex: 0 0 auto;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: min(100vw, 58dvh);
+      align-items: flex-start;
+      justify-content: center;
+    }
+
+    .mobile-board-shell--chrome > .mobile-board-canvas--play > .go-board-container {
+      align-items: flex-start;
+      height: 100%;
+    }
+
+    .mobile-board-shell--chrome > .mobile-board-below {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      background: var(--ui-bg);
+    }
+
+    .mobile-board-shell--chrome > .mobile-board-below > [data-board-status-bar='true'] {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+  }
+
   /* Phone portrait leaves 35-38% of the viewport empty around a width-limited
      board. The match strip takes the top of that band and carries the facts
      the bottom control bar hides below 415px: who is to move, both names, and
