@@ -14,6 +14,7 @@ import {
 } from '../utils/photoBoard';
 import {
   clearMokuInferenceCache,
+  getCachedMokuRawDetections,
   recognizePhotoBoardWithMoku,
   refilterCachedMokuRecognition,
   type MokuProgressEvent,
@@ -47,6 +48,10 @@ import {
   regionFromPlacedStones,
   type BoardCornerPlacement,
 } from '../utils/partialBoardPlacement';
+import {
+  estimatePartialBoardSize,
+  PARTIAL_SCAN_SIZES,
+} from '../utils/estimatePartialBoardSize';
 import { CameraCaptureModal } from './CameraCaptureModal';
 import {
   PhotoBoardCalibrationView,
@@ -54,7 +59,12 @@ import {
 } from './PhotoBoardCalibrationView';
 
 const PARTIAL_TARGET_FULL_SIZE: BoardSize = 19;
-const PARTIAL_SCAN_SIZES: BoardSize[] = [5, 7, 9, 11, 13];
+
+type SizeSuggestion = {
+  size: BoardSize;
+  /** 是否已套用到下拉／盤面映射 */
+  applied: boolean;
+};
 
 export interface PhotoBoardImportOptions {
   /** Start KataGo analysis as soon as the position is loaded. */
@@ -105,13 +115,18 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const toolRef = React.useRef<TraceTool>(currentPlayer ?? 'black');
   const autoRecognizedUrlRef = React.useRef<string | null>(null);
   const suppressRemapRef = React.useRef(false);
+  /** auto | manual：手動改下拉後，重辨時不自動覆寫格數。 */
+  const sizeSourceRef = React.useRef<'auto' | 'manual'>('auto');
+  const scanModeRef = React.useRef<'full' | 'partial'>('full');
 
   // 拍照辨識預設 19 路（與 kayago 相同）；不沿用目前對局的 9/13，以免格線錯位。
   const [boardSize, setBoardSize] = React.useState<BoardSize>(19);
   /** 局部題圖：掃描可見格數，匯入時貼到 19 路一角。 */
   const [scanMode, setScanMode] = React.useState<'full' | 'partial'>('full');
+  scanModeRef.current = scanMode;
   const [placementCorner, setPlacementCorner] = React.useState<BoardCornerPlacement>('top-left');
   const [autoGuessCorner, setAutoGuessCorner] = React.useState(true);
+  const [sizeSuggestion, setSizeSuggestion] = React.useState<SizeSuggestion | null>(null);
   const [komiText, setKomiText] = React.useState(() => String(defaultKomi));
   const komi = parseKomiInput(komiText);
   const [nextPlayer, setNextPlayer] = React.useState<Player>(() => currentPlayer ?? 'black');
@@ -241,6 +256,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setCornerFractions(null);
     setPhotoNatural(null);
     setStones(makeEmptyStones(boardSize));
+    setSizeSuggestion(null);
+    sizeSourceRef.current = 'auto';
     setStep('corners');
     setAutoTraceStatus(t('AI 自動辨識棋盤與棋子中…', 'Auto-detecting board and stones...'));
   }, [boardSize, t]);
@@ -360,18 +377,62 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           setHasMokuCache(true);
           if (mokuResult.corners) {
             setCornerFractions(mokuResult.corners);
-            setStones(mokuResult.stones);
+            let nextStones = mokuResult.stones;
+            let statusExtra = '';
+
+            // 局部題圖：用同一批偵測在多種奇數格數上評分；高信心自動套用，低信心只提示。
+            if (scanModeRef.current === 'partial') {
+              const estimate = estimatePartialBoardSize(
+                mokuResult.corners,
+                mokuResult.rawBlackStones,
+                mokuResult.rawWhiteStones,
+                { stoneThreshold: stoneThresholdFromSensitivity(mokuSensitivity) },
+              );
+              if (estimate) {
+                const allowAutoApply =
+                  estimate.confidence === 'high' && sizeSourceRef.current !== 'manual';
+                if (allowAutoApply) {
+                  if (estimate.size !== boardSize) {
+                    setBoardSize(estimate.size);
+                    const remapped = refilterCachedMokuRecognition(estimate.size, {
+                      sensitivity: mokuSensitivity,
+                      overrideCorners: mokuResult.corners,
+                    });
+                    if (remapped) nextStones = remapped.stones;
+                  }
+                  setSizeSuggestion({ size: estimate.size, applied: true });
+                  statusExtra = t(
+                    `已自動套用題圖格數 ${estimate.size}×${estimate.size}。`,
+                    `Auto-applied problem grid ${estimate.size}×${estimate.size}.`,
+                  );
+                } else if (estimate.size !== boardSize) {
+                  setSizeSuggestion({ size: estimate.size, applied: false });
+                  statusExtra = t(
+                    `推測為 ${estimate.size}×${estimate.size}，可點「套用」或手動改題圖格數。`,
+                    `Estimated ${estimate.size}×${estimate.size}. Tap Apply or change the grid size.`,
+                  );
+                } else {
+                  setSizeSuggestion({ size: estimate.size, applied: true });
+                }
+              } else {
+                setSizeSuggestion(null);
+              }
+            } else {
+              setSizeSuggestion(null);
+            }
+
+            setStones(nextStones);
             // 自動辨識成功後直接進入「校準棋子」，與 kayago 相同不必先手動拉角。
             setStep('stones');
             setAutoTraceStatus(
-              mokuResult.total > 0
+              mokuResult.total > 0 || nextStones.some(Boolean)
                 ? t(
-                  `AI 已自動辨識棋盤與 ${mokuResult.total} 顆棋子，請檢查後再匯入。`,
-                  `AI auto-detected the board and ${mokuResult.total} stones. Review before importing.`
-                )
+                  `AI 已自動辨識棋盤與棋子，請檢查後再匯入。${statusExtra}`,
+                  `AI auto-detected the board and stones. Review before importing. ${statusExtra}`,
+                ).trim()
                 : t(
                   '已自動偵測到棋盤範圍，但未辨識到棋子。可調高靈敏度或手動標記。',
-                  'Board bounds detected, but no stones found. Try higher sensitivity or mark manually.'
+                  'Board bounds detected, but no stones found. Try higher sensitivity or mark manually.',
                 )
             );
             return;
@@ -457,7 +518,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     if (remapped) setStones(remapped.stones);
   }, [boardSize, cornerFractions, hasMokuCache, mokuSensitivity]);
 
-  const updateBoardSize = (next: BoardSize) => {
+  const updateBoardSize = (next: BoardSize, source: 'auto' | 'manual' = 'manual') => {
+    sizeSourceRef.current = source;
+    if (source === 'manual') {
+      setSizeSuggestion((prev) => {
+        if (!prev) return null;
+        if (prev.size === next) return { size: next, applied: true };
+        return { ...prev, applied: false };
+      });
+    }
     if (next === boardSize) return;
     setBoardSize(next);
     if (hasMokuCache && cornerFractions && areCornersUsable(cornerFractions)) {
@@ -471,6 +540,65 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       }
     }
     setStones((prev) => resizePhotoBoardStones(prev, boardSize, next));
+  };
+
+  const applySizeSuggestion = () => {
+    if (!sizeSuggestion) return;
+    updateBoardSize(sizeSuggestion.size, 'auto');
+    setSizeSuggestion({ size: sizeSuggestion.size, applied: true });
+    setAutoTraceStatus(
+      t(
+        `已套用題圖格數 ${sizeSuggestion.size}×${sizeSuggestion.size}。`,
+        `Applied problem grid ${sizeSuggestion.size}×${sizeSuggestion.size}.`,
+      ),
+    );
+  };
+
+  /** 從 Moku 快取估局部格數（切換模式／手動觸發，不必重跑 ONNX）。 */
+  const estimateSizeFromCache = (corners: CornerFractions) => {
+    const cached = getCachedMokuRawDetections();
+    if (!cached) return;
+    const estimate = estimatePartialBoardSize(
+      corners,
+      cached.rawBlackStones,
+      cached.rawWhiteStones,
+      { stoneThreshold: stoneThresholdFromSensitivity(mokuSensitivity) },
+    );
+    if (!estimate) {
+      setSizeSuggestion(null);
+      return;
+    }
+    const allowAutoApply = estimate.confidence === 'high' && sizeSourceRef.current !== 'manual';
+    if (allowAutoApply) {
+      updateBoardSize(estimate.size, 'auto');
+      setSizeSuggestion({ size: estimate.size, applied: true });
+      setAutoTraceStatus(
+        t(
+          `已自動套用題圖格數 ${estimate.size}×${estimate.size}。`,
+          `Auto-applied problem grid ${estimate.size}×${estimate.size}.`,
+        ),
+      );
+      return;
+    }
+    if (estimate.size !== boardSize) {
+      setSizeSuggestion({ size: estimate.size, applied: false });
+      setAutoTraceStatus(
+        t(
+          `推測為 ${estimate.size}×${estimate.size}，可點「套用」或手動改題圖格數。`,
+          `Estimated ${estimate.size}×${estimate.size}. Tap Apply or change the grid size.`,
+        ),
+      );
+      return;
+    }
+    setSizeSuggestion({ size: estimate.size, applied: true });
+  };
+
+  const reEstimateCorners = () => {
+    setCornerFractions(null);
+    setSizeSuggestion(null);
+    sizeSourceRef.current = 'auto';
+    setStep('corners');
+    void autoTracePhoto(undefined, false);
   };
 
   const clearBoard = () => setStones(makeEmptyStones(boardSize));
@@ -573,7 +701,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             aria-pressed={scanMode === 'full'}
             onClick={() => {
               setScanMode('full');
-              if (!BOARD_SIZES.includes(boardSize) || boardSize < 9) updateBoardSize(19);
+              setSizeSuggestion(null);
+              if (!BOARD_SIZES.includes(boardSize) || boardSize < 9) updateBoardSize(19, 'manual');
             }}
           >
             {t('完整棋盤', 'Full board')}
@@ -585,7 +714,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             data-photo-board-partial-mode="true"
             onClick={() => {
               setScanMode('partial');
-              if (!PARTIAL_SCAN_SIZES.includes(boardSize)) updateBoardSize(9);
+              sizeSourceRef.current = 'auto';
+              if (!PARTIAL_SCAN_SIZES.includes(boardSize)) updateBoardSize(9, 'auto');
+              if (hasMokuCache && cornerFractions && areCornersUsable(cornerFractions)) {
+                estimateSizeFromCache(cornerFractions);
+              }
             }}
           >
             {t('局部題圖', 'Partial problem')}
@@ -598,7 +731,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           <select
             className="ui-input min-h-10 rounded-md px-2"
             value={boardSize}
-            onChange={(event) => updateBoardSize(Number(event.target.value) as BoardSize)}
+            onChange={(event) => updateBoardSize(Number(event.target.value) as BoardSize, 'manual')}
             data-photo-board-size="true"
           >
             {(scanMode === 'partial' ? PARTIAL_SCAN_SIZES : BOARD_SIZES).map((size) => (
@@ -606,6 +739,24 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             ))}
           </select>
         </label>
+        {scanMode === 'partial' && sizeSuggestion && !sizeSuggestion.applied ? (
+          <div
+            className="flex items-center gap-2 text-sm"
+            data-photo-board-size-suggestion="true"
+          >
+            <span className="text-[var(--ui-text-muted)]">
+              {t(`推測為 ${sizeSuggestion.size}×${sizeSuggestion.size}`, `Estimated ${sizeSuggestion.size}×${sizeSuggestion.size}`)}
+            </span>
+            <button
+              type="button"
+              className="min-h-10 rounded-md border border-[var(--ui-accent)] px-3 text-sm text-[var(--ui-accent)]"
+              onClick={applySizeSuggestion}
+              data-photo-board-apply-size="true"
+            >
+              {t('套用', 'Apply')}
+            </button>
+          </div>
+        ) : null}
         {scanMode === 'partial' ? (
           <>
             <label className="flex items-center gap-2 text-sm">
@@ -772,6 +923,16 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 data-photo-board-auto-trace="true"
               >
                 {isAutoTracing ? t('辨識中…', 'Detecting...') : t('重新自動辨識', 'Re-detect')}
+              </button>
+              <button
+                type="button"
+                className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 text-sm"
+                onClick={reEstimateCorners}
+                disabled={isAutoTracing}
+                data-photo-board-reestimate-corners="true"
+                title={t('清除角點並重新偵測棋盤四角與題圖格數', 'Clear corners and re-detect board bounds and grid size')}
+              >
+                {t('重新估角', 'Re-estimate corners')}
               </button>
             </div>
 

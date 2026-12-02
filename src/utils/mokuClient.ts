@@ -222,6 +222,20 @@ export function remapCachedMokuStones(
   );
 }
 
+/** 供局部題圖估格數：讀取快取的原始棋子／角點（無快取時為 null）。 */
+export function getCachedMokuRawDetections(): {
+  rawBlackStones: readonly MokuDetectionPoint[];
+  rawWhiteStones: readonly MokuDetectionPoint[];
+  corners: CornerFractions | null;
+} | null {
+  if (!lastInference) return null;
+  return {
+    rawBlackStones: lastInference.rawBlackStones,
+    rawWhiteStones: lastInference.rawWhiteStones,
+    corners: lastInference.corners,
+  };
+}
+
 export function clearMokuInferenceCache(): void {
   lastInference = null;
 }

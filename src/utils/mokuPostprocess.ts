@@ -229,27 +229,14 @@ function completeFromThree(
   return best ?? [pts[0], pts[1], pts[2], pts[0]];
 }
 
-/**
- * 將偵測到的角點排序為 [左上, 右上, 右下, 左下]。
- * 支援 2 / 3 / 4+ 個角點（2、3 角以幾何補齊）。
- */
-export function orderBoardCorners(corners: readonly MokuDetectionPoint[]): CornerFractions | null {
-  if (corners.length < 2) return null;
-
-  const asFractions = corners.map((pt) => ({ x: pt.x, y: pt.y }));
-  let quad: CornerFraction[];
-  if (asFractions.length === 2) {
-    quad = [...completeFromTwo(asFractions[0]!, asFractions[1]!)];
-  } else if (asFractions.length === 3) {
-    quad = [...completeFromThree([asFractions[0]!, asFractions[1]!, asFractions[2]!])];
-  } else {
-    quad = asFractions.slice(0, 4);
-  }
-
-  const cx = quad.reduce((sum, p) => sum + p.x, 0) / 4;
-  const cy = quad.reduce((sum, p) => sum + p.y, 0) / 4;
+/** 將四點極角排序為 [左上, 右上, 右下, 左下]。 */
+export function orderQuadCorners(
+  quad: readonly [CornerFraction, CornerFraction, CornerFraction, CornerFraction],
+): CornerFractions {
+  const cx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) / 4;
+  const cy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) / 4;
   const sorted = [...quad].sort(
-    (a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx)
+    (a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx),
   );
   let tlIdx = 0;
   let minSum = Infinity;
@@ -260,14 +247,81 @@ export function orderBoardCorners(corners: readonly MokuDetectionPoint[]): Corne
       tlIdx = i;
     }
   }
-  const ordered: CornerFractions = [
+  return [
     sorted[tlIdx]!,
     sorted[(tlIdx + 1) % 4]!,
     sorted[(tlIdx + 2) % 4]!,
     sorted[(tlIdx + 3) % 4]!,
   ];
+}
 
-  return areCornersUsable(ordered) ? ordered : null;
+function shoelaceArea(corners: CornerFractions): number {
+  let area = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i]!;
+    const b = corners[(i + 1) % 4]!;
+    area += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(area) / 2;
+}
+
+/**
+ * 從 ≥4 個角點候選中選面積最大、且通過 areCornersUsable 的凸四邊形。
+ * 避免「高分前四點」含雜點導致格線嚴重歪斜。
+ */
+export function selectLargestUsableQuad(
+  points: readonly CornerFraction[],
+  maxCandidates = 12,
+): CornerFractions | null {
+  if (points.length < 4) return null;
+  const candidates = points.slice(0, Math.max(4, Math.min(maxCandidates, points.length)));
+  let best: CornerFractions | null = null;
+  let bestArea = -1;
+
+  const n = candidates.length;
+  for (let i = 0; i < n - 3; i++) {
+    for (let j = i + 1; j < n - 2; j++) {
+      for (let k = j + 1; k < n - 1; k++) {
+        for (let l = k + 1; l < n; l++) {
+          const ordered = orderQuadCorners([
+            candidates[i]!,
+            candidates[j]!,
+            candidates[k]!,
+            candidates[l]!,
+          ]);
+          if (!areCornersUsable(ordered)) continue;
+          const area = shoelaceArea(ordered);
+          if (area > bestArea) {
+            bestArea = area;
+            best = ordered;
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * 將偵測到的角點排序為 [左上, 右上, 右下, 左下]。
+ * 支援 2 / 3 / 4+ 個角點（2、3 角以幾何補齊；4+ 選最大可用外四角）。
+ */
+export function orderBoardCorners(corners: readonly MokuDetectionPoint[]): CornerFractions | null {
+  if (corners.length < 2) return null;
+
+  const asFractions = corners.map((pt) => ({ x: pt.x, y: pt.y }));
+  if (asFractions.length === 2) {
+    const ordered = orderQuadCorners(completeFromTwo(asFractions[0]!, asFractions[1]!));
+    return areCornersUsable(ordered) ? ordered : null;
+  }
+  if (asFractions.length === 3) {
+    const ordered = orderQuadCorners(
+      completeFromThree([asFractions[0]!, asFractions[1]!, asFractions[2]!]),
+    );
+    return areCornersUsable(ordered) ? ordered : null;
+  }
+
+  return selectLargestUsableQuad(asFractions);
 }
 
 /**

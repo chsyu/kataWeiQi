@@ -180,6 +180,30 @@ describe('PhotoBoardModal', () => {
     expect(layout).toContain('setRegionOfInterest(localSolve.region)');
   });
 
+  it('auto-estimates partial grid size with apply chip and keeps manual size select', () => {
+    const source = readFileSync('src/components/PhotoBoardModal.tsx', 'utf8');
+    const html = renderToStaticMarkup(
+      <PhotoBoardModal
+        onClose={() => undefined}
+        onImportSgf={() => undefined}
+        defaultBoardSize={9}
+        defaultKomi={6.5}
+      />,
+    );
+
+    expect(source).toContain('estimatePartialBoardSize');
+    expect(source).toContain('data-photo-board-size-suggestion');
+    expect(source).toContain('data-photo-board-apply-size');
+    expect(source).toContain('data-photo-board-reestimate-corners');
+    expect(source).toContain("t('套用', 'Apply')");
+    expect(source).toContain("t('重新估角', 'Re-estimate corners')");
+    expect(source).toContain('已自動套用題圖格數');
+    expect(source).toContain('推測為');
+    expect(source).toContain("updateBoardSize(Number(event.target.value) as BoardSize, 'manual')");
+    expect(source).toContain("sizeSourceRef.current = source");
+    expect(html).toContain('data-photo-board-size="true"');
+  });
+
   it('keeps the disabled import button visible in the empty footer state', () => {
     const styles = readFileSync('src/index.css', 'utf8');
     expect(styles).toContain("button:disabled:not([data-photo-board-import='true'])");

@@ -40,6 +40,24 @@ describe('mokuPostprocess', () => {
     expect(ordered![3]!.y).toBeCloseTo(0.85, 5);
   });
 
+  it('picks the largest usable outer quad when junk corner scores outrank true corners', () => {
+    // 兩個靠近中心的高分雜點若被 slice(0,4) 會壓扁棋盤；應選外圍大正方形。
+    const ordered = orderBoardCorners([
+      { x: 0.48, y: 0.48, score: 0.99 },
+      { x: 0.52, y: 0.49, score: 0.98 },
+      { x: 0.15, y: 0.12, score: 0.9 },
+      { x: 0.88, y: 0.14, score: 0.89 },
+      { x: 0.85, y: 0.82, score: 0.88 },
+      { x: 0.12, y: 0.85, score: 0.87 },
+    ]);
+    expect(ordered).not.toBeNull();
+    expect(ordered![0]!.x).toBeCloseTo(0.15, 5);
+    expect(ordered![0]!.y).toBeCloseTo(0.12, 5);
+    expect(ordered![1]!.x).toBeCloseTo(0.88, 5);
+    expect(ordered![2]!.x).toBeCloseTo(0.85, 5);
+    expect(ordered![3]!.x).toBeCloseTo(0.12, 5);
+  });
+
   it('completes a missing 4th corner when 3 corners are detected', () => {
     const ordered = orderBoardCorners([
       { x: 0.1, y: 0.1, score: 0.9 },
