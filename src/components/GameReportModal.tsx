@@ -482,6 +482,48 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     gameAnalysisTotal,
   ]);
 
+  const recordedLearnGameIdRef = useRef<string | null>(null);
+  // 開啟報告且有可分析著手時，每個棋譜根節點只寫入一次學習紀錄。
+  useEffect(() => {
+    const whole = reportsByPhase.all;
+    if (!whole || whole.movesInFilter <= 0) return;
+    if (recordedLearnGameIdRef.current === rootNode.id) return;
+    const blackStats = whole.stats.black;
+    const whiteStats = whole.stats.white;
+    const primary =
+      (blackStats?.numMoves ?? 0) >= (whiteStats?.numMoves ?? 0) ? blackStats : whiteStats;
+    if (!primary || primary.numMoves <= 0) return;
+    recordedLearnGameIdRef.current = rootNode.id;
+    const focus = getReportStudyFocus({ reportsByPhase, phaseFilter: 'all', playerFilter: 'all' });
+    const rootProps = rootPropertiesForNode(rootNode);
+    const blackName = formatGameInfoPlayer(
+      readRootInfoValue(rootProps, 'PB'),
+      readRootInfoValue(rootProps, 'BR'),
+      'Black',
+    );
+    const whiteName = formatGameInfoPlayer(
+      readRootInfoValue(rootProps, 'PW'),
+      readRootInfoValue(rootProps, 'WR'),
+      'White',
+    );
+    void import('../store/learnStore')
+      .then(({ useLearnStore }) =>
+        useLearnStore.getState().recordReviewedGame({
+          gameId: rootNode.id,
+          playedAt: Date.now(),
+          result: 'unknown',
+          opponentLabel: `${blackName} vs ${whiteName}`,
+          boardSize,
+          source: 'manual',
+          tags: ['reviewed'],
+          stats: primary,
+          weakPhase: focus?.phase === 'all' ? undefined : focus?.phase,
+          reportSummary: focus?.issueLabel,
+        }),
+      )
+      .catch(() => undefined);
+  }, [boardSize, reportsByPhase, rootNode]);
+
   const report = reportsByPhase[phaseFilter] ?? reportsByPhase.all;
   const gameTags = useMemo(() => {
     void treeVersion;

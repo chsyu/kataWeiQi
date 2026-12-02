@@ -43,6 +43,7 @@ interface MobileHomeProps {
   onQuickNewGame: () => void;
   onNewGame: () => void;
   onLessons?: () => void;
+  onLearning?: () => void;
   onOpenSgf: () => void;
   onScanBoard: () => void;
   onSaveToLibrary: () => void;
@@ -117,6 +118,7 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
   onQuickNewGame,
   onNewGame,
   onLessons,
+  onLearning,
   onOpenSgf,
   onScanBoard,
   onSaveToLibrary,
@@ -322,6 +324,15 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
               primary={!hasGameToContinue}
             />
             <HomeAction label="New game" compactLabel="New game" icon={<FaPlay />} onClick={onNewGame} />
+            {onLearning && (
+              <HomeAction
+                label="學習模式"
+                compactLabel="學習"
+                icon={<FaChartLine />}
+                onClick={onLearning}
+                hint="棋力、勝負與建議"
+              />
+            )}
             {onLessons && (
               <HomeAction label="Learn Go" compactLabel="Learn Go" icon={<FaGraduationCap />} onClick={onLessons} hint="Captures, life and openings" />
             )}

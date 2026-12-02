@@ -51,6 +51,7 @@ export interface UiTextDictionary {
     saveCopyToLibrary: string;
     openSgf: string;
     photoBoard: string;
+    learningMode: string;
     sectionEdit: string;
     copySgf: string;
     pasteSgfOgs: string;
@@ -148,6 +149,7 @@ const ZH_TW: UiTextDictionary = {
     saveCopyToLibrary: '另存至棋譜庫…',
     openSgf: '開啟 SGF…',
     photoBoard: '拍照辨識',
+    learningMode: '學習模式',
     sectionEdit: '編輯',
     copySgf: '複製 SGF',
     pasteSgfOgs: '貼上 SGF',
@@ -245,6 +247,7 @@ const EN: UiTextDictionary = {
     saveCopyToLibrary: 'Save to Library…',
     openSgf: 'Open SGF…',
     photoBoard: 'Scan Board',
+    learningMode: 'Learning',
     sectionEdit: 'Edit',
     copySgf: 'Copy SGF',
     pasteSgfOgs: 'Paste SGF',

@@ -15,6 +15,7 @@ import {
   FaVolumeMute,
   FaVolumeUp,
   FaPlus,
+  FaGraduationCap,
 } from 'react-icons/fa';
 import { APP_INFO, APP_VERSION_LABEL } from '../../utils/appInfo';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
@@ -34,6 +35,7 @@ interface MenuDrawerProps {
   onClose: () => void;
   initialFocusInputMode?: 'pointer' | 'keyboard';
   onHome?: () => void;
+  onLearning?: () => void;
   onQuickNewGame: () => void;
   onNewGame: () => void;
   onSave: () => void;
@@ -63,6 +65,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onClose,
   initialFocusInputMode = 'keyboard',
   onHome,
+  onLearning,
   onQuickNewGame,
   onNewGame,
   onSave,
@@ -238,6 +241,22 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 >
                   <span className="flex items-center gap-2">
                     <FaHome aria-hidden="true" /> {ui.home}
+                  </span>
+                </button>
+              )}
+              {onLearning && (
+                <button
+                  type="button"
+                  className={menuAction}
+                  onClick={() => {
+                    onLearning();
+                    onClose();
+                  }}
+                  aria-label={ui.learningMode}
+                  data-menu-learning="true"
+                >
+                  <span className="flex items-center gap-2">
+                    <FaGraduationCap aria-hidden="true" /> {ui.learningMode}
                   </span>
                 </button>
               )}

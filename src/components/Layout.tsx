@@ -173,6 +173,8 @@ const guessMoveModalChunk = createWarmableLazy(() => import('./GuessMoveModal'),
 const GuessMoveModal = guessMoveModalChunk.Component;
 const problemModalChunk = createWarmableLazy(() => import('./ProblemModal'), (module) => module.ProblemModal);
 const ProblemModal = problemModalChunk.Component;
+const learnHomeChunk = createWarmableLazy(() => import('../features/learn/LearnHome'), (module) => module.LearnHome);
+const LearnHome = learnHomeChunk.Component;
 const kifuPrintModalChunk = createWarmableLazy(() => import('./KifuPrintModal'), (module) => module.KifuPrintModal);
 const KifuPrintModal = kifuPrintModalChunk.Component;
 const LibraryPanel = lazy(() => import('./LibraryPanel').then((module) => ({ default: module.LibraryPanel })));
@@ -218,6 +220,7 @@ const WARMED_DIALOG_CHUNKS: readonly ChunkWarmer[] = [
   { name: 'TournamentModal', load: tournamentModalChunk.warm },
   { name: 'ScoreQuizModal', load: scoreQuizModalChunk.warm },
   { name: 'LessonsModal', load: lessonsModalChunk.warm },
+  { name: 'LearnHome', load: learnHomeChunk.warm },
   { name: 'ProGamesModal', load: proGamesModalChunk.warm },
   { name: 'SaveToLibraryDialog', load: saveToLibraryDialogChunk.warm },
   { name: 'NewGameModal', load: newGameModalChunk.warm },
@@ -527,6 +530,7 @@ export const Layout: React.FC = () => {
   const [lessonsReturnHome, setLessonsReturnHome] = useState(false);
   const [isGuessMoveOpen, setIsGuessMoveOpen] = useState(false);
   const [isProblemOpen, setIsProblemOpen] = useState(false);
+  const [isLearnOpen, setIsLearnOpen] = useState(false);
   const [isKifuPrintOpen, setIsKifuPrintOpen] = useState(false);
   const [noteFocusRequest, setNoteFocusRequest] = useState(0);
   const [isNewGameOpen, setIsNewGameOpen] = useState(false);
@@ -3394,6 +3398,13 @@ export const Layout: React.FC = () => {
         keywords: ['professional', 'database', 'famous', 'kifu', 'player', 'event', 'opening', 'joseki'],
       },
       {
+        id: 'learning-mode',
+        label: 'Learning mode',
+        category: 'Study',
+        run: () => openSimpleModal(() => setIsLearnOpen(true)),
+        keywords: ['learn', 'progress', 'strength', 'rating', 'winrate', 'coach', 'summary', '學習'],
+      },
+      {
         id: 'lessons',
         label: 'Interactive lessons',
         category: 'Study',
@@ -3793,6 +3804,7 @@ export const Layout: React.FC = () => {
     isLessonsOpen ||
     isGuessMoveOpen ||
     isProblemOpen ||
+    isLearnOpen ||
     isPhotoBoardOpen ||
     isPasteSgfOpen ||
     saveToLibraryDialog ||
@@ -4009,6 +4021,45 @@ export const Layout: React.FC = () => {
             onOpenSgf={handleLoadClick}
           />
         )}
+        {isLearnOpen && (
+          <LearnHome
+            open={isLearnOpen}
+            onClose={() => setIsLearnOpen(false)}
+            appLocale={settings.appLocale}
+            onOpenLadder={() => setIsTournamentOpen(true)}
+            onOpenReport={() => setIsGameReportOpen(true)}
+            onMistakeDrill={() => startMistakeDrill('both')}
+            onOpenSession={(session) => {
+              if (session.libraryFileId) {
+                void loadLibrary().then((items) => {
+                  const file = items.find((item) => item.id === session.libraryFileId && item.type === 'file');
+                  if (file && file.type === 'file') void handleOpenRecent(file);
+                  else setIsGameReportOpen(true);
+                });
+                return;
+              }
+              setIsGameReportOpen(true);
+            }}
+            onLessons={() => setIsLessonsOpen(true)}
+            onTsumego={() => setIsProblemOpen(true)}
+            onAnalyzeMore={() => setIsGameAnalysisOpen(true)}
+            onOpenLibrary={() => {
+              setLibraryOpen(true);
+              if (isMobile) setMobileTab('library');
+            }}
+            prepareEngineForLlm={() => {
+              try {
+                useGameStore.getState().stopAnalysis();
+                return { ok: true, releasedEngine: true };
+              } catch (error) {
+                return {
+                  ok: false,
+                  reason: error instanceof Error ? error.message : '無法暫停分析引擎',
+                };
+              }
+            }}
+          />
+        )}
         {isPhotoBoardOpen && (
           <PhotoBoardModal
             onClose={closePhotoBoard}
@@ -4202,6 +4253,7 @@ export const Layout: React.FC = () => {
         onClose={() => setMenuOpen(false)}
         initialFocusInputMode={menuFocusInputMode}
         onHome={openMobileHome}
+        onLearning={() => setIsLearnOpen(true)}
         onQuickNewGame={() => void startQuickNewGame()}
         onNewGame={() => void openNewGameWithGuard()}
         onSave={handleSaveCurrentSgf}
@@ -4246,6 +4298,10 @@ export const Layout: React.FC = () => {
             closeMobileHome();
             setLessonsReturnHome(true);
             setIsLessonsOpen(true);
+          }}
+          onLearning={() => {
+            closeMobileHome();
+            setIsLearnOpen(true);
           }}
           onNewGame={() => {
             closeMobileHome();

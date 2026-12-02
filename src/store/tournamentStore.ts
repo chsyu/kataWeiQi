@@ -78,7 +78,20 @@ export const useTournamentStore = create<TournamentStore>((set, get) => ({
   recordResult: (result: GameResult) => {
     const ladder = get().ladder;
     if (!ladder || !ladder.awaitingResult) return;
+    const playedKyu = ladder.currentKyu;
     set({ ladder: persist(applyResult(ladder, result)) });
+    // 非同步寫入學習模式；失敗不影響天梯本身。
+    void import('./learnStore')
+      .then(({ useLearnStore }) =>
+        useLearnStore.getState().recordLadderGame({
+          result,
+          kyu: playedKyu,
+          boardSize: ladder.boardSize,
+          userColor: ladder.userColor,
+          opponentLabel: `AI ${playedKyu}k`,
+        }),
+      )
+      .catch(() => undefined);
   },
 
   retire: () => {
@@ -111,7 +124,20 @@ export const useTournamentStore = create<TournamentStore>((set, get) => ({
   recordGauntletResult: (result: GameResult) => {
     const gauntlet = get().gauntlet;
     if (!gauntlet || !gauntlet.awaitingResult) return;
+    const playedKyu = gauntlet.opponents[gauntlet.index] ?? gauntlet.baseKyu;
     set({ gauntlet: persistGauntlet(applyGauntletResult(gauntlet, result)) });
+    void import('./learnStore')
+      .then(({ useLearnStore }) =>
+        useLearnStore.getState().recordLadderGame({
+          result,
+          kyu: playedKyu,
+          boardSize: gauntlet.boardSize,
+          userColor: gauntlet.userColor,
+          opponentLabel: `Gauntlet AI ${playedKyu}k`,
+          source: 'gauntlet',
+        }),
+      )
+      .catch(() => undefined);
   },
 
   retireGauntlet: () => {
