@@ -1890,7 +1890,7 @@ export const Layout: React.FC = () => {
   }, [activeBranchChildIds, currentNode, settings.mistakeThreshold, treeVersion]);
   const winRateLabel = typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : null;
   const scoreLeadLabel = typeof scoreLead === 'number' ? formatResultScoreLead(scoreLead) : null;
-  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
+  const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost, uiLang).label : null;
 
   const setMode = (next: UiMode) => {
     setUiState((prev) => ({ ...prev, mode: next }));

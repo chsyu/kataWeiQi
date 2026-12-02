@@ -179,8 +179,10 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const aiColor = aiConfig.opponent === 'none' ? null : aiConfig.opponent;
   const humanColor = aiColor === 'black' ? 'white' : aiColor === 'white' ? 'black' : null;
   const timerSummary = timerConfig.mode === 'none'
-    ? 'No timer'
-    : `${timerConfig.mainTimeMinutes > 0 ? `${timerConfig.mainTimeMinutes} min + ` : ''}${timerConfig.byoPeriods} × ${timerConfig.byoLengthSeconds}s`;
+    ? (isZh ? '不計時' : 'No timer')
+    : isZh
+      ? `${timerConfig.mainTimeMinutes > 0 ? `${timerConfig.mainTimeMinutes} 分 + ` : ''}${timerConfig.byoPeriods} × ${timerConfig.byoLengthSeconds}秒`
+      : `${timerConfig.mainTimeMinutes > 0 ? `${timerConfig.mainTimeMinutes} min + ` : ''}${timerConfig.byoPeriods} × ${timerConfig.byoLengthSeconds}s`;
 
   React.useEffect(() => {
     setHandicap((prev) => Math.max(0, Math.min(prev, maxHandicap)));
@@ -343,7 +345,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
               />
               <div className="text-[0.6875rem] ui-text-faint">
-                {handicap > 0 ? 'Placed on star points; White plays first.' : 'Black plays first.'}
+                {handicap > 0
+                  ? (isZh ? '放在星位；白方先行。' : 'Placed on star points; White plays first.')
+                  : (isZh ? '黑方先行。' : 'Black plays first.')}
               </div>
             </div>
           </div>
@@ -353,15 +357,19 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             data-new-game-info-details="true"
           >
             <summary className="min-h-11 cursor-pointer select-none py-3 text-sm font-semibold text-[var(--ui-text)]">
-              Players &amp; game info
-              <span className="float-right text-xs font-normal ui-text-faint">Optional</span>
+              {isZh ? '對局雙方與資訊' : 'Players & game info'}
+              <span className="float-right text-xs font-normal ui-text-faint">{isZh ? '選填' : 'Optional'}</span>
             </summary>
             <div className="space-y-3 pb-3 pt-1">
             {showAiOptions && humanColor ? (
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="new-game-human-name" className="text-[var(--ui-text-muted)] text-sm">Your name ({humanColor === 'black' ? 'Black' : 'White'})</label>
+                    <label htmlFor="new-game-human-name" className="text-[var(--ui-text-muted)] text-sm">
+                      {isZh
+                        ? `你的名稱（${humanColor === 'black' ? '黑' : '白'}）`
+                        : `Your name (${humanColor === 'black' ? 'Black' : 'White'})`}
+                    </label>
                     <input
                       id="new-game-human-name"
                       value={humanColor === 'black' ? gameInfo.blackName : gameInfo.whiteName}
@@ -372,11 +380,15 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                         }))
                       }
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                      placeholder="Your name"
+                      placeholder={isZh ? '你的名稱' : 'Your name'}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="new-game-ai-name" className="text-[var(--ui-text-muted)] text-sm">AI name ({aiColor === 'black' ? 'Black' : 'White'})</label>
+                    <label htmlFor="new-game-ai-name" className="text-[var(--ui-text-muted)] text-sm">
+                      {isZh
+                        ? `AI 名稱（${aiColor === 'black' ? '黑' : '白'}）`
+                        : `AI name (${aiColor === 'black' ? 'Black' : 'White'})`}
+                    </label>
                     <input
                       id="new-game-ai-name"
                       value={aiColor === 'black' ? gameInfo.blackName : gameInfo.whiteName}
@@ -391,7 +403,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     />
                   </div>
                   <div className="space-y-1 col-span-2">
-                    <label htmlFor="new-game-human-rank" className="text-[var(--ui-text-muted)] text-sm">Your rank (optional)</label>
+                    <label htmlFor="new-game-human-rank" className="text-[var(--ui-text-muted)] text-sm">
+                      {isZh ? '你的段級位（選填）' : 'Your rank (optional)'}
+                    </label>
                     <input
                       id="new-game-human-rank"
                       value={humanColor === 'black' ? gameInfo.blackRank : gameInfo.whiteRank}
@@ -402,7 +416,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                         }))
                       }
                       className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                      placeholder="e.g. 3d"
+                      placeholder={isZh ? '例如 3d' : 'e.g. 3d'}
                     />
                   </div>
                 </div>
@@ -410,59 +424,59 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor="new-game-black-name" className="text-[var(--ui-text-muted)] text-sm">Black</label>
+                  <label htmlFor="new-game-black-name" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '黑方' : 'Black'}</label>
                   <input
                     id="new-game-black-name"
                     value={gameInfo.blackName}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, blackName: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="Black player"
+                    placeholder={isZh ? '黑方名稱' : 'Black player'}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-white-name" className="text-[var(--ui-text-muted)] text-sm">White</label>
+                  <label htmlFor="new-game-white-name" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '白方' : 'White'}</label>
                   <input
                     id="new-game-white-name"
                     value={gameInfo.whiteName}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, whiteName: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="White player"
+                    placeholder={isZh ? '白方名稱' : 'White player'}
                   />
                 </div>
                 <div className="space-y-1">
                   {/* "Rank" alone reads fine under the Black/White column heads (and
                       matches GameInfoPanel's edit form); aria-label keeps the two
                       fields distinguishable out of visual context. */}
-                  <label htmlFor="new-game-black-rank" className="text-[var(--ui-text-muted)] text-sm">Rank</label>
+                  <label htmlFor="new-game-black-rank" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '段級位' : 'Rank'}</label>
                   <input
                     id="new-game-black-rank"
-                    aria-label="Black rank"
+                    aria-label={isZh ? '黑方段級位' : 'Black rank'}
                     value={gameInfo.blackRank}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, blackRank: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="e.g. 3d"
+                    placeholder={isZh ? '例如 3d' : 'e.g. 3d'}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-white-rank" className="text-[var(--ui-text-muted)] text-sm">Rank</label>
+                  <label htmlFor="new-game-white-rank" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '段級位' : 'Rank'}</label>
                   <input
                     id="new-game-white-rank"
-                    aria-label="White rank"
+                    aria-label={isZh ? '白方段級位' : 'White rank'}
                     value={gameInfo.whiteRank}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, whiteRank: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="e.g. 3d"
+                    placeholder={isZh ? '例如 3d' : 'e.g. 3d'}
                   />
                 </div>
               </div>
             )}
             <details className="rounded-lg border border-[var(--ui-border)] ui-panel px-3 py-2">
               <summary className="text-sm text-[var(--ui-text)] cursor-pointer select-none">
-                Event details (optional)
+                {isZh ? '賽事詳情（選填）' : 'Event details (optional)'}
               </summary>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor="new-game-event" className="text-[var(--ui-text-muted)] text-sm">Event</label>
+                  <label htmlFor="new-game-event" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '賽事' : 'Event'}</label>
                   <input
                     id="new-game-event"
                     value={gameInfo.event}
@@ -471,7 +485,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-date" className="text-[var(--ui-text-muted)] text-sm">Date</label>
+                  <label htmlFor="new-game-date" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '日期' : 'Date'}</label>
                   <input
                     id="new-game-date"
                     value={gameInfo.date}
@@ -481,17 +495,17 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-place" className="text-[var(--ui-text-muted)] text-sm">Place</label>
+                  <label htmlFor="new-game-place" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '地點' : 'Place'}</label>
                   <input
                     id="new-game-place"
                     value={gameInfo.place}
                     onChange={(e) => setGameInfo((prev) => ({ ...prev, place: e.target.value }))}
                     className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
-                    placeholder="Location"
+                    placeholder={isZh ? '地點' : 'Location'}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="new-game-name" className="text-[var(--ui-text-muted)] text-sm">Game Name</label>
+                  <label htmlFor="new-game-name" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '棋局名稱' : 'Game Name'}</label>
                   <input
                     id="new-game-name"
                     value={gameInfo.gameName}
@@ -505,14 +519,14 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           </details>
           <div className="space-y-3" data-new-game-opponent-section="true">
             <div className="flex items-baseline justify-between gap-2">
-              <div className="text-xs uppercase tracking-wide ui-text-faint">Opponent</div>
-              <span className="text-xs ui-text-faint">黑白執子與 AI 棋力</span>
+              <div className="text-xs uppercase tracking-wide ui-text-faint">{isZh ? '對戰' : 'Opponent'}</div>
+              {isZh ? <span className="text-xs ui-text-faint">黑白執子與 AI 棋力</span> : null}
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {([
-                { value: 'none', label: '雙人對弈' },
-                { value: 'white', label: '人執黑 / AI執白' },
-                { value: 'black', label: 'AI執黑 / 人執白' },
+                { value: 'none', label: isZh ? '雙人對弈' : 'Human vs Human' },
+                { value: 'white', label: isZh ? '人執黑 / AI執白' : 'You Black / AI White' },
+                { value: 'black', label: isZh ? 'AI執黑 / 人執白' : 'AI Black / You White' },
               ] as const).map((choice) => {
                 const selected = aiConfig.opponent === choice.value;
                 return (
@@ -542,16 +556,18 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   onChange={(e) => updateAiConfig({ opponent: e.target.value as AiOpponent })}
                   className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                 >
-                  <option value="none">Human (local)</option>
-                  <option value="black">AI as Black</option>
-                  <option value="white">AI as White</option>
+                  <option value="none">{isZh ? '雙人對弈（本機）' : 'Human (local)'}</option>
+                  <option value="black">{isZh ? 'AI 執黑' : 'AI as Black'}</option>
+                  <option value="white">{isZh ? 'AI 執白' : 'AI as White'}</option>
                 </select>
               </div>
             </div>
             {showAiOptions && (
               <>
                 <div className="text-xs ui-text-faint">
-                  You play as {humanColor === 'black' ? 'Black' : 'White'}.
+                  {isZh
+                    ? `你執${humanColor === 'black' ? '黑' : '白'}。`
+                    : `You play as ${humanColor === 'black' ? 'Black' : 'White'}.`}
                 </div>
                 <div className="space-y-1.5" data-new-game-ai-strength="true">
                   <div className="text-[var(--ui-text-muted)] text-sm font-medium">
@@ -1153,12 +1169,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             data-new-game-clock-details="true"
           >
             <summary className="min-h-11 cursor-pointer select-none py-3 text-sm font-semibold text-[var(--ui-text)]">
-              Clock
+              {isZh ? '計時' : 'Clock'}
               <span className="float-right text-xs font-normal ui-text-faint">{timerSummary}</span>
             </summary>
             <div className="space-y-3 pb-3 pt-1">
               <div className="space-y-1">
-                <label htmlFor="new-game-time-system" className="text-[var(--ui-text-muted)] text-sm">Time system</label>
+                <label htmlFor="new-game-time-system" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '計時方式' : 'Time system'}</label>
                 <select
                   id="new-game-time-system"
                   value={timerConfig.mode}
@@ -1253,14 +1269,15 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               />
             </div>
             <p className="text-xs ui-text-faint">
-              The engine plays both sides to a realistic middlegame, aiming for the score you pick — practice
-              from a position that matters instead of an empty board.
+              {isZh
+                ? '引擎會雙方自戰到接近中盤的真實局面，並朝你指定的目差前進——從有意義的局面開始練習，而不是空盤。'
+                : 'The engine plays both sides to a realistic middlegame, aiming for the score you pick — practice from a position that matters instead of an empty board.'}
             </p>
             {setupPosition.enabled && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label htmlFor="new-game-setup-until" className="text-[var(--ui-text-muted)] text-sm">
-                    Generate until move
+                    {isZh ? '產生至第幾手' : 'Generate until move'}
                   </label>
                   <DraftNumberInput
                     id="new-game-setup-until"
@@ -1279,7 +1296,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 </div>
                 <div className="space-y-1">
                   <label htmlFor="new-game-setup-advantage" className="text-[var(--ui-text-muted)] text-sm">
-                    Target score for Black
+                    {isZh ? '目標黑方目差' : 'Target score for Black'}
                   </label>
                   <DraftNumberInput
                     id="new-game-setup-advantage"
@@ -1297,7 +1314,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   />
                 </div>
                 <div className="text-xs ui-text-faint sm:col-span-2">
-                  {setupPositionSummary(setupPosition)}
+                  {setupPositionSummary(setupPosition, uiLang === 'zh-TW' ? 'zh-TW' : 'en')}
                 </div>
               </div>
             )}

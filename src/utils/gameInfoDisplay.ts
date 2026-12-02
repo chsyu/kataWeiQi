@@ -1,5 +1,6 @@
 import type { GameRules } from '../types';
 import { rulesLabel } from './goRules';
+import { localizedRulesOf } from './settingsLocale';
 import type { UiLanguage } from './uiText';
 
 export type SgfRootProperties = Record<string, string[] | undefined>;
@@ -78,7 +79,8 @@ export const formatGameInfoTitle = (
   return readRootInfoValue(rootProps, 'EV') || (zh ? '未命名對局' : 'Untitled game');
 };
 
-export const formatRulesLabel = (rules: GameRules): string => rulesLabel(rules);
+export const formatRulesLabel = (rules: GameRules, lang: UiLanguage = 'en'): string =>
+  lang === 'zh-TW' ? localizedRulesOf(rules, lang).label : rulesLabel(rules);
 
 export const formatKomiLabel = (komi: number): string =>
   Number.isFinite(komi) ? String(Number(komi.toFixed(2))) : '6.5';

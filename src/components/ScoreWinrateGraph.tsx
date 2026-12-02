@@ -614,7 +614,7 @@ export const ScoreWinrateGraph: React.FC<{
             className="absolute top-1/2 right-1 -translate-y-1/2 text-[0.5625rem] pointer-events-none"
             style={{ color: graphTheme.scoreMarkerColor }}
           >
-            Jigo
+            {isEn ? 'Jigo' : '和棋'}
           </div>
           <div
             className="absolute bottom-1 right-1 text-[0.5625rem] pointer-events-none"

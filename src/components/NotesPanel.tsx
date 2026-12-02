@@ -618,11 +618,13 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
     if (!showInfoBlock) return '';
 
     if (!parent) {
-      return formatRootInfoText({ rootNode, currentNode, gameRules });
+      return formatRootInfoText({ rootNode, currentNode, gameRules, lang: uiLang });
     }
 
     if (!move) {
-      return `${currentNoMoveLabel}\n${playerToShort(currentNode.gameState.currentPlayer)} to play`;
+      return isEn
+        ? `${currentNoMoveLabel}\n${playerToShort(currentNode.gameState.currentPlayer)} to play`
+        : `${currentNoMoveLabel}\n${playerToShort(currentNode.gameState.currentPlayer)} 行棋`;
     }
 
     // The move line needs nothing from the engine — it is the move that was
@@ -630,7 +632,9 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
     // with analysis off got a status string where the move should be, under a
     // heading that already says the analysis is off. Lead with the move either
     // way and let the status follow it.
-    const moveLine = `Move ${depth}: ${playerToShort(move.player)} ${label}\n`;
+    const moveLine = isEn
+      ? `Move ${depth}: ${playerToShort(move.player)} ${label}\n`
+      : `第 ${depth} 手：${playerToShort(move.player)} ${label}\n`;
 
     if (!currentNode.analysis) return `${moveLine}${analysisStatusText}`;
 
@@ -638,30 +642,50 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
 
     if (showProDetails && topMove && topMoveLabel) {
       const topScore = typeof topMove.scoreLead === 'number' ? `${topMove.scoreLead > 0 ? '+' : ''}${topMove.scoreLead.toFixed(1)}` : '?';
-      if (topMoveLabel !== label) text += `Top move: ${topMoveLabel} (${topScore})\n`;
-      else text += 'Best move\n';
-      if (topMove.pv && topMove.pv.length > 0) text += `PV: ${playerToShort(move.player)} ${topMove.pv.join(' ')}\n`;
+      if (topMoveLabel !== label) {
+        text += isEn ? `Top move: ${topMoveLabel} (${topScore})\n` : `最佳著手：${topMoveLabel}（${topScore}）\n`;
+      } else {
+        text += isEn ? 'Best move\n' : '最佳著手\n';
+      }
+      if (topMove.pv && topMove.pv.length > 0) {
+        text += isEn
+          ? `PV: ${playerToShort(move.player)} ${topMove.pv.join(' ')}\n`
+          : `變化：${playerToShort(move.player)} ${topMove.pv.join(' ')}\n`;
+      }
     }
 
     if (showProDetails && policyStats?.rank) {
-      text += `Policy rank: #${policyStats.rank} (${(policyStats.prob * 100).toFixed(2)}%)\n`;
+      text += isEn
+        ? `Policy rank: #${policyStats.rank} (${(policyStats.prob * 100).toFixed(2)}%)\n`
+        : `策略排名：#${policyStats.rank}（${(policyStats.prob * 100).toFixed(2)}%）\n`;
       if (policyStats.rank !== 1 && policyStats.best) {
-        text += `Policy best: ${policyStats.best.isPass ? 'Pass' : moveToLabel({ x: policyStats.best.x, y: policyStats.best.y, player: move.player }, boardSize)} (${(policyStats.best.prob * 100).toFixed(2)}%)\n`;
+        const bestPolicy = policyStats.best.isPass
+          ? (isEn ? 'Pass' : '虛手')
+          : moveToLabel({ x: policyStats.best.x, y: policyStats.best.y, player: move.player }, boardSize);
+        text += isEn
+          ? `Policy best: ${bestPolicy} (${(policyStats.best.prob * 100).toFixed(2)}%)\n`
+          : `策略最佳：${bestPolicy}（${(policyStats.best.prob * 100).toFixed(2)}%）\n`;
       }
     }
 
     if (showProDetails && humanStats) {
       const rankPart = humanStats.rank ? ` #${humanStats.rank}` : '';
-      text += `Human ${humanProfileLabel}${rankPart}: ${(humanStats.prob * 100).toFixed(2)}%\n`;
+      text += isEn
+        ? `Human ${humanProfileLabel}${rankPart}: ${(humanStats.prob * 100).toFixed(2)}%\n`
+        : `人類 ${humanProfileLabel}${rankPart}：${(humanStats.prob * 100).toFixed(2)}%\n`;
       if (humanStats.rank !== 1 && humanStats.best) {
         const bestLabel = humanStats.best.isPass
-          ? 'Pass'
+          ? (isEn ? 'Pass' : '虛手')
           : moveToLabel({ x: humanStats.best.x, y: humanStats.best.y, player: move.player }, boardSize);
-        text += `Human pick: ${bestLabel} (${(humanStats.best.prob * 100).toFixed(2)}%)\n`;
+        text += isEn
+          ? `Human pick: ${bestLabel} (${(humanStats.best.prob * 100).toFixed(2)}%)\n`
+          : `人類首選：${bestLabel}（${(humanStats.best.prob * 100).toFixed(2)}%）\n`;
       }
     }
 
-    if (showProDetails && currentNode.aiThoughts) text += `\nAI thoughts: ${currentNode.aiThoughts}`;
+    if (showProDetails && currentNode.aiThoughts) {
+      text += isEn ? `\nAI thoughts: ${currentNode.aiThoughts}` : `\nAI 思路：${currentNode.aiThoughts}`;
+    }
 
     return text;
   })();

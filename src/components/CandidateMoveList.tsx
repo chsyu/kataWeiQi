@@ -80,10 +80,14 @@ const formatStdev = (stdev: number | undefined): string =>
  * behind the best" beside a G2 1.9 points ahead of it, and a zero-cost move
  * that was not the top one read as "the engine's top choice".
  */
-const coachQualityText = (quality: string, pointsLost: number): string => {
+const coachQualityText = (quality: string, pointsLost: number, isEn: boolean): string => {
   const lost = Number.isFinite(pointsLost) ? Math.max(0, pointsLost) : 0;
-  if (lost < 0.05) return `${quality}, costs nothing by the engine's estimate`;
-  return `${quality}, costs about ${lost.toFixed(1)} points by the engine's estimate`;
+  if (isEn) {
+    if (lost < 0.05) return `${quality}, costs nothing by the engine's estimate`;
+    return `${quality}, costs about ${lost.toFixed(1)} points by the engine's estimate`;
+  }
+  if (lost < 0.05) return `${quality}，依引擎估計幾乎不損目`;
+  return `${quality}，依引擎估計約損 ${lost.toFixed(1)} 目`;
 };
 
 export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey, onHover, maxRows = 8 }) => {
@@ -123,7 +127,9 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
   const lowVisitsThreshold = Math.max(1, lowVisits);
   const evalThresholds = thresholds.length > 0 ? thresholds : DEFAULT_EVAL_THRESHOLDS;
   const isPro = analysisExperience === 'pro';
-  const qualityLabels = ['Blunder', 'Mistake', 'Inaccuracy', 'Slight', 'Good', 'Best'] as const;
+  const qualityLabels = isEn
+    ? (['Blunder', 'Mistake', 'Inaccuracy', 'Slight', 'Good', 'Best'] as const)
+    : (['惡手', '失誤', '緩手', '稍損', '好手', '最佳'] as const);
   const [sortKey, setSortKey] = useState<SortKey>('rank');
   // Pro can open two more columns: the policy prior and the score's spread.
   // Off by default so the narrow panel keeps its four figures readable.
@@ -181,7 +187,7 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
       <div className="candidate-list-head">
         <span className="cl-rank" aria-hidden="true">#</span>
         <span className="cl-move">
-          <span aria-hidden="true">Move</span>
+          <span aria-hidden="true">{isEn ? 'Move' : '著手'}</span>
           {isPro && (
             <button
               type="button"
@@ -197,15 +203,15 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
         </span>
         {isPro ? (
           <>
-            {sortButton('win', 'B win', "Black's win rate after this move, whoever is to play")}
-            {sortButton('score', 'Score', 'Score lead for Black after this move')}
-            {sortButton('lost', 'Lost', "Points lost against the position's evaluation")}
-            {sortButton('visits', 'Visits', 'How many times the search read this move')}
-            {showDetail && sortButton('prior', 'Prior', "The policy net's first instinct for this move, before any search")}
-            {showDetail && sortButton('stdev', 'Std', 'Spread of the score estimates behind this move: wider means less settled')}
+            {sortButton('win', isEn ? 'B win' : '黑勝率', isEn ? "Black's win rate after this move, whoever is to play" : '此手後黑方勝率（無論誰行棋）')}
+            {sortButton('score', isEn ? 'Score' : '目差', isEn ? 'Score lead for Black after this move' : '此手後黑方目差領先')}
+            {sortButton('lost', isEn ? 'Lost' : '損目', isEn ? "Points lost against the position's evaluation" : '相對盤面評估的損目')}
+            {sortButton('visits', isEn ? 'Visits' : '訪問', isEn ? 'How many times the search read this move' : '搜索讀過此手的次數')}
+            {showDetail && sortButton('prior', isEn ? 'Prior' : '先驗', isEn ? "The policy net's first instinct for this move, before any search" : '策略網路在搜索前對此手的先驗')}
+            {showDetail && sortButton('stdev', isEn ? 'Std' : '標準差', isEn ? 'Spread of the score estimates behind this move: wider means less settled' : '此手目差估計的離散程度：越大越不安定')}
           </>
         ) : (
-          <span className="cl-quality" aria-hidden="true">Quality</span>
+          <span className="cl-quality" aria-hidden="true">{isEn ? 'Quality' : '評價'}</span>
         )}
       </div>
       <ul className="candidate-list-rows">
@@ -217,7 +223,9 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
           const rank = Number.isFinite(move.order) && move.order >= 0 ? move.order + 1 : index + 1;
           const uncertain = move.order !== 0 && move.visits < lowVisitsThreshold;
           const uncertainNote = uncertain
-            ? ` Read only ${formatCandidateVisits(move.visits)} ${move.visits === 1 ? 'time' : 'times'}, so these numbers are rough.`
+            ? isEn
+              ? ` Read only ${formatCandidateVisits(move.visits)} ${move.visits === 1 ? 'time' : 'times'}, so these numbers are rough.`
+              : ` 僅讀過 ${formatCandidateVisits(move.visits)} 次，數字較粗略。`
             : '';
           const hasPv = (move.pv?.length ?? 0) > 1;
           const pvId = `${pvListId}-pv-${move.x}-${move.y}`;
@@ -255,12 +263,18 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
                   title={
                     isPro
                       ? `${hoveredKey === key ? 'Play' : 'Preview'} ${label}. ${formatCandidateWinRate(move.winRate)} Black win rate, score ${formatCandidateScore(move.scoreLead)}, ${formatCandidateVisits(move.visits)} visits.${uncertainNote}`
-                      : `${hoveredKey === key ? 'Play' : 'Preview'} ${label}: ${coachQualityText(qualityLabels[cls] ?? 'Good', move.pointsLost)}.${uncertainNote}`
+                      : isEn
+                        ? `${hoveredKey === key ? 'Play' : 'Preview'} ${label}: ${coachQualityText(qualityLabels[cls] ?? 'Good', move.pointsLost, true)}.${uncertainNote}`
+                        : `${hoveredKey === key ? '落子' : '預覽'} ${label}：${coachQualityText(qualityLabels[cls] ?? '好手', move.pointsLost, false)}。${uncertainNote}`
                   }
                   aria-label={
                     isPro
-                      ? `Candidate ${rank}: ${label}, ${formatCandidateWinRate(move.winRate)} Black win rate, score ${formatCandidateScore(move.scoreLead)}, ${formatCandidatePointsLost(move.pointsLost)} points.${uncertainNote} ${hoveredKey === key ? 'Play it' : 'Show its variation'}.`
-                      : `Candidate ${rank}: ${label}, ${coachQualityText(qualityLabels[cls] ?? 'Good', move.pointsLost)}.${uncertainNote} ${hoveredKey === key ? 'Play it' : 'Show its variation'}.`
+                      ? isEn
+                        ? `Candidate ${rank}: ${label}, ${formatCandidateWinRate(move.winRate)} Black win rate, score ${formatCandidateScore(move.scoreLead)}, ${formatCandidatePointsLost(move.pointsLost)} points.${uncertainNote} ${hoveredKey === key ? 'Play it' : 'Show its variation'}.`
+                        : `候選 ${rank}：${label}，黑勝率 ${formatCandidateWinRate(move.winRate)}，目差 ${formatCandidateScore(move.scoreLead)}，損 ${formatCandidatePointsLost(move.pointsLost)} 目。${uncertainNote} ${hoveredKey === key ? '落此手' : '顯示變化'}。`
+                      : isEn
+                        ? `Candidate ${rank}: ${label}, ${coachQualityText(qualityLabels[cls] ?? 'Good', move.pointsLost, true)}.${uncertainNote} ${hoveredKey === key ? 'Play it' : 'Show its variation'}.`
+                        : `候選 ${rank}：${label}，${coachQualityText(qualityLabels[cls] ?? '好手', move.pointsLost, false)}。${uncertainNote} ${hoveredKey === key ? '落此手' : '顯示變化'}。`
                   }
                 >
                   <span className="cl-rank">{rank}</span>
@@ -278,7 +292,7 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
                       {showDetail && <span className="cl-num ui-text-faint">{formatStdev(move.scoreStdev)}</span>}
                     </>
                   ) : (
-                    <span className="cl-quality">{qualityLabels[cls] ?? 'Good'}</span>
+                    <span className="cl-quality">{qualityLabels[cls] ?? (isEn ? 'Good' : '好手')}</span>
                   )}
                 </button>
                 {hasPv && (

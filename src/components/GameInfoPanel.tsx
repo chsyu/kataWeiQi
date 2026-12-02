@@ -340,7 +340,7 @@ const GameInfoPanelContent: React.FC = () => {
         </div>
         <div className="min-w-0">
           <dt className="text-xs font-semibold tracking-wide ui-text-faint">{isEn ? 'Rules' : '規則'}</dt>
-          <dd className="truncate text-sm text-[var(--ui-text)]">{formatRulesLabel(gameRules)}</dd>
+          <dd className="truncate text-sm text-[var(--ui-text)]">{formatRulesLabel(gameRules, uiLang)}</dd>
         </div>
         {handicap > 0 ? (
           <div className="min-w-0">

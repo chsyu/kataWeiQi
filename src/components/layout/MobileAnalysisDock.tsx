@@ -84,7 +84,7 @@ export const MobileAnalysisDock: React.FC<MobileAnalysisDockProps> = ({
   const scoreLeadText = scoreLead === null
     ? (isEn ? 'Score --' : '目差 --')
     : formatAnalysisScoreLead(scoreLead);
-  const pointsLostSummary = summarizePointsLost(pointsLost);
+  const pointsLostSummary = summarizePointsLost(pointsLost, resolveUiLanguage(appLocale));
 
   const statusBadgeText = engineError
     ? ui.engineError

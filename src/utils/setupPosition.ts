@@ -24,14 +24,31 @@ export const clampSetupPositionAdvantage = (value: number): number => {
 };
 
 /** Plain-language echo of what the generator is about to make. */
-export const setupPositionSummary = (values: SetupPositionRequest): string => {
+export const setupPositionSummary = (
+  values: SetupPositionRequest,
+  lang: 'en' | 'zh-TW' = 'en',
+): string => {
   const points = Math.abs(values.targetAdvantage);
-  if (points < 0.5) return `An even position at move ${values.untilMove}.`;
+  const zh = lang === 'zh-TW';
+  if (points < 0.5) {
+    return zh
+      ? `第 ${values.untilMove} 手附近的均勢局面。`
+      : `An even position at move ${values.untilMove}.`;
+  }
   const rounded = Number.isInteger(points) ? points.toFixed(0) : points.toFixed(1);
+  if (zh) {
+    const leader = values.targetAdvantage > 0 ? '黑' : '白';
+    return `約第 ${values.untilMove} 手時，${leader}方領先約 ${rounded} 目。`;
+  }
   const leader = values.targetAdvantage > 0 ? 'Black' : 'White';
   return `${leader} ahead by about ${rounded} points at move ${values.untilMove}.`;
 };
 
 /** Progress line for the status bar while a position is being generated. */
-export const setupPositionProgressLabel = (progress: { move: number; untilMove: number }): string =>
-  `Generating position… move ${progress.move}/${progress.untilMove} (Esc to stop)`;
+export const setupPositionProgressLabel = (
+  progress: { move: number; untilMove: number },
+  lang: 'en' | 'zh-TW' = 'en',
+): string =>
+  lang === 'zh-TW'
+    ? `正在產生盤面… 第 ${progress.move}/${progress.untilMove} 手（Esc 停止）`
+    : `Generating position… move ${progress.move}/${progress.untilMove} (Esc to stop)`;

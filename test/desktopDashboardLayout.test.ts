@@ -137,11 +137,13 @@ describe('desktop dashboard layout', () => {
     const menuStart = source.indexOf('const ViewMenu');
     const viewMenu = source.slice(menuStart);
 
-    expect(viewMenu).toContain("item('Coordinates'");
-    expect(viewMenu).toContain("item('Library panel'");
-    expect(viewMenu).toContain("item('Analysis panel'");
+    expect(viewMenu).toContain("item(isZh ? '座標' : 'Coordinates'");
+    expect(viewMenu).toContain("item(isZh ? '棋譜庫面板' : 'Library panel'");
+    expect(viewMenu).toContain("item(isZh ? '分析面板' : 'Analysis panel'");
     // Settings and About each already have a dedicated home (the header icon
     // cluster and the Help popover), so the menu does not repeat them.
+    expect(viewMenu).not.toContain("item(isZh ? '設定' : 'Settings'");
+    expect(viewMenu).not.toContain("item(isZh ? '關於' : 'About'");
     expect(viewMenu).not.toContain("item('Settings'");
     expect(viewMenu).not.toContain("item('About'");
     // The build link does belong here: it is the only place build metadata
@@ -323,7 +325,7 @@ describe('desktop dashboard layout', () => {
     expect(analysisBlock).toContain("overlayBtn('analysisShowHints', isZh ? '選點' : 'Top moves', 'layers', settings.analysisShowPolicy)");
     expect(analysisBlock).toContain("aria-label={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}");
     expect(analysisBlock).toContain('aria-label={dashboardFastMctsLabel}');
-    expect(analysisBlock).toContain("aria-label={isZh ? '開啟對局報告' : 'Open game report'}");
+    expect(analysisBlock).toContain("aria-label={isZh ? '開啟表現報告' : 'Open performance report'}");
   });
 
   it('keeps commandbar from duplicating sidebar win-rate and score-lead headlines', () => {

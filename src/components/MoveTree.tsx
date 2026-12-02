@@ -38,6 +38,7 @@ import {
 import { getMoveTreeCommandFromEvent, MOVE_TREE_COMMAND_EVENT } from '../utils/moveTreeCommands';
 import { hasCollapsedMoveTreeBranches } from '../utils/moveTreeCollapse';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
+import { resolveUiLanguage } from '../utils/uiText';
 
 type LayoutWorkerResponse =
   | { requestId: number; ok: true; layout: MoveTreeLayout }
@@ -87,6 +88,7 @@ export const MoveTree: React.FC<{ onSelectNode?: (node: GameNode) => void }> = (
     navigatePrevMistake,
     toggleBranchCollapse,
     expandAllBranches,
+    appLocale,
   } = useGameStore(
     (state) => ({
       rootNode: state.rootNode,
@@ -101,9 +103,11 @@ export const MoveTree: React.FC<{ onSelectNode?: (node: GameNode) => void }> = (
       navigatePrevMistake: state.navigatePrevMistake,
       toggleBranchCollapse: state.toggleBranchCollapse,
       expandAllBranches: state.expandAllBranches,
+      appLocale: state.settings.appLocale,
     }),
     shallow
   );
+  const isEn = resolveUiLanguage(appLocale) === 'en';
   const containerRef = useRef<HTMLDivElement>(null);
   // The scroller is a different element before and after the layout arrives
   // (the placeholder's shell, then a child of the real shell), so listeners
@@ -777,15 +781,15 @@ export const MoveTree: React.FC<{ onSelectNode?: (node: GameNode) => void }> = (
         <div className="move-tree-empty-state" data-move-tree-empty-state="true">
           <div className="move-tree-empty-state-content">
             <FaProjectDiagram size={22} aria-hidden="true" />
-            <div className="move-tree-empty-state-title">No moves yet</div>
-            <p>Play on the board to start the game tree.</p>
+            <div className="move-tree-empty-state-title">{isEn ? 'No moves yet' : '尚未落子'}</div>
+            <p>{isEn ? 'Play on the board to start the game tree.' : '請在棋盤上落子以開始記錄變化樹。'}</p>
             {onSelectNode && (
               <button
                 type="button"
                 className="move-tree-empty-state-action"
                 onClick={() => onSelectNode(rootNode)}
               >
-                Play first move
+                {isEn ? 'Play first move' : '開始下第一手'}
               </button>
             )}
           </div>
@@ -799,7 +803,7 @@ export const MoveTree: React.FC<{ onSelectNode?: (node: GameNode) => void }> = (
       <div className="move-tree-overlay-strip">
       {layoutStatus === 'working' && (
         <div className="move-tree-layout-notice">
-          Laying out {flatTree.length} nodes
+          {isEn ? `Laying out ${flatTree.length} nodes` : `正在配置 ${flatTree.length} 個節點`}
         </div>
       )}
       {showMinimap && shouldRenderMinimap && minimapViewport && minimapTransform && (

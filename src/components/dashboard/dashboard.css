@@ -437,6 +437,12 @@
      lines inside its pill. */
   white-space: nowrap; flex: none;
 }
+/* UI language follows appLocale; anything other than English uses Chinese chrome. */
+:root:not([data-locale='en']) .wk-dashboard .gs-player.to-move::after {
+  content: '行棋';
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
 .wk-dashboard .gs-player .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; white-space: nowrap; font-size: 14px; }
 .wk-dashboard .gs-player .rk { color: var(--faint); font-family: var(--mono); font-size: 12px; }
 /* "29 captured" wrapped onto a second line, which made the whole strip 48px

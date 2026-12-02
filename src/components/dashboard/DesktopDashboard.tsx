@@ -26,7 +26,7 @@ import { evalColorToCss, getKaTrainEvalColors } from '../../utils/katrainTheme';
 import { ANALYSIS_VISIT_PRESETS, clampAnalysisVisits, visitPresetLabel } from '../../utils/visitPresets';
 import { formatRulesLabel } from '../../utils/gameInfoDisplay';
 import { GameInfoPanel } from '../GameInfoPanel';
-import { POINTS_LOST_EXPLANATION } from '../../utils/analysisSummary';
+import { pointsLostExplanation } from '../../utils/analysisSummary';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
 import { resolveUiLanguage } from '../../utils/uiText';
@@ -183,7 +183,8 @@ export interface DesktopDashboardProps {
   headerNotification?: React.ReactNode;
 }
 
-const EVAL_CLASS_LABELS = ['Blunder', 'Mistake', 'Inaccuracy', 'Slight loss', 'Good', 'Best'] as const;
+const EVAL_CLASS_LABELS_EN = ['Blunder', 'Mistake', 'Inaccuracy', 'Slight loss', 'Good', 'Best'] as const;
+const EVAL_CLASS_LABELS_ZH = ['惡手', '失誤', '緩手', '稍損', '好手', '最佳'] as const;
 
 /**
  * The quality colour for a loss, from the same thresholds and palette the
@@ -197,14 +198,20 @@ function evalColorForPointsLost(pl: number, thresholds: readonly number[], theme
   return evalColorToCss(colors[index] ?? colors[colors.length - 1]!);
 }
 
-function evalLegendRows(thresholds: readonly number[], theme: unknown): Array<[string, string, string]> {
+function evalLegendRows(
+  thresholds: readonly number[],
+  theme: unknown,
+  lang: 'en' | 'zh-TW' = 'en',
+): Array<[string, string, string]> {
   const t = thresholds.length > 0 ? thresholds : DEFAULT_EVAL_THRESHOLDS;
   const colors = getKaTrainEvalColors(theme);
   const ranges = [`${t[0]}+`, `${t[1]}-${t[0]}`, `${t[2]}-${t[1]}`, `${t[3]}-${t[2]}`, `${t[4]}-${t[3]}`, `0-${t[4]}`];
-  return EVAL_CLASS_LABELS.map((label, index) => [
+  const labels = lang === 'zh-TW' ? EVAL_CLASS_LABELS_ZH : EVAL_CLASS_LABELS_EN;
+  const ptSuffix = lang === 'zh-TW' ? ' 目' : ' pt';
+  return labels.map((label, index) => [
     label,
     evalColorToCss(colors[index] ?? colors[colors.length - 1]!),
-    `${ranges[index]} pt`,
+    `${ranges[index]}${ptSuffix}`,
   ]);
 }
 
@@ -275,7 +282,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     toast, headerNotification,
   } = props;
   const isZh = resolveUiLanguage(settings.appLocale) === 'zh-TW';
-  const rulesLabel = formatRulesLabel(rules);
+  const rulesLabel = formatRulesLabel(rules, isZh ? 'zh-TW' : 'en');
 
   // Game info starts closed: the gamestrip already carries the summary, so this
   // section is here for the fields it does not show and for editing them, and
@@ -1287,9 +1294,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 {legendOpen && (
                   <div id="dashboard-analysis-quality-legend" className="qlegend">
                     <div className="eyebrow">{isZh ? '著手品質 · 掉目數' : 'Move quality · points lost'}</div>
-                    <p className="qlegend-note">{POINTS_LOST_EXPLANATION}</p>
+                    <p className="qlegend-note">{pointsLostExplanation(isZh ? 'zh-TW' : 'en')}</p>
                     <div className="qgrid">
-                      {evalLegendRows(settings.trainerEvalThresholds, settings.trainerTheme).map(([label, color, range]) => (
+                      {evalLegendRows(settings.trainerEvalThresholds, settings.trainerTheme, isZh ? 'zh-TW' : 'en').map(([label, color, range]) => (
                         <div className="qi" key={label}>
                           <span className="qd" aria-hidden="true" style={{ background: color }} />
                           <span className="ql">{label}</span>
@@ -1619,6 +1626,8 @@ const ViewMenu: React.FC<{
   onToggleLibrary: () => void;
   onToggleSidebar: () => void;
 }> = ({ rect, showCoords, onToggleCoords, libraryOpen, sidebarOpen, onToggleLibrary, onToggleSidebar }) => {
+  const appLocale = useGameStore((state) => state.settings.appLocale);
+  const isZh = resolveUiLanguage(appLocale) === 'zh-TW';
   const item = (label: string, on: boolean | null, kbd: string, onClick: () => void, iconName?: IconName) => (
     <button
       type="button"
@@ -1628,7 +1637,9 @@ const ViewMenu: React.FC<{
     >
       {iconName ? <Icon name={iconName} size={14} /> : null}
       <span className="mi-label">{label}</span>
-      {typeof on === 'boolean' ? <span className="mi-state">{on ? 'on' : 'off'}</span> : null}
+      {typeof on === 'boolean' ? (
+        <span className="mi-state">{on ? (isZh ? '開' : 'on') : (isZh ? '關' : 'off')}</span>
+      ) : null}
       {kbd ? <span className="mi-kbd">{kbd}</span> : null}
     </button>
   );
@@ -1639,16 +1650,16 @@ const ViewMenu: React.FC<{
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="false"
-      aria-label="View options"
+      aria-label={isZh ? '檢視選項' : 'View options'}
       tabIndex={-1}
       data-dashboard-popover="true"
     >
-      <div className="menu-section-label">Display</div>
-      {item('Coordinates', showCoords, 'C', onToggleCoords)}
+      <div className="menu-section-label">{isZh ? '顯示' : 'Display'}</div>
+      {item(isZh ? '座標' : 'Coordinates', showCoords, 'C', onToggleCoords)}
       <div className="menu-divider" />
-      <div className="menu-section-label">Layout</div>
-      {item('Library panel', libraryOpen, '[', onToggleLibrary, 'book')}
-      {item('Analysis panel', sidebarOpen, ']', onToggleSidebar, 'chart')}
+      <div className="menu-section-label">{isZh ? '版面' : 'Layout'}</div>
+      {item(isZh ? '棋譜庫面板' : 'Library panel', libraryOpen, '[', onToggleLibrary, 'book')}
+      {item(isZh ? '分析面板' : 'Analysis panel', sidebarOpen, ']', onToggleSidebar, 'chart')}
       <div className="menu-divider" />
       {/* The only place build metadata lives now that the header chip is gone. */}
       {APP_COMMIT_URL ? (
@@ -1657,8 +1668,8 @@ const ViewMenu: React.FC<{
           target="_blank"
           rel="noopener noreferrer"
           className="menu-build"
-          title={`Open build commit: ${APP_BUILD_LABEL}`}
-          aria-label={`Open build commit ${APP_BUILD_LABEL}`}
+          title={isZh ? `開啟建置提交：${APP_BUILD_LABEL}` : `Open build commit: ${APP_BUILD_LABEL}`}
+          aria-label={isZh ? `開啟建置提交 ${APP_BUILD_LABEL}` : `Open build commit ${APP_BUILD_LABEL}`}
           data-dashboard-build-link="true"
         >
           <Icon name="info" size={12} />

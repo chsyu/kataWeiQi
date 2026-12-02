@@ -68,4 +68,12 @@ export function summarizePointsLost(
 }
 
 /** The one sentence every quality readout leans on; it used to be defined nowhere. */
-export const POINTS_LOST_EXPLANATION = "How many points of final score a move gives away compared with the engine's best move.";
+export const POINTS_LOST_EXPLANATION =
+  "How many points of final score a move gives away compared with the engine's best move.";
+
+export const POINTS_LOST_EXPLANATION_ZH =
+  '相對於引擎最佳著手，這一手大約會讓終局結果損失多少目。';
+
+export function pointsLostExplanation(lang: UiLanguage = 'en'): string {
+  return lang === 'zh-TW' ? POINTS_LOST_EXPLANATION_ZH : POINTS_LOST_EXPLANATION;
+}

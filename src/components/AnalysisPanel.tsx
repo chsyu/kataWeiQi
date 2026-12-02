@@ -25,7 +25,7 @@ import {
   mergeVisitPresets,
   visitPresetLabel,
 } from '../utils/visitPresets';
-import { NO_VALUE, formatAnalysisScoreLead, summarizePointsLost, POINTS_LOST_EXPLANATION } from '../utils/analysisSummary';
+import { NO_VALUE, formatAnalysisScoreLead, summarizePointsLost, pointsLostExplanation } from '../utils/analysisSummary';
 import { getCurrentNodeBestMoveSummary } from '../utils/bestMoveSummary';
 import { isAnswerHidden } from '../utils/mistakeDrill';
 import { getNextMoveQuality, getPlayedMoveQuality } from '../utils/playedMoveQuality';
@@ -117,7 +117,7 @@ export const AnalysisQualityLegend: React.FC<{ items: QualityLegendItem[] }> = (
         <div className="font-semibold text-[var(--ui-text)]">{isEn ? 'Move quality' : '著手評價'}</div>
         <div className="ui-text-faint">{isEn ? 'Points lost' : '損目'}</div>
       </div>
-    <p className="mb-1 ui-text-faint">{POINTS_LOST_EXPLANATION}</p>
+    <p className="mb-1 ui-text-faint">{pointsLostExplanation(isEn ? 'en' : 'zh-TW')}</p>
     <div className="grid grid-cols-2 gap-x-2 gap-y-1">
       {items.map((item) => (
         <div key={item.label} className="flex min-w-0 items-center gap-1.5">
