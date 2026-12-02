@@ -28,10 +28,26 @@ describe('CameraCaptureModal', () => {
     expect(source).toContain('const closedRef = React.useRef(false);');
     expect(source).toContain('closedRef.current = true;');
     expect(source).toContain('if (closedRef.current) return;');
-    expect(source).toContain('getUserMedia({ video: { facingMode: { ideal:');
+    expect(source).toContain('facingMode: { ideal: \'environment\' }');
     expect(source).toContain('stopCameraStream(streamRef.current)');
     expect(source).toContain("canvas.toBlob(");
     expect(source).toContain("new File([blob], makeCameraPhotoFileName(), { type: 'image/jpeg' })");
     expect(source).toContain("track.stop()");
+  });
+
+  it('fills the preview with an absolutely positioned video and calls play()', () => {
+    const source = readFileSync('src/components/CameraCaptureModal.tsx', 'utf8');
+    const html = renderToStaticMarkup(
+      <CameraCaptureModal
+        onCapture={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('data-camera-capture-preview="true"');
+    expect(source).toContain('absolute inset-0 h-full w-full object-cover');
+    expect(source).toContain('video.play()');
+    expect(source).toContain('video.srcObject = stream');
+    expect(source).toContain('setStream(nextStream)');
   });
 });

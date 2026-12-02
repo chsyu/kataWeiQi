@@ -23,6 +23,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const closedRef = React.useRef(false);
+  const [stream, setStream] = React.useState<MediaStream | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [ready, setReady] = React.useState(false);
   const [capturing, setCapturing] = React.useState(false);
@@ -30,6 +31,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
   const stopCamera = React.useCallback(() => {
     stopCameraStream(streamRef.current);
     streamRef.current = null;
+    setStream(null);
   }, []);
 
   React.useEffect(() => {
@@ -46,16 +48,22 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
     }
 
     void mediaDevices
-      .getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then((stream) => {
+      .getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          // 給 Safari 明確約束，避免拿到 0×0 或無法繪製的軌道
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+        audio: false,
+      })
+      .then((nextStream) => {
         if (cancelled) {
-          stopCameraStream(stream);
+          stopCameraStream(nextStream);
           return;
         }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
+        streamRef.current = nextStream;
+        setStream(nextStream);
       })
       .catch(() => {
         if (!cancelled) setError(CAMERA_ACCESS_ERROR);
@@ -67,6 +75,25 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
       stopCamera();
     };
   }, [stopCamera]);
+
+  // 將串流綁到 <video> 並明確 play()：iOS Safari 常有 srcObject 已就緒但畫面全黑的情況。
+  React.useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !stream) return;
+
+    video.srcObject = stream;
+    video.muted = true;
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // 自動播放被擋時仍可能在使用者點 Capture 前靠 metadata 就緒；保留錯誤給取景失敗處理。
+      });
+    }
+
+    return () => {
+      video.srcObject = null;
+    };
+  }, [stream]);
 
   const handleClose = React.useCallback(() => {
     closedRef.current = true;
@@ -139,24 +166,33 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
           </button>
         </div>
 
-        <div className="grid min-h-0 flex-1 place-items-center bg-black">
+        {/*
+          預覽必須 absolute 填滿：iOS 上 video 用 h-full 在 flex/grid 裡常塌成 0 高，
+          只看得到 bg-black，但 videoWidth 仍有值所以 Capture 仍成功。
+        */}
+        <div className="relative min-h-[50vh] flex-1 bg-black" data-camera-capture-preview="true">
           {error ? (
             <div
-              className="m-4 rounded-lg border border-[var(--ui-danger)] bg-[var(--ui-danger-soft)] px-4 py-3 text-sm font-medium text-[var(--ui-danger)]"
+              className="absolute inset-0 m-4 flex items-center justify-center"
               role="alert"
-              data-camera-capture-error="true"
             >
-              {error}
+              <div
+                className="rounded-lg border border-[var(--ui-danger)] bg-[var(--ui-danger-soft)] px-4 py-3 text-sm font-medium text-[var(--ui-danger)]"
+                data-camera-capture-error="true"
+              >
+                {error}
+              </div>
             </div>
           ) : (
             <video
               ref={videoRef}
-              className="h-full max-h-full w-full object-contain"
+              className="absolute inset-0 h-full w-full object-cover"
               autoPlay
               playsInline
               muted
               onLoadedMetadata={() => setReady(true)}
               onCanPlay={() => setReady(true)}
+              onPlaying={() => setReady(true)}
               data-camera-capture-video="true"
             />
           )}
