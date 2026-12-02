@@ -41,7 +41,6 @@ import { computeJapaneseManualScoreFromOwnership, formatResultScoreLead, readRec
 import { computeManualScoreEstimate, estimateDeadStonesByPlayout, estimateDeadStonesFromOwnership, NO_MANUAL_SCORE_ESTIMATE, toggleDeadStoneChain } from '../utils/scoring';
 import { isAnswerHidden } from '../utils/mistakeDrill';
 import { summarizePointsLost } from '../utils/analysisSummary';
-import { getKaTrainEvalColors } from '../utils/katrainTheme';
 import { getEngineModelLabel } from '../utils/engineLabel';
 import { getEngineActivityPresentation, getEngineStatusSummary } from '../utils/engineStatusSummary';
 import { BOARD_SIZES, normalizeBoardSize, unsupportedSgfBoardSize } from '../utils/boardSize';
@@ -670,7 +669,7 @@ export const Layout: React.FC = () => {
   const uploadedModelRestoreHandledRef = useRef(false);
   const [autoSaveRecovery, setAutoSaveRecovery] = useState<AutoSavedGame | null>(null);
   const [autoSaveRecoveryChecked, setAutoSaveRecoveryChecked] = useState(false);
-  const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus | null>(null);
+  const [, setAutoSaveStatus] = useState<AutoSaveStatus | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() => {
     if (typeof window === 'undefined') return 1200;
     return window.innerWidth;
@@ -1624,7 +1623,6 @@ export const Layout: React.FC = () => {
     return `${currentNode.id}|${activeHoverMove.x},${activeHoverMove.y}`;
   }, [currentNode.id, activeHoverMove, pvOverlayEnabled]);
 
-  const evalColors = useMemo(() => getKaTrainEvalColors(settings.trainerTheme), [settings.trainerTheme]);
   const pvAnimTimeS = useMemo(() => {
     if (activeReportHoverMove) return 0;
     const t = settings.animPvTimeSeconds;
