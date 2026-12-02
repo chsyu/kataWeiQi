@@ -144,7 +144,7 @@ export const EngineStatusBadge: React.FC<{
     : 'ui-panel border text-[var(--ui-text-muted)]';
   const baseClasses = variant === 'pill'
     ? `items-center gap-1.5 px-2.5 py-1 rounded text-xs border ${toneClasses}`
-    : 'items-center gap-1.5 text-xs text-[var(--ui-text-muted)]';
+    : 'items-center gap-1.5 text-sm text-[var(--ui-text-muted)]';
 
   return (
     <div

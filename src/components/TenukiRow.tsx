@@ -51,7 +51,7 @@ export const TenukiRow: React.FC<{ className?: string }> = ({ className }) => {
   return (
     <div
       className={[
-        'mt-1.5 flex items-center gap-2 border-t border-[var(--ui-border)] pt-1.5',
+        'mt-2 flex items-center gap-2.5 border-t border-[var(--ui-border)] pt-2',
         className ?? '',
       ].join(' ')}
       data-analysis-tenuki="true"
@@ -69,7 +69,7 @@ export const TenukiRow: React.FC<{ className?: string }> = ({ className }) => {
       >
         {buttonLabel}
       </button>
-      <div id={tenukiDescriptionId} className="min-w-0 flex-1 text-[0.6875rem] ui-text-faint">{summaryText}</div>
+      <div id={tenukiDescriptionId} className="min-w-0 flex-1 text-xs leading-snug ui-text-faint">{summaryText}</div>
     </div>
   );
 };

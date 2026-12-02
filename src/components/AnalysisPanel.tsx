@@ -177,7 +177,7 @@ export const AnalysisStatsActions: React.FC<AnalysisStatsActionsProps> = ({
   // so this row only carries the Report / Analyze actions.
   return (
     <div
-      className="col-span-full flex flex-wrap items-center gap-1.5 border-t border-[var(--ui-border)] pt-2"
+      className="col-span-full flex flex-wrap items-center gap-2 border-t border-[var(--ui-border)] pt-2.5"
       data-analysis-stats-actions="true"
     >
       <button
@@ -187,7 +187,7 @@ export const AnalysisStatsActions: React.FC<AnalysisStatsActionsProps> = ({
         title={isEn ? 'Open game report' : '開啟對局報告'}
         aria-label="Open game report"
       >
-        <FaFileAlt size={11} aria-hidden="true" />
+        <FaFileAlt size={14} aria-hidden="true" />
         <span>{isEn ? 'Report' : '對局報告'}</span>
       </button>
       <button
@@ -197,7 +197,7 @@ export const AnalysisStatsActions: React.FC<AnalysisStatsActionsProps> = ({
         title={isEn ? 'Open analysis options' : '開啟整局分析設定'}
         aria-label="Analyze, open analysis options"
       >
-        <FaRedoAlt size={11} aria-hidden="true" />
+        <FaRedoAlt size={14} aria-hidden="true" />
         <span>{isEn ? 'Analyze' : '整局分析'}</span>
       </button>
     </div>
@@ -226,10 +226,10 @@ export const AnalysisCoverageReadout: React.FC<AnalysisCoverageReadoutProps> = (
       aria-label={`${summary.stateLabel}: ${summary.valueLabel} analyzed positions`}
     >
       <div className={labelClassName}>{isEn ? 'Analyzed' : '已分析手數'}</div>
-      <div className={['font-mono text-sm', analysisCoverageValueClass(summary.tone)].join(' ')}>
+      <div className={['font-mono text-base', analysisCoverageValueClass(summary.tone)].join(' ')}>
         {summary.valueLabel}
       </div>
-      <div className="mt-0.5 text-[0.625rem] font-semibold uppercase leading-tight tracking-wide ui-text-faint">
+      <div className="mt-0.5 text-[0.75rem] font-semibold uppercase leading-tight tracking-wide ui-text-faint">
         {summary.stateLabel}
       </div>
     </div>
@@ -407,18 +407,19 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       </button>
     );
   };
+  const overlayIconSize = compact ? 14 : 11;
   const overlayToggleButtons = (
     <>
-      {overlayToggle('analysisShowChildren', isEn ? 'Children' : '分支', <FaSitemap size={11} aria-hidden="true" />)}
-      {overlayToggle('analysisShowEval', isEn ? 'Dots' : '評價點', <FaCircle size={9} aria-hidden="true" />)}
+      {overlayToggle('analysisShowChildren', isEn ? 'Children' : '分支', <FaSitemap size={overlayIconSize} aria-hidden="true" />)}
+      {overlayToggle('analysisShowEval', isEn ? 'Dots' : '評價點', <FaCircle size={compact ? 12 : 9} aria-hidden="true" />)}
       {overlayToggle(
         'analysisShowHints',
         isEn ? 'Top moves' : '推薦選點',
-        <FaLayerGroup size={11} aria-hidden="true" />,
+        <FaLayerGroup size={overlayIconSize} aria-hidden="true" />,
         analysisControls.analysisShowPolicy
       )}
-      {overlayToggle('analysisShowPolicy', isEn ? 'Heatmap' : '策略熱圖', <FaThLarge size={11} aria-hidden="true" />)}
-      {overlayToggle('analysisShowOwnership', isEn ? 'Territory' : '領地', <FaMap size={11} aria-hidden="true" />)}
+      {overlayToggle('analysisShowPolicy', isEn ? 'Heatmap' : '策略熱圖', <FaThLarge size={overlayIconSize} aria-hidden="true" />)}
+      {overlayToggle('analysisShowOwnership', isEn ? 'Territory' : '領地', <FaMap size={overlayIconSize} aria-hidden="true" />)}
     </>
   );
   const overlayToggles = (
@@ -446,7 +447,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       title={analysisCacheTitle}
       aria-label={analysisCacheLabel}
     >
-      <FaTrash size={11} aria-hidden="true" />
+      <FaTrash size={compact ? 14 : 11} aria-hidden="true" />
       <span className="tabular-nums">{analysisCacheSize > 0 ? analysisCacheSize : NO_VALUE}</span>
     </button>
   );
@@ -460,10 +461,15 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       aria-expanded={legendOpen}
       aria-controls={legendOpen ? 'analysis-quality-legend' : undefined}
     >
-      <FaInfoCircle size={12} aria-hidden="true" />
+      <FaInfoCircle size={compact ? 16 : 12} aria-hidden="true" />
     </button>
   );
   const qualityLegend = legendOpen ? <AnalysisQualityLegend items={qualityLegendItems} /> : null;
+  const readoutLabelClass = compact ? 'text-xs ui-text-faint' : 'text-[0.6875rem] ui-text-faint';
+  const readoutValueClass = compact ? 'font-mono text-base' : 'font-mono text-sm';
+  const readoutMetaClass = compact
+    ? 'mt-0.5 truncate text-[0.75rem] font-semibold uppercase tracking-wide ui-text-faint'
+    : 'mt-0.5 truncate text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint';
   // Report / Analyze / cache live in the toolbar on desktop; only the compact
   // (toolbar-less) layout needs these inline actions, so skip them otherwise to
   // avoid duplicating the same controls within a single view.
@@ -474,9 +480,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     />
   ) : null;
   const readoutGridStyle: React.CSSProperties = {
-    gridTemplateColumns: 'repeat(auto-fit, minmax(4.75rem, 1fr))',
+    gridTemplateColumns: compact
+      ? 'repeat(auto-fit, minmax(5.5rem, 1fr))'
+      : 'repeat(auto-fit, minmax(4.75rem, 1fr))',
   };
-  const renderBestMoveReadout = (className: string, labelClassName = 'ui-text-faint') =>
+  const renderBestMoveReadout = (className: string, labelClassName = readoutLabelClass) =>
     bestMoveSummary ? (
       <div
         className={className}
@@ -484,15 +492,15 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         data-analysis-panel-best-move="true"
       >
         <div className={labelClassName}>Best</div>
-        <div className="truncate font-mono text-sm text-[var(--ui-accent)]">
+        <div className={['truncate text-[var(--ui-accent)]', readoutValueClass].join(' ')}>
           {bestMoveSummary.moveLabel}
         </div>
-        <div className="mt-0.5 truncate text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
+        <div className={readoutMetaClass}>
           {isPro ? bestMoveSummary.detailLabel : "Engine's pick"}
         </div>
       </div>
     ) : null;
-  const renderMoveQualityReadout = (className: string, labelClassName = 'ui-text-faint') => {
+  const renderMoveQualityReadout = (className: string, labelClassName = readoutLabelClass) => {
     const displayedMoveQuality = playedMoveQuality ?? nextMoveQuality;
     const qualityKind = playedMoveQuality ? 'played' : nextMoveQuality ? 'next' : 'quality';
     const toneClass = pointsSummaryClass(displayedMoveQuality?.tone ?? pointsSummary.tone);
@@ -506,12 +514,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
           data-analysis-next-move={qualityKind === 'next' ? 'true' : undefined}
         >
           <div className={labelClassName}>{qualityKind === 'next' ? 'Next' : 'Played'}</div>
-          <div className={['truncate font-mono text-sm', toneClass].join(' ')}>
+          <div className={['truncate', readoutValueClass, toneClass].join(' ')}>
             {displayedMoveQuality.playerLabel} {displayedMoveQuality.moveLabel}
           </div>
           {/* Value first: this line truncates in a quarter-width phone column,
               and "UNRANKED…" hid the points-lost figure the reader came for. */}
-          <div className="mt-0.5 truncate text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
+          <div className={readoutMetaClass}>
             {[displayedMoveQuality.valueLabel, displayedMoveQuality.rankLabel].filter((part) => part !== '-').join(' · ')}
           </div>
         </div>
@@ -521,7 +529,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     return (
       <div className={className} title={isEn ? 'Move quality' : '著手評價'}>
         <div className={labelClassName}>{isEn ? 'Quality' : '評價'}</div>
-        <div className={['font-mono text-sm', toneClass].join(' ')}>
+        <div className={[readoutValueClass, toneClass].join(' ')}>
           {pointsSummary.label}
         </div>
       </div>
@@ -535,10 +543,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
    * On demand rather than always-on: it costs a second full search, so it is a
    * button the reader presses, not another number that appears unbidden.
    */
-  const renderMoveReadout = (className: string, labelClassName = 'ui-text-faint') => (
+  const renderMoveReadout = (className: string, labelClassName = readoutLabelClass) => (
     <div className={className}>
       <div className={labelClassName}>Move</div>
-      <div className="font-mono text-sm text-[var(--ui-text)]">{currentMoveNumber}</div>
+      <div className={[readoutValueClass, 'text-[var(--ui-text)]'].join(' ')}>{currentMoveNumber}</div>
     </div>
   );
   const liveVisitPresetControls = (
@@ -551,11 +559,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       data-analysis-live-visit-presets="true"
     >
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <div className="text-[0.6875rem] font-semibold uppercase tracking-wide ui-text-faint">
+        <div className={[compact ? 'text-xs' : 'text-[0.6875rem]', 'font-semibold uppercase tracking-wide ui-text-faint'].join(' ')}>
           Analysis depth
         </div>
       </div>
-      <div className={['grid gap-1', compact ? 'grid-cols-4' : 'grid-cols-2'].join(' ')}>
+      <div className={['grid gap-1.5', compact ? 'grid-cols-4' : 'grid-cols-2'].join(' ')}>
         {liveVisitPresets.map((preset) => {
           const active = liveVisits === preset;
           return (
@@ -563,7 +571,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               key={preset}
               type="button"
               className={[
-                'min-h-11 rounded-md border px-2 py-1 text-left transition-colors disabled:opacity-45 disabled:cursor-not-allowed',
+                compact ? 'min-h-12 px-2 py-1.5' : 'min-h-11 px-2 py-1',
+                'rounded-md border text-left transition-colors disabled:opacity-45 disabled:cursor-not-allowed',
                 active
                   ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-text)]'
                   : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]',
@@ -573,8 +582,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               aria-pressed={active}
               title={isGameAnalysisRunning ? 'Stop game analysis before changing live visits' : `Set live analysis to ${preset} visits`}
             >
-              <span className="block font-mono text-xs">{preset}</span>
-              <span className="block text-[0.625rem] font-semibold uppercase tracking-wide">
+              <span className={['block font-mono', compact ? 'text-sm' : 'text-xs'].join(' ')}>{preset}</span>
+              <span className={['block font-semibold uppercase tracking-wide', compact ? 'text-[0.6875rem]' : 'text-[0.625rem]'].join(' ')}>
                 {visitPresetLabel(preset)}
               </span>
             </button>
@@ -781,26 +790,26 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               </div>
             </div>
             {qualityLegend}
-            <div className="grid gap-1" style={readoutGridStyle}>
-              {renderMoveReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
-              {renderBestMoveReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
-              {renderMoveQualityReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
-              <div className="px-2 py-1">
-                <div className="text-[0.6875rem] ui-text-faint">{isEn ? 'Black win' : '黑勝率'}</div>
-                <div className="font-mono text-sm text-[var(--ui-success)]">
+            <div className="grid gap-1.5" style={readoutGridStyle}>
+              {renderMoveReadout('min-w-0 px-2 py-1.5', readoutLabelClass)}
+              {renderBestMoveReadout('min-w-0 px-2 py-1.5', readoutLabelClass)}
+              {renderMoveQualityReadout('min-w-0 px-2 py-1.5', readoutLabelClass)}
+              <div className="px-2 py-1.5">
+                <div className={readoutLabelClass}>{isEn ? 'Black win' : '黑勝率'}</div>
+                <div className={[readoutValueClass, 'text-[var(--ui-success)]'].join(' ')}>
                   {typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : NO_VALUE}
                 </div>
               </div>
-              <div className="px-2 py-1">
-                <div className="text-[0.6875rem] ui-text-faint">{isEn ? 'Score' : '目差'}</div>
-                <div className="font-mono text-sm text-[var(--ui-warning)]">
+              <div className="px-2 py-1.5">
+                <div className={readoutLabelClass}>{isEn ? 'Score' : '目差'}</div>
+                <div className={[readoutValueClass, 'text-[var(--ui-warning)]'].join(' ')}>
                   {scoreLeadLabel}
                 </div>
               </div>
               <AnalysisCoverageReadout
                 summary={analysisCoverage}
-                className="px-2 py-1"
-                labelClassName="text-[0.6875rem] ui-text-faint"
+                className="px-2 py-1.5"
+                labelClassName={readoutLabelClass}
               />
               {statsActions}
             </div>

@@ -60,7 +60,7 @@ describe('AnalysisPanel', () => {
     expect(html).toContain('data-analysis-panel-fast-review-state="ready"');
     expect(html).toContain('data-engine-reason="true"');
     expect(html).toContain('Browser GPU acceleration is active.');
-    expect(html).toContain('>Heatmap</span>');
+    expect(html).toContain('>策略熱圖</span>');
   });
 
   it('explains when top move hints are hidden by the heatmap overlay', () => {
@@ -87,7 +87,7 @@ describe('AnalysisPanel', () => {
     expect(html).not.toContain('>Backend</div>');
     expect(html).not.toContain('kata1-b18');
     expect(html).toContain('grid-cols-4');
-    expect(html).toContain('min-h-11');
+    expect(html).toContain('min-h-12');
   });
 
   it('keeps cache and legend on the compact overlay row instead of their own band', () => {
@@ -115,11 +115,9 @@ describe('AnalysisPanel', () => {
     expect(start).toBeGreaterThan(-1);
     const block = css.slice(start, css.indexOf('}', start));
     expect(block).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
-    // "Top moves" is 105px of content in a 96px cell at 320px wide; the trimmed
-    // side padding is what keeps it from being clipped there.
-    expect(css).toMatch(/\.analysis-overlay-grid > \.panel-action-button \{[^}]*padding-inline: 4px;/);
-    // And the pair sharing the sixth cell keeps its 44px targets: the cache
-    // button's own padding had squeezed the legend button to 40px wide there.
+    // Compact overlay chips keep readable 13px labels inside 320px cells while
+    // still clearing the 44px touch floor shared by the cache/legend pair.
+    expect(css).toMatch(/\.analysis-overlay-grid > \.panel-action-button \{[^}]*padding-inline: 6px;/);
     expect(css).toMatch(
       /\.analysis-overlay-grid-tail > \.panel-icon-button \{[^}]*flex: none;[^}]*padding-inline: 4px;/,
     );
@@ -139,8 +137,8 @@ describe('AnalysisPanel', () => {
   it('uses beginner-friendly heatmap wording in the overlay legend', () => {
     const html = renderToStaticMarkup(<AnalysisQualityLegend items={[]} />);
 
-    expect(html).toContain('>Move prob.</span>');
-    expect(html).toContain('>Likely moves</span>');
+    expect(html).toContain('>策略機率</span>');
+    expect(html).toContain('>候選熱圖</span>');
   });
 
   it('keeps engine diagnostics and visit tuning behind Pro disclosure', () => {

@@ -55,11 +55,11 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
   }, []);
 
   const tabs: TabConfig[] = [
-    { id: 'board', label: ui.tabs.board, icon: <FaThLarge size={18} /> },
-    { id: 'info', label: ui.tabs.info, icon: <FaInfoCircle size={18} /> },
-    { id: 'tree', label: ui.tabs.tree, icon: <FaProjectDiagram size={18} /> },
-    { id: 'analysis', label: ui.tabs.analysis, icon: <FaBrain size={18} /> },
-    { id: 'library', label: ui.tabs.library, icon: <FaBook size={18} /> },
+    { id: 'board', label: ui.tabs.board, icon: <FaThLarge size={20} /> },
+    { id: 'info', label: ui.tabs.info, icon: <FaInfoCircle size={20} /> },
+    { id: 'tree', label: ui.tabs.tree, icon: <FaProjectDiagram size={20} /> },
+    { id: 'analysis', label: ui.tabs.analysis, icon: <FaBrain size={20} /> },
+    { id: 'library', label: ui.tabs.library, icon: <FaBook size={20} /> },
   ];
 
   const columns = tabs.length;
@@ -96,7 +96,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                 onTabChange(tab.id);
               }}
               className={[
-                'py-2 sm:py-2.5 px-1 flex flex-col items-center justify-center gap-0.5 sm:gap-1 text-[11px] sm:text-xs font-medium leading-tight transition-all touch-manipulation',
+                'py-2.5 sm:py-3 px-1 flex flex-col items-center justify-center gap-1 text-xs sm:text-[13px] font-medium leading-tight transition-all touch-manipulation',
                 isActive
                   ? 'text-[var(--ui-accent)] border-t-2 border-[var(--ui-accent)]'
                   : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] border-t-2 border-transparent',
