@@ -95,9 +95,10 @@ export function regionFromPlacedStones(
   margin = 1,
 ): RegionOfInterest | null {
   if (placed.length === 0) return null;
-  let xMin = fullSize;
+  // 必須標成 number：否則 xMin/yMin 被推成 BoardSize，Math.min 回傳 number 會觸發 TS2322
+  let xMin: number = fullSize;
   let xMax = -1;
-  let yMin = fullSize;
+  let yMin: number = fullSize;
   let yMax = -1;
   for (const { x, y } of placed) {
     xMin = Math.min(xMin, x);
