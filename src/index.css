@@ -4276,8 +4276,16 @@
   }
 
   .status-bar-item {
-    font-size: 11px;
+    font-size: 13px;
     color: var(--ui-text-muted);
+  }
+
+  /* 手機頂列計時器：比一般 status chip 再大一點，方便單手掃視 */
+  .mobile-top-timer .status-bar-item {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ui-text);
+    letter-spacing: 0.01em;
   }
 
   .status-bar-button {
@@ -4339,6 +4347,13 @@
     /* "0:30 ×5" is one reading; squeezed, it broke to "0:30" over "×5". */
     white-space: nowrap;
     flex: none;
+  }
+
+  /* 桌機側欄／儀表板計時器也加大，與手機頂列一致可讀 */
+  .status-bar-timer .status-bar-item {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ui-text);
   }
 
   /* Below this the clock's own 44px pause target no longer fits the phone top

@@ -18,6 +18,7 @@ import {
 } from '../utils/visitPresets';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
+import { resolveUiLanguage } from '../utils/uiText';
 
 interface GameAnalysisModalProps {
   onClose: () => void;
@@ -41,6 +42,7 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
     gameAnalysisDone,
     gameAnalysisTotal,
     defaultVisits,
+    appLocale,
     startFullGameAnalysis,
     stopGameAnalysis,
   } = useGameStore(
@@ -51,11 +53,14 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
       gameAnalysisDone: state.gameAnalysisDone,
       gameAnalysisTotal: state.gameAnalysisTotal,
       defaultVisits: state.settings.katagoVisits,
+      appLocale: state.settings.appLocale,
       startFullGameAnalysis: state.startFullGameAnalysis,
       stopGameAnalysis: state.stopGameAnalysis,
     }),
     shallow
   );
+  const uiLang = resolveUiLanguage(appLocale);
+  const isEn = uiLang === 'en';
 
   const defaultStartMove = useMemo(() => currentNode.gameState.moveHistory.length, [currentNode]);
   const defaultMaxVisits = useMemo(() => clampAnalysisVisits(defaultVisits), [defaultVisits]);
@@ -117,13 +122,15 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
         aria-labelledby="game-analysis-title"
       >
         <div className="game-analysis-header flex items-center justify-between p-4 border-b border-[var(--ui-border)] ui-bar">
-          <h2 id="game-analysis-title" className="text-lg font-semibold text-[var(--ui-text)]">Re-analyze Game (KaTrain)</h2>
+          <h2 id="game-analysis-title" className="text-lg font-semibold text-[var(--ui-text)]">
+            {isEn ? 'Re-analyze Game (KaTrain)' : '重新分析整局（KaTrain）'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
             className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-            title="Close"
-            aria-label="Close game analysis"
+            title={isEn ? 'Close' : '關閉'}
+            aria-label={isEn ? 'Close game analysis' : '關閉整局分析'}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -133,7 +140,9 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
           <div className="game-analysis-column space-y-4">
           <div className={['game-analysis-primary grid gap-3', isRunning ? 'grid-cols-2' : 'grid-cols-1'].join(' ')}>
             <div className="space-y-1">
-              <label htmlFor={MAX_VISITS_ID} className="text-[var(--ui-text-muted)] block text-sm">Max Visits</label>
+              <label htmlFor={MAX_VISITS_ID} className="text-[var(--ui-text-muted)] block text-sm">
+                {isEn ? 'Max Visits' : '最大計算次數'}
+              </label>
               <input
                 id={MAX_VISITS_ID}
                 type="number"
@@ -144,12 +153,18 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
                 onBlur={commitVisits}
                 className="w-full ui-input rounded p-2 border focus:border-[var(--ui-accent)] outline-none text-sm font-mono"
               />
-              <p className="text-xs ui-text-faint">Defaults to engine Visits ({defaultMaxVisits}).</p>
+              <p className="text-xs ui-text-faint">
+                {isEn
+                  ? `Defaults to engine Visits (${defaultMaxVisits}).`
+                  : `預設為引擎計算次數（${defaultMaxVisits}）。`}
+              </p>
             </div>
 
             {isRunning && (
               <div className="space-y-1" data-game-analysis-progress="true">
-                <div id={STATUS_LABEL_ID} className="text-[var(--ui-text-muted)] block text-sm">Progress</div>
+                <div id={STATUS_LABEL_ID} className="text-[var(--ui-text-muted)] block text-sm">
+                  {isEn ? 'Progress' : '進度'}
+                </div>
                 <div
                   className="w-full ui-surface rounded p-2 border border-[var(--ui-border)] text-sm font-mono"
                   role="status"
@@ -163,7 +178,7 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
                     className="flex-1 px-3 py-2 rounded bg-[var(--ui-surface-2)] hover:brightness-110 text-sm font-semibold"
                     onClick={() => stopGameAnalysis()}
                   >
-                    Stop
+                    {isEn ? 'Stop' : '停止'}
                   </button>
                 </div>
               </div>
@@ -177,7 +192,9 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
             data-game-analysis-visit-presets="true"
           >
             <div className="flex items-center justify-between gap-2">
-              <div id={DEPTH_PRESETS_LABEL_ID} className="text-[var(--ui-text-muted)] text-sm">Analysis depth presets</div>
+              <div id={DEPTH_PRESETS_LABEL_ID} className="text-[var(--ui-text-muted)] text-sm">
+                {isEn ? 'Analysis depth presets' : '分析深度預設'}
+              </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {visitPresets.map((preset) => {
@@ -199,8 +216,8 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
                     aria-pressed={active}
                   >
                     <span className="block font-mono text-sm">{preset}</span>
-                    <span className="block text-[0.625rem] font-semibold uppercase tracking-wide">
-                      {visitPresetLabel(preset, defaultMaxVisits)}
+                    <span className="block text-xs font-semibold tracking-wide">
+                      {visitPresetLabel(preset, defaultMaxVisits, uiLang)}
                     </span>
                   </button>
                 );
@@ -214,8 +231,8 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
                 step={0.01}
                 value={visitCountToSliderValue(visits)}
                 className="analysis-command-bar__depth-slider"
-                aria-label="Game analysis depth slider"
-                aria-valuetext={`${visits} visits`}
+                aria-label={isEn ? 'Game analysis depth slider' : '整局分析深度滑桿'}
+                aria-valuetext={isEn ? `${visits} visits` : `${visits} 次計算`}
                 data-game-analysis-depth-slider="true"
                 style={{ '--analysis-depth-fill': `${visitSliderFillPercent(visits)}%` } as React.CSSProperties}
                 onChange={(event) => {
@@ -238,7 +255,7 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
               htmlFor={LIMIT_MOVES_ID}
               className="flex min-h-11 cursor-pointer items-center justify-between text-[var(--ui-text-muted)] desktop-shell:min-h-0"
             >
-              <span>Limit to moves</span>
+              <span>{isEn ? 'Limit to moves' : '限定手數範圍'}</span>
               <input
                 id={LIMIT_MOVES_ID}
                 type="checkbox"
@@ -250,7 +267,9 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
 
             <div className={['grid grid-cols-2 gap-3', useMoveRange ? '' : 'opacity-40'].join(' ')}>
               <div className="space-y-1">
-                <label htmlFor={START_MOVE_ID} className="text-[var(--ui-text-muted)] block text-sm">From move</label>
+                <label htmlFor={START_MOVE_ID} className="text-[var(--ui-text-muted)] block text-sm">
+                  {isEn ? 'From move' : '起始手'}
+                </label>
                 <input
                   id={START_MOVE_ID}
                   type="number"
@@ -264,7 +283,9 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
                 />
               </div>
               <div className="space-y-1">
-                <label htmlFor={END_MOVE_ID} className="text-[var(--ui-text-muted)] block text-sm">To move</label>
+                <label htmlFor={END_MOVE_ID} className="text-[var(--ui-text-muted)] block text-sm">
+                  {isEn ? 'To move' : '結束手'}
+                </label>
                 <input
                   id={END_MOVE_ID}
                   type="number"
@@ -279,7 +300,9 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
               </div>
             </div>
             <p className="text-xs ui-text-faint">
-              Matches KaTrain: moves are 0-indexed (0 = first move).
+              {isEn
+                ? 'Matches KaTrain: moves are 0-indexed (0 = first move).'
+                : '與 KaTrain 相同：手數採 0 起算（0 = 第一手）。'}
             </p>
           </div>
 
@@ -288,7 +311,7 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
               htmlFor={MISTAKES_ONLY_ID}
               className="flex min-h-11 cursor-pointer items-center justify-between text-[var(--ui-text-muted)] desktop-shell:min-h-0"
             >
-              <span>Re-analyze mistakes only</span>
+              <span>{isEn ? 'Re-analyze mistakes only' : '只重分析惡手'}</span>
               <input
                 id={MISTAKES_ONLY_ID}
                 type="checkbox"
@@ -298,7 +321,9 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
               />
             </label>
             <p className="text-xs ui-text-faint mt-2">
-              Uses KaTrain’s default mistake threshold (from trainer thresholds). Requires existing analysis to detect mistakes.
+              {isEn
+                ? "Uses KaTrain’s default mistake threshold (from trainer thresholds). Requires existing analysis to detect mistakes."
+                : '使用 KaTrain 預設惡手門檻（來自訓練閾值）。需已有分析結果才能偵測惡手。'}
             </p>
           </div>
           </div>
@@ -310,14 +335,14 @@ export const GameAnalysisModal: React.FC<GameAnalysisModalProps> = ({ onClose })
             onClick={onClose}
             className="px-4 py-2 bg-[var(--ui-surface-2)] hover:brightness-110 text-[var(--ui-text)] border border-[var(--ui-border)] rounded font-medium"
           >
-            Cancel
+            {isEn ? 'Cancel' : '取消'}
           </button>
           <button
             type="button"
             onClick={onStart}
             className="px-4 py-2 ui-accent-bg hover:brightness-110 rounded font-medium"
           >
-            Analyze
+            {isEn ? 'Analyze' : '開始分析'}
           </button>
         </div>
       </div>

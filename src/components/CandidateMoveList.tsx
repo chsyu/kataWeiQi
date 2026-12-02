@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useGameStore } from '../store/gameStore';
+import { resolveUiLanguage } from '../utils/uiText';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { isAnswerHidden } from '../utils/mistakeDrill';
 import type { CandidateMove } from '../types';
@@ -86,7 +87,7 @@ const coachQualityText = (quality: string, pointsLost: number): string => {
 };
 
 export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey, onHover, maxRows = 8 }) => {
-  const { moves, nodeId, toPlay, drillHidesAnswer, boardSize, playMove, passTurn, trainerTheme, thresholds, analysisExperience, isAnalysisMode, topK, lowVisits, addPvVariation } = useGameStore(
+  const { moves, nodeId, toPlay, drillHidesAnswer, boardSize, playMove, passTurn, trainerTheme, thresholds, analysisExperience, isAnalysisMode, topK, lowVisits, addPvVariation, appLocale } = useGameStore(
     (state) => ({
       moves: state.currentNode.analysis?.moves ?? null,
       nodeId: state.currentNode.id,
@@ -103,9 +104,11 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
       thresholds: state.settings.trainerEvalThresholds,
       analysisExperience: state.settings.analysisExperience,
       isAnalysisMode: state.isAnalysisMode,
+      appLocale: state.settings.appLocale,
     }),
     shallow
   );
+  const isEn = resolveUiLanguage(appLocale) === 'en';
 
   const evalColors = useMemo(() => getKaTrainEvalColors(trainerTheme), [trainerTheme]);
   /**
@@ -160,11 +163,11 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
     // Three different nothings. Saying "no candidates" while a drill is
     // deliberately withholding them would blame the engine for the silence.
     const emptyText = drillHidesAnswer
-      ? 'Hidden while the drill is asking about this position.'
+      ? (isEn ? 'Hidden while the drill is asking about this position.' : '練習題進行中，此處暫不顯示答案。')
       : isAnalysisMode
-        ? 'No candidates for this position yet.'
-        : 'Turn on analysis to rank the moves here.';
-    return <div className="px-3 py-2 text-[0.6875rem] ui-text-faint">{emptyText}</div>;
+        ? (isEn ? 'No candidates for this position yet.' : '此局面尚無候選著手。')
+        : (isEn ? 'Turn on analysis to rank the moves here.' : '開啟分析後，此處會依評分排列著手。');
+    return <div className="px-3 py-2 text-xs ui-text-faint">{emptyText}</div>;
   }
 
   return (

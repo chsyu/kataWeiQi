@@ -760,10 +760,10 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             className="panel-action-button danger"
             onClick={stopGameAnalysis}
             disabled={!isGameAnalysisRunning}
-            title="Stop game analysis"
-            aria-label="Stop game analysis"
+            title={isEn ? 'Stop game analysis' : '停止整局分析'}
+            aria-label={isEn ? 'Stop game analysis' : '停止整局分析'}
           >
-            Stop
+            {isEn ? 'Stop' : '停止'}
           </button>
           {analysisCacheControl}
           {overlayToggles}
@@ -772,16 +772,16 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             <button type="button"
               className="panel-icon-button"
               onClick={onOpenGameAnalysis}
-              title="Re-analyze…"
-              aria-label="Re-analyze, open analysis options"
+              title={isEn ? 'Re-analyze…' : '重新分析…'}
+              aria-label={isEn ? 'Re-analyze, open analysis options' : '重新分析，開啟分析選項'}
             >
               <FaRedoAlt size={12} />
             </button>
             <button type="button"
               className="panel-icon-button"
               onClick={onOpenGameReport}
-              title="Game report…"
-              aria-label="Open game report"
+              title={isEn ? 'Game report…' : '對局報告…'}
+              aria-label={isEn ? 'Open game report' : '開啟對局報告'}
             >
               <FaFileAlt size={12} />
             </button>

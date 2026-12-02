@@ -52,9 +52,10 @@ describe('selectRecentLibraryFiles', () => {
   it('dates featured games by when they were played and recent ones by the last change', () => {
     const [game] = seeded();
     const featured = formatRecentLibraryFileDetail({ ...game, name: 'Untitled pro game' }, 'featured');
-    expect(featured).toContain(`${game.moveCount} moves`);
+    expect(featured).toContain(`${game.moveCount} 手`);
     expect(featured).toContain(game.metadata.date!);
     expect(featured).not.toContain('2026');
+    expect(formatRecentLibraryFileDetail({ ...game, name: 'Untitled pro game' }, 'featured', 'en')).toContain(`${game.moveCount} moves`);
     // A name that already carries the date does not get it twice.
     expect(game.name).toContain(game.metadata.date!);
     expect(formatRecentLibraryFileDetail(game, 'featured')).not.toContain(game.metadata.date!);

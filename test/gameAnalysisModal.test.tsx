@@ -23,10 +23,11 @@ describe('GameAnalysisModal', () => {
     expect(html).not.toContain('>Stop</button>');
     expect(html).not.toContain('role="status"');
     expect(html).toContain('grid gap-3 grid-cols-1');
-    expect(html).toContain('Analysis depth presets');
+    expect(html).toContain('分析深度預設');
     expect(html).not.toContain('MCTS depth presets');
     expect(html).toContain('id="game-analysis-depth-presets-label"');
     expect(html).toContain('aria-labelledby="game-analysis-depth-presets-label"');
+    expect(html).toContain('重新分析整局（KaTrain）');
     expect(html).toContain('game-analysis-modal ui-panel');
     expect(css).toMatch(/@media \(max-width: 1023px\)[\s\S]*\.game-analysis-modal \{[^}]*max-height: calc\(100dvh - 24px\) !important;/);
     expect(css).toMatch(/@media \(max-width: 1023px\)[\s\S]*\.game-analysis-modal button,[\s\S]*\.game-analysis-modal input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\) \{[\s\S]*min-height: 44px;/);
@@ -44,7 +45,7 @@ describe('GameAnalysisModal', () => {
     expect(source).toContain('{isRunning && (');
     expect(source).toContain("isRunning ? 'grid-cols-2' : 'grid-cols-1'");
     expect(source).toContain('data-game-analysis-progress="true"');
-    expect(source).toContain('>Progress</div>');
+    expect(source).toContain("isEn ? 'Progress' : '進度'");
     expect(source).toContain('role="status"');
     expect(source).toContain('aria-labelledby={STATUS_LABEL_ID}');
     expect(source).toContain('{gameAnalysisDone}/{gameAnalysisTotal}');

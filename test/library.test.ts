@@ -67,9 +67,11 @@ describe('library storage helpers', () => {
 
     expect(item.moveCount).toBe(0);
     expect(item.metadata.setupStoneCount).toBe(3);
-    expect(getLibraryFileMoveSummary(item)).toBe('3 setup stones');
+    expect(getLibraryFileMoveSummary(item)).toBe('3 顆擺子');
+    expect(getLibraryFileMoveSummary(item, 'en')).toBe('3 setup stones');
     expect(getLibraryFileMoveSortCount(item)).toBe(3);
     expect(getLibraryItemSearchText(item)).toContain('3 setup stones');
+    expect(getLibraryItemSearchText(item)).toContain('3 顆擺子');
     expect(getLibraryItemSearchText(item)).not.toContain('0 moves');
     expect(libraryItemMatchesQuery(item, '3 setup')).toBe(true);
   });

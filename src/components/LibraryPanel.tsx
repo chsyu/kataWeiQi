@@ -407,6 +407,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   useLayoutEffect(() => {
     saveCallbacksRef.current = { getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast };
   }, [getCurrentSgf, onCurrentSaved, onLoadedFileChange, onLibraryUpdated, onToast]);
+  const appLocale = useGameStore((state) => state.settings.appLocale);
+  const isEn = resolveUiLanguage(appLocale) === 'en';
+  const uiLang = resolveUiLanguage(appLocale);
+  const rootFolderLabel = isEn ? 'Root' : '根目錄';
   const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'saving' | 'error'>('loading');
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [saveRetry, setSaveRetry] = useState(0);
@@ -793,7 +797,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const folderItems = useMemo(() => items.filter(isFolder), [items]);
   const folderOptions = useMemo(() => getLibraryFolderOptions(items), [items]);
   const currentFolder = folderItems.find((folder) => folder.id === activeFolderId) ?? null;
-  const currentFolderName = currentFolder?.name ?? 'Root';
+  const currentFolderName = currentFolder?.name ?? rootFolderLabel;
   const libraryStats = useMemo(() => getLibraryStats(items), [items]);
   const loadedLibraryFile = useMemo(() => {
     if (!loadedFileId) return null;
@@ -802,28 +806,36 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   }, [items, loadedFileId]);
   const canSaveCurrentToLibrary = libraryStatus !== 'loading' && libraryStatus !== 'error';
   const saveCurrentTitle = !canSaveCurrentToLibrary
-    ? 'Library is not ready'
+    ? (isEn ? 'Library is not ready' : '棋譜庫尚未就緒')
     : loadedLibraryFile
-      ? `Update "${loadedLibraryFile.name}" in Library`
-      : 'Save current game to Library';
+      ? (isEn ? `Update "${loadedLibraryFile.name}" in Library` : `更新「${loadedLibraryFile.name}」至棋譜庫`)
+      : (isEn ? 'Save current game to Library' : '將目前對局存入棋譜庫');
   const libraryStorageBadge = libraryStatus === 'loading'
-    ? 'Loading'
+    ? (isEn ? 'Loading' : '載入中')
     : libraryStatus === 'saving'
-      ? 'Saving'
+      ? (isEn ? 'Saving' : '儲存中')
       : libraryStatus === 'error'
-        ? 'Error'
+        ? (isEn ? 'Error' : '錯誤')
         : indexedDbAvailable
           ? 'IndexedDB'
-          : 'Local';
+          : (isEn ? 'Local' : '本機');
   const libraryStorageTitle = libraryError
     ?? (indexedDbAvailable
-      ? 'IndexedDB library storage'
-      : 'Using local fallback storage because IndexedDB is unavailable');
-  const libraryStatsText = [
-    `${libraryStats.files} game${libraryStats.files === 1 ? '' : 's'}`,
-    `${libraryStats.folders} folder${libraryStats.folders === 1 ? '' : 's'}`,
-    formatLibrarySize(libraryStats.size),
-  ].join(' · ');
+      ? (isEn ? 'IndexedDB library storage' : 'IndexedDB 棋譜庫儲存')
+      : (isEn
+        ? 'Using local fallback storage because IndexedDB is unavailable'
+        : 'IndexedDB 不可用，改用本機備援儲存'));
+  const libraryStatsText = isEn
+    ? [
+        `${libraryStats.files} game${libraryStats.files === 1 ? '' : 's'}`,
+        `${libraryStats.folders} folder${libraryStats.folders === 1 ? '' : 's'}`,
+        formatLibrarySize(libraryStats.size),
+      ].join(' · ')
+    : [
+        `${libraryStats.files} 個對局`,
+        `${libraryStats.folders} 個資料夾`,
+        formatLibrarySize(libraryStats.size),
+      ].join(' · ');
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const parentById = useMemo(() => {
     const map = new Map<string, string | null>();
@@ -1068,8 +1080,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       placeholder: 'Game name',
       confirmLabel: 'Save',
       folderSelect: {
-        label: 'Save to folder',
-        rootLabel: 'Root',
+        label: isEn ? 'Save to folder' : '儲存至資料夾',
+        rootLabel: rootFolderLabel,
         initialFolderId: currentFolder?.id ?? null,
         options: folderOptions,
       },
@@ -1413,7 +1425,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     if (!item.parentId) return;
     // Through the shared move, so the name stays unique at Root.
     setItems((prev) => moveLibraryItems(prev, [item.id], null).items);
-    onToast(`Moved "${item.name}" to Root.`, 'success');
+    onToast(
+      isEn ? `Moved "${item.name}" to Root.` : `已將「${item.name}」移至根目錄。`,
+      'success',
+    );
   };
 
   const handleLoad = async (item: LibraryItem) => {
@@ -1702,11 +1717,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const renameFileLabel = `Rename ${item.name}`;
     const deleteFileLabel = `Delete ${item.name}`;
     const moreFileActionsLabel = `More actions for ${item.name}`;
-    const moveSummary = getLibraryFileMoveSummary(item);
+    const moveSummary = getLibraryFileMoveSummary(item, uiLang);
     const metaText = [
       (item.metadata.black || item.metadata.white) &&
       !libraryNameRepeatsPlayers(item.name, item.metadata.black, item.metadata.white)
-        ? `${item.metadata.black ?? 'Black'} vs ${item.metadata.white ?? 'White'}`
+        ? `${item.metadata.black ?? (isEn ? 'Black' : '黑方')} vs ${item.metadata.white ?? (isEn ? 'White' : '白方')}`
         : '',
       item.metadata.date ?? '',
       item.metadata.result ?? '',
@@ -2195,7 +2210,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 className={menuButtonClass}
                 onClick={() => runContextAction(() => handleMoveToRoot(contextMenuItem))}
               >
-                <FaArrowUp size={12} /> Move to Root
+                <FaArrowUp size={12} /> {isEn ? 'Move to Root' : '移至根目錄'}
               </button>
             )}
             <div className="library-context-menu-separator" />
@@ -2530,13 +2545,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   value={sortKey}
                   onChange={(e) => setSortKey(e.target.value)}
                   className="ui-input border rounded px-2 py-1 text-xs text-[var(--ui-text)]"
-                  aria-label="Sort library"
-                  title="Sort"
+                  aria-label={isEn ? 'Sort library' : '排序棋譜庫'}
+                  title={isEn ? 'Sort' : '排序'}
                 >
-                  <option value="recent">Recent</option>
-                  <option value="name">Name</option>
-                  <option value="moves">Moves</option>
-                  <option value="size">Size</option>
+                  <option value="recent">{isEn ? 'Recent' : '最近'}</option>
+                  <option value="name">{isEn ? 'Name' : '名稱'}</option>
+                  <option value="moves">{isEn ? 'Moves' : '手數'}</option>
+                  <option value="size">{isEn ? 'Size' : '大小'}</option>
                 </select>
                 <button
                   type="button"
@@ -2594,7 +2609,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 >
                   {/* The trail already ends at the current folder, so naming it
                       in the label too printed it twice ("Folder: X  X"). */}
-                  <span className="shrink-0">Folder:</span>
+                  <span className="shrink-0">{isEn ? 'Folder:' : '資料夾：'}</span>
                   {isSearching || breadcrumbs.length === 0 ? (
                     <span>{currentFolderName}</span>
                   ) : (
@@ -2684,7 +2699,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     className="ml-1 ui-input border rounded px-2 py-1 text-xs text-[var(--ui-text)]"
                   >
                     <option value="">Move to...</option>
-                    <option value="root">Root</option>
+                    <option value="root">{rootFolderLabel}</option>
                     {folderItems.map((folder) => (
                       <option key={folder.id} value={folder.id}>
                         {folder.name}

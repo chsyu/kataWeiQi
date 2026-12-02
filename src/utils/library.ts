@@ -359,8 +359,13 @@ export const selectRecentLibraryFiles = (
 };
 
 /** The detail line under a Recent or featured game: moves, size, and a date. */
-export const formatRecentLibraryFileDetail = (file: LibraryFile, kind: 'recent' | 'featured'): string => {
-  const parts = [`${file.moveCount} moves`];
+export const formatRecentLibraryFileDetail = (
+  file: LibraryFile,
+  kind: 'recent' | 'featured',
+  lang: 'en' | 'zh-TW' = 'zh-TW',
+): string => {
+  const isEn = lang === 'en';
+  const parts = [isEn ? `${file.moveCount} moves` : `${file.moveCount} 手`];
   if (kind === 'featured') {
     // Bundled names already end in "(2005-12-10)"; don't say it twice.
     if (file.metadata.date && !file.name.includes(file.metadata.date)) parts.push(file.metadata.date);
@@ -374,11 +379,23 @@ export const formatRecentLibraryFileDetail = (file: LibraryFile, kind: 'recent' 
 export const getLibraryFileMoveSortCount = (item: LibraryFile): number =>
   item.moveCount > 0 ? item.moveCount : item.metadata.setupStoneCount ?? 0;
 
-export const getLibraryFileMoveSummary = (item: LibraryFile): string => {
-  if (item.moveCount > 0) return `${item.moveCount} move${item.moveCount === 1 ? '' : 's'}`;
+export const getLibraryFileMoveSummary = (
+  item: LibraryFile,
+  lang: 'en' | 'zh-TW' = 'zh-TW',
+): string => {
+  const isEn = lang === 'en';
+  if (item.moveCount > 0) {
+    return isEn
+      ? `${item.moveCount} move${item.moveCount === 1 ? '' : 's'}`
+      : `${item.moveCount} 手`;
+  }
   const setupStoneCount = item.metadata.setupStoneCount ?? 0;
-  if (setupStoneCount > 0) return `${setupStoneCount} setup stone${setupStoneCount === 1 ? '' : 's'}`;
-  return '0 moves';
+  if (setupStoneCount > 0) {
+    return isEn
+      ? `${setupStoneCount} setup stone${setupStoneCount === 1 ? '' : 's'}`
+      : `${setupStoneCount} 顆擺子`;
+  }
+  return isEn ? '0 moves' : '0 手';
 };
 
 /**
@@ -416,7 +433,9 @@ export const getLibraryItemSearchText = (item: LibraryItem): string => {
       typeof metadata.komi === 'number' ? `komi ${metadata.komi}` : undefined,
       typeof metadata.handicap === 'number' ? `handicap ${metadata.handicap}` : undefined,
       typeof metadata.setupStoneCount === 'number' ? `${metadata.setupStoneCount} setup stones` : undefined,
-      getLibraryFileMoveSummary(item),
+      typeof metadata.setupStoneCount === 'number' ? `${metadata.setupStoneCount} 顆擺子` : undefined,
+      getLibraryFileMoveSummary(item, 'en'),
+      getLibraryFileMoveSummary(item, 'zh-TW'),
       item.favorite ? 'favorite starred' : undefined,
       ...(item.tags ?? []),
     );

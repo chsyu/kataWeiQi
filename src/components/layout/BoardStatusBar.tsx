@@ -20,9 +20,13 @@ type Props = {
   onNavigateEnd?: () => void;
 };
 
-const shortName = (name: string, fallback: string) => {
+const shortName = (name: string, fallback: string, isEn: boolean) => {
   const trimmed = name.trim();
   if (!trimmed) return fallback;
+  // SGF／新建對局常寫入英文預設名；繁中介面改顯示黑／白方。
+  if (!isEn && (trimmed === 'Black' || trimmed === 'White')) {
+    return trimmed === 'Black' ? '黑方' : '白方';
+  }
   return trimmed.length > 8 ? `${trimmed.slice(0, 7)}…` : trimmed;
 };
 
@@ -64,9 +68,9 @@ export const BoardStatusBar: React.FC<Props> = ({
       <div className={sideClass(blackActive)} data-board-status-side="black">
         <div className="flex items-center gap-1.5 truncate text-sm font-medium">
           <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-900 ring-1 ring-white/30" aria-hidden="true" />
-          <span className="truncate">{shortName(blackName, isEn ? 'Black' : '黑方')}</span>
+          <span className="truncate">{shortName(blackName, isEn ? 'Black' : '黑方', isEn)}</span>
         </div>
-        <div className="truncate text-[0.6875rem] text-[var(--ui-text-muted)]">
+        <div className="truncate text-xs text-[var(--ui-text-muted)]">
           {capturedWhite} {isEn ? 'captured' : '提子'}
         </div>
       </div>
@@ -123,10 +127,10 @@ export const BoardStatusBar: React.FC<Props> = ({
 
       <div className={`${sideClass(whiteActive)} text-right`} data-board-status-side="white">
         <div className="flex items-center justify-end gap-1.5 truncate text-sm font-medium">
-          <span className="truncate">{shortName(whiteName, isEn ? 'White' : '白方')}</span>
+          <span className="truncate">{shortName(whiteName, isEn ? 'White' : '白方', isEn)}</span>
           <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-100 ring-1 ring-black/20" aria-hidden="true" />
         </div>
-        <div className="truncate text-[0.6875rem] text-[var(--ui-text-muted)]">
+        <div className="truncate text-xs text-[var(--ui-text-muted)]">
           {capturedBlack} {isEn ? 'captured' : '提子'}
         </div>
       </div>

@@ -510,7 +510,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 >
                   <div className="truncate">{item.name}</div>
                   <div className="text-[0.6875rem] ui-text-faint">
-                    {formatRecentLibraryFileDetail(item, recentKind)}
+                    {formatRecentLibraryFileDetail(item, recentKind, uiLang)}
                   </div>
                 </button>
               ))}

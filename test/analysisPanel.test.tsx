@@ -42,7 +42,7 @@ describe('AnalysisPanel', () => {
     const html = renderToStaticMarkup(<AnalysisPanel {...baseProps} />);
 
     expect(html).toContain('aria-label="Run quick graph analysis"');
-    expect(html).toContain('aria-label="Stop game analysis"');
+    expect(html).toContain('aria-label="停止整局分析"');
     expect(html).toContain('aria-label="No cached analysis to clear"');
     // Overlay toggles take their accessible name from the visible chip text and
     // report state through aria-pressed, so the name never restates it.
@@ -55,11 +55,11 @@ describe('AnalysisPanel', () => {
     expect(html).toContain('aria-label="Show analysis legend"');
     // The name leads with the tooltip the icon shows, so saying what is on
     // screen reaches the button.
-    expect(html).toContain('aria-label="Re-analyze, open analysis options"');
-    expect(html).toContain('aria-label="Open game report"');
+    expect(html).toContain('aria-label="重新分析，開啟分析選項"');
+    expect(html).toContain('aria-label="開啟對局報告"');
     expect(html).toContain('data-analysis-panel-fast-review-state="ready"');
     expect(html).toContain('data-engine-reason="true"');
-    expect(html).toContain('Browser GPU acceleration is active.');
+    expect(html).toContain('瀏覽器 GPU 加速已啟用。');
     expect(html).toContain('>策略熱圖</span>');
   });
 

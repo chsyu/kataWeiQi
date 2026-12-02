@@ -3641,8 +3641,8 @@ export const Layout: React.FC = () => {
     for (let i = 0; i < n; i++) navigateForward();
   };
 
-  const blackName = getRootProp('PB') || 'Black';
-  const whiteName = getRootProp('PW') || 'White';
+  const blackName = getRootProp('PB') || (isEnUi ? 'Black' : '黑方');
+  const whiteName = getRootProp('PW') || (isEnUi ? 'White' : '白方');
   const blackRank = getRootProp('BR');
   const whiteRank = getRootProp('WR');
 
