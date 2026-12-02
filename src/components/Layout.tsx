@@ -2480,18 +2480,40 @@ export const Layout: React.FC = () => {
       setLoadedLibraryFile(null);
       navigateStart();
       markCurrentGameCleanAndClearAutoSave();
+
+      const localSolve = options?.localSolve;
+      if (localSolve?.autoFrame) {
+        // 先圍框再設 ROI：Frame 會自己設定 regionOfInterest
+        useGameStore.getState().frameAsTsumego({
+          margin: useGameStore.getState().settings.tsumegoFrameMargin,
+          koAllowed: useGameStore.getState().settings.tsumegoFrameKoAllowed,
+        });
+        // 圍框失敗（棋子過少／無空間）時退回辨識算出的 ROI，仍可 allowedMoves 解題
+        if (!useGameStore.getState().regionOfInterest && localSolve.region) {
+          useGameStore.getState().setRegionOfInterest(localSolve.region);
+        }
+      } else if (localSolve?.region) {
+        useGameStore.getState().setRegionOfInterest(localSolve.region);
+      }
+
       // "Import & analyze" on the photo board: the same toggle the dock's
       // AI 分析 button uses, so the engine path and the stop button are shared.
       // Guarded so an already-running analysis is not switched off.
-      const analyze = !!options?.analyze;
+      const analyze = !!options?.analyze || Boolean(localSolve);
       if (analyze && !useGameStore.getState().isAnalysisMode) {
         useGameStore.getState().toggleAnalysisMode();
+      } else if (analyze && useGameStore.getState().isAnalysisMode) {
+        void useGameStore.getState().runAnalysis({ force: true });
       }
+
+      setAnalysisSummaryOpen(true);
       closePhotoBoard();
       toast(
-        analyze
-          ? (isZh ? '已匯入盤面，開始 AI 分析。' : 'Imported board position. Analysis started.')
-          : (isZh ? '已匯入盤面。' : 'Imported board position.'),
+        localSolve
+          ? (isZh ? '已匯入局部題並開始 AI 解題。' : 'Imported partial problem. Local solve started.')
+          : analyze
+            ? (isZh ? '已匯入盤面，開始 AI 分析。' : 'Imported board position. Analysis started.')
+            : (isZh ? '已匯入盤面。' : 'Imported board position.'),
         'success'
       );
     } catch (error) {
@@ -4450,6 +4472,7 @@ export const Layout: React.FC = () => {
             onLoadSgf={handleLoadClick}
             onPasteSgf={handlePasteSgf}
             onScanBoard={(returnFocus) => openPhotoBoard(null, returnFocus)}
+            onOpenTsumegoFrame={() => setIsTsumegoFrameOpen(true)}
             onSettings={() => setIsSettingsOpen(true)}
             onCommandPalette={() => setIsCommandPaletteOpen(true)}
             onKeyboardHelp={openKeyboardHelp}
@@ -4719,6 +4742,11 @@ export const Layout: React.FC = () => {
                 onUndo={handleUndo}
                 onStartNewGame={() => void openNewGameWithGuard()}
                 onRotateBoard={rotateBoard}
+                hasRegionOfInterest={Boolean(regionOfInterest)}
+                isSelectingRegionOfInterest={isSelectingRegionOfInterest}
+                onSelectRegion={startSelectRegionOfInterest}
+                onClearRegion={() => setRegionOfInterest(null)}
+                onFrameAsTsumego={() => setIsTsumegoFrameOpen(true)}
                 updateControls={updateControls}
                 scoreDisabled={isEditMode || isInsertMode || isSelectingRegionOfInterest}
                 editDisabled={scoringMode}

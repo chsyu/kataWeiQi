@@ -3,6 +3,7 @@ import {
   buildAllowedMovesKey,
   buildAllowedMovesMaskFromSet,
   buildAllowedMovesSetFromRegion,
+  localSolveSearchParams,
   mergeAllowedMovesMasks,
   parseAllowedMoveCoord,
   resolveEffectiveKomi,
@@ -70,6 +71,15 @@ describe('tsumegoSearch 純函式', () => {
   it('buildAllowedMovesSetFromRegion 會將框選區域正規化並轉為座標集合', () => {
     const set = buildAllowedMovesSetFromRegion({ xMin: 2, xMax: 1, yMin: 1, yMax: 0 }, 9);
     expect(set).toEqual(new Set(['1,0', '2,0', '1,1', '2,1']));
+  });
+
+  it('localSolveSearchParams 在有 ROI 時鎖 allowedMoves 並覆寫貼目為 0', () => {
+    expect(localSolveSearchParams(null, 9)).toEqual({ cacheKeyPart: '' });
+    const params = localSolveSearchParams({ xMin: 0, xMax: 1, yMin: 0, yMax: 0 }, 9);
+    expect(params.overrideKomi).toBe(0);
+    expect(params.allowedMoves).toEqual(['0,0', '1,0']);
+    expect(params.cacheKeyPart).toContain('local:');
+    expect(params.cacheKeyPart).toContain('komi0');
   });
 });
 

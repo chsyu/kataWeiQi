@@ -14,6 +14,8 @@ import {
   FaChartBar,
   FaMap,
   FaSyncAlt,
+  FaCrosshairs,
+  FaBorderAll,
 } from 'react-icons/fa';
 import type { AppLocaleId, Player } from '../../types';
 import { resolveUiLanguage } from '../../utils/uiText';
@@ -29,6 +31,8 @@ type Props = {
   canUndo: boolean;
   canResign: boolean;
   engineOpponent: Player | null;
+  hasRegionOfInterest?: boolean;
+  isSelectingRegionOfInterest?: boolean;
   onPass: () => void;
   onResign: () => void;
   onToggleScore: () => void;
@@ -38,6 +42,9 @@ type Props = {
   onUndo: () => void;
   onStartNewGame: () => void;
   onRotateBoard: () => void;
+  onSelectRegion?: () => void;
+  onClearRegion?: () => void;
+  onFrameAsTsumego?: () => void;
   updateControls: (partial: Partial<AnalysisControlsState>) => void;
   scoreDisabled?: boolean;
   editDisabled?: boolean;
@@ -65,6 +72,11 @@ export const BoardActionBar: React.FC<Props> = ({
   onUndo,
   onStartNewGame,
   onRotateBoard,
+  onSelectRegion,
+  onClearRegion,
+  onFrameAsTsumego,
+  hasRegionOfInterest = false,
+  isSelectingRegionOfInterest = false,
   updateControls,
   scoreDisabled = false,
   editDisabled = false,
@@ -145,6 +157,20 @@ export const BoardActionBar: React.FC<Props> = ({
         <FaPencilAlt size={12} />
         <span className="hidden sm:inline">{isEn ? 'Edit' : '編輯'}</span>
       </button>
+      {onSelectRegion ? (
+        <button
+          type="button"
+          className={btn(isSelectingRegionOfInterest || hasRegionOfInterest)}
+          onClick={onSelectRegion}
+          disabled={scoringMode || isEditMode}
+          title={isEn ? 'Select region to solve' : '框選局部解題'}
+          aria-pressed={isSelectingRegionOfInterest || hasRegionOfInterest}
+          data-board-action="select-region"
+        >
+          <FaCrosshairs size={12} />
+          <span className="hidden sm:inline">{isEn ? 'Region' : '局部'}</span>
+        </button>
+      ) : null}
 
       <div className="ml-auto flex items-center gap-1">
         <button
@@ -209,6 +235,34 @@ export const BoardActionBar: React.FC<Props> = ({
                 <FaSyncAlt size={12} />
                 {isEn ? 'Rotate board' : '旋轉棋盤'}
               </button>
+              {onFrameAsTsumego ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--ui-surface-2)]"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onFrameAsTsumego();
+                  }}
+                >
+                  <FaBorderAll size={12} />
+                  {isEn ? 'Frame as tsumego' : '死活題圍框'}
+                </button>
+              ) : null}
+              {hasRegionOfInterest && onClearRegion ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--ui-surface-2)]"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onClearRegion();
+                  }}
+                >
+                  <FaEraser size={12} />
+                  {isEn ? 'Clear region' : '清除解題區域'}
+                </button>
+              ) : null}
               <div className="my-1 border-t border-[var(--ui-border)]" />
               <button
                 type="button"

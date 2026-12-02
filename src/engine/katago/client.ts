@@ -253,6 +253,10 @@ class KataGoEngineClient {
     komi: number;
     rules?: GameRules;
     regionOfInterest?: RegionOfInterest | null;
+    /** 死活／局部解題：限定根與子節點可展開座標（GTP 或 "x,y"；Pass 永遠保留）。 */
+    allowedMoves?: readonly string[];
+    /** 覆寫搜索貼目（死活題通常為 0）。 */
+    overrideKomi?: number;
     topK?: number;
     analysisPvLen?: number;
     includeMovesOwnership?: boolean;
@@ -302,6 +306,8 @@ class KataGoEngineClient {
       komi: args.komi,
       rules: args.rules,
       regionOfInterest: args.regionOfInterest,
+      allowedMoves: args.allowedMoves,
+      overrideKomi: args.overrideKomi,
       topK: args.topK,
       analysisPvLen: args.analysisPvLen,
       includeMovesOwnership: args.includeMovesOwnership,

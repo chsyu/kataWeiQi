@@ -166,6 +166,8 @@ export interface DesktopDashboardProps {
   onLoadSgf: () => void;
   onPasteSgf: (returnFocus?: HTMLElement | null) => void;
   onScanBoard: (returnFocus?: HTMLElement | null) => void;
+  /** 開啟死活題圍框對話框（局部解題）。 */
+  onOpenTsumegoFrame?: () => void;
   onSettings: () => void;
   onChooseModel?: () => void;
   onCommandPalette: () => void;
@@ -266,7 +268,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
     onNewGame, onLessons, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
-    onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard,
+    onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard, onOpenTsumegoFrame,
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
   } = props;
@@ -988,6 +990,17 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               >
                 <Icon name="target" size={13} /><span className="bc-label">{isZh ? '區域' : 'Region'}</span>
               </button>
+              {onOpenTsumegoFrame ? (
+                <button
+                  type="button"
+                  className="board-chip"
+                  title={isZh ? '死活題圍框：牆外填平，只解局部' : 'Frame as tsumego: wall the problem and settle the rest'}
+                  onClick={onOpenTsumegoFrame}
+                  data-dashboard-tsumego-frame="true"
+                >
+                  <Icon name="grid" size={13} /><span className="bc-label">{isZh ? '圍框' : 'Frame'}</span>
+                </button>
+              ) : null}
               {/* While inserting, this carries the count and warns on an odd
                   one: the continuation can only follow an even number of
                   inserted moves, and the store only said so on the way out,

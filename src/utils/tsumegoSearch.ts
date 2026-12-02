@@ -120,3 +120,29 @@ export function buildAllowedMovesSetFromRegion(
   }
   return moves;
 }
+
+export type LocalSolveSearchParams = {
+  allowedMoves?: string[];
+  overrideKomi?: number;
+  /** 供 analysis cache key 使用；無 ROI 時為空字串。 */
+  cacheKeyPart: string;
+};
+
+/**
+ * 有 ROI 時鎖死局部搜索：allowedMoves 覆蓋整棵樹，貼目覆寫為 0。
+ * 無 ROI 時回傳空參數，維持全盤標準分析。
+ */
+export function localSolveSearchParams(
+  region: RegionOfInterest | null | undefined,
+  boardSize: BoardSize = DEFAULT_BOARD_SIZE,
+): LocalSolveSearchParams {
+  if (!region) return { cacheKeyPart: '' };
+  const set = buildAllowedMovesSetFromRegion(region, boardSize);
+  const key = buildAllowedMovesKey(set, boardSize);
+  if (!key) return { cacheKeyPart: '' };
+  return {
+    allowedMoves: Array.from(set),
+    overrideKomi: 0,
+    cacheKeyPart: `local:${key}:komi0`,
+  };
+}

@@ -154,6 +154,32 @@ describe('PhotoBoardModal', () => {
     expect(layout).toContain('useGameStore.getState().toggleAnalysisMode();');
   });
 
+  it('offers a partial-problem scan mode that maps onto 19x19 and local-solves', () => {
+    const source = readFileSync('src/components/PhotoBoardModal.tsx', 'utf8');
+    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
+    const html = renderToStaticMarkup(
+      <PhotoBoardModal
+        onClose={() => undefined}
+        onImportSgf={() => undefined}
+        defaultBoardSize={9}
+        defaultKomi={6.5}
+      />,
+    );
+
+    expect(html).toContain('data-photo-board-scan-mode="true"');
+    expect(html).toContain('data-photo-board-partial-mode="true"');
+    expect(html).toContain('完整棋盤');
+    expect(html).toContain('局部題圖');
+    expect(source).toContain('mapPartialStonesToFullBoard');
+    expect(source).toContain('PARTIAL_TARGET_FULL_SIZE');
+    expect(source).toContain("localSolve: region");
+    expect(source).toContain('autoFrame: true');
+    expect(source).toContain("t('匯入 19 路並解題', 'Import to 19×19 & solve')");
+    expect(layout).toContain('localSolve?.autoFrame');
+    expect(layout).toContain('frameAsTsumego');
+    expect(layout).toContain('setRegionOfInterest(localSolve.region)');
+  });
+
   it('keeps the disabled import button visible in the empty footer state', () => {
     const styles = readFileSync('src/index.css', 'utf8');
     expect(styles).toContain("button:disabled:not([data-photo-board-import='true'])");

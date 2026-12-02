@@ -57,6 +57,7 @@ import {
 import { formatBoardMoveLabel, formatGtpMove, parseGtpMove } from '../lib/gtp';
 import { buildTsumegoFrame, canFrameAsTsumego } from '../utils/tsumegoFrame';
 import { clampTsumegoFrameMargin } from '../utils/tsumegoFrameOptions';
+import { localSolveSearchParams } from '../utils/tsumegoSearch';
 import { isGameRules, isSuicideLegal, rulesFromSgf, rulesLabel, rulesOf, rulesToSgf, suicideAllowingRulesLabel, type KoRule } from '../utils/goRules';
 import { readRecordedResult, toSgfResult } from '../utils/manualScore';
 import { engineHistoryBoards, koReferenceBoard } from '../utils/positionHistory';
@@ -2326,9 +2327,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set((state) => ({
       regionOfInterest: normalized,
       isSelectingRegionOfInterest: false,
+      // 框選局部解題區後自動開啟分析，讓 allowedMoves／komi=0 立刻生效
+      isAnalysisMode: normalized ? true : state.isAnalysisMode,
       treeVersion: state.treeVersion + 1,
+      notification: normalized
+        ? {
+            message: '局部解題區域已設定：搜索僅限框內，貼目以 0 評估。',
+            type: 'info' as const,
+          }
+        : state.notification,
     }));
-    if (get().isAnalysisMode) scheduleAnalysis(() => void get().runAnalysis({ force: true }), 0);
+    if (normalized || get().isAnalysisMode) {
+      scheduleAnalysis(() => void get().runAnalysis({ force: true }), 0);
+    }
   },
 
   resetCurrentAnalysis: () => {
@@ -3378,6 +3389,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     void (async () => {
       const boardSize = getBoardSizeFromBoard(state.board);
+      const localSolve = localSolveSearchParams(get().regionOfInterest, boardSize);
       const fastVisits = clampAnalysisVisits(get().settings.katagoFastVisits);
       const maxTimeMs = Math.max(50, Math.min(600, Math.floor(get().settings.katagoMaxTimeMs * 0.15)));
       const batchSize = Math.max(1, Math.min(get().settings.katagoBatchSize, 64));
@@ -3432,7 +3444,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 s.settings.katagoWideRootNoise,
                 s.settings.katagoRootPolicyTemperature,
                 s.settings.katagoNnRandomize,
-                s.settings.katagoConservativePass
+                s.settings.katagoConservativePass,
+                localSolve.cacheKeyPart
               ),
               run: (ctx) => getKataGoEngineClient().analyze({
               signal: ctx.signal,
@@ -3450,6 +3463,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
               repetitionHistory: repetitionHistoryForNode(node, rules),
               komi: komiWithHandicapBonus(s.rootNode.gameState.board, rules, node.gameState.komi),
               rules,
+              regionOfInterest: s.regionOfInterest,
+              allowedMoves: localSolve.allowedMoves,
+              overrideKomi: localSolve.overrideKomi,
               topK,
               analysisPvLen,
               includeMovesOwnership: false,
@@ -3618,6 +3634,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
             const maxTimeMs = ENGINE_MAX_TIME_MS;
             const batchSize = Math.max(1, Math.min(s.settings.katagoBatchSize, 64));
             const boardSize = getBoardSizeFromBoard(node.gameState.board);
+            const localSolve = localSolveSearchParams(s.regionOfInterest, boardSize);
             const maxChildren = Math.max(4, Math.min(s.settings.katagoMaxChildren, boardSize * boardSize));
             const topK = Math.max(5, Math.min(s.settings.katagoTopK, 50));
             const analysisPvLen = Math.max(0, Math.min(s.settings.katagoAnalysisPvLen, 60));
@@ -3648,7 +3665,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 s.settings.katagoNnRandomize,
                 s.settings.katagoConservativePass,
                 s.settings.humanSlEnabled ? s.settings.humanSlProfile : '',
-                s.settings.humanSlEnabled ? s.settings.humanSlModelUrl : ''
+                s.settings.humanSlEnabled ? s.settings.humanSlModelUrl : '',
+                localSolve.cacheKeyPart
               ),
               run: (ctx) => getKataGoEngineClient().analyze({
               signal: ctx.signal,
@@ -3666,6 +3684,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
               repetitionHistory: repetitionHistoryForNode(node, rules),
               komi: komiWithHandicapBonus(s.rootNode.gameState.board, rules, node.gameState.komi),
               rules,
+              regionOfInterest: s.regionOfInterest,
+              allowedMoves: localSolve.allowedMoves,
+              overrideKomi: localSolve.overrideKomi,
               topK,
               analysisPvLen,
               includeMovesOwnership: s.settings.katagoOwnershipMode === 'tree',
@@ -3825,6 +3846,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           const maxTimeMs = Math.max(25, Math.min(opts?.maxTimeMs ?? state.settings.katagoMaxTimeMs, ENGINE_MAX_TIME_MS));
           const batchSize = Math.max(1, Math.min(opts?.batchSize ?? state.settings.katagoBatchSize, 64));
           const boardSize = getBoardSizeFromBoard(state.board);
+          const localSolve = localSolveSearchParams(state.regionOfInterest, boardSize);
           const maxChildren = Math.max(4, Math.min(opts?.maxChildren ?? state.settings.katagoMaxChildren, boardSize * boardSize));
           const topK = Math.max(1, Math.min(opts?.topK ?? state.settings.katagoTopK, 50));
           const reuseTree = opts?.reuseTree ?? state.settings.katagoReuseTree;
@@ -3963,6 +3985,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         state.settings.katagoBackend,
         rules,
         JSON.stringify(state.regionOfInterest ?? null),
+        localSolve.cacheKeyPart,
         topK,
         analysisPvLen,
         state.settings.katagoOwnershipMode,
@@ -4025,6 +4048,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
 	          komi: komiWithHandicapBonus(state.rootNode.gameState.board, rules, state.komi),
             rules,
             regionOfInterest: state.regionOfInterest,
+            allowedMoves: localSolve.allowedMoves,
+            overrideKomi: localSolve.overrideKomi,
 	          topK,
             includeMovesOwnership: state.settings.katagoOwnershipMode === 'tree',
             analysisPvLen,
@@ -4656,6 +4681,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const maxChildren = state.settings.katagoMaxChildren;
         const positionKey = nodeAnalysisPositionKey(node, rules);
         const parentPositionKeyValue = parentAnalysisPositionKey(node, rules);
+        const aiBoardSize = getBoardSizeFromBoard(state.board);
+        const localSolve = localSolveSearchParams(state.regionOfInterest, aiBoardSize);
 
       // An AI move can take many seconds. Without this the engine pill kept
       // reading "KataGo ready" the whole time, so a thinking AI was
@@ -4693,7 +4720,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
             aiWantsHumanPolicy ? state.settings.humanSlProfile : '',
             aiWantsHumanPolicy ? state.settings.humanSlModelUrl : '',
             aiWantsHumanPolicy ? state.settings.humanSlBotStyle : '',
-            handicapPda
+            handicapPda,
+            localSolve.cacheKeyPart
           ),
           preempt: true,
           run: (ctx) => getKataGoEngineClient().analyze({
@@ -4712,6 +4740,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 	          repetitionHistory: repetitionHistoryForNode(node, rules),
 	          komi: komiWithHandicapBonus(state.rootNode.gameState.board, rules, state.komi),
             rules,
+            regionOfInterest: state.regionOfInterest,
+            allowedMoves: localSolve.allowedMoves,
+            overrideKomi: localSolve.overrideKomi,
 	          topK,
             includeMovesOwnership: aiNeedsMovesOwnership,
             analysisPvLen,
