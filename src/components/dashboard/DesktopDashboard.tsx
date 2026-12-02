@@ -155,6 +155,7 @@ export interface DesktopDashboardProps {
   // ---- file / header actions ----
   onNewGame: () => void;
   onLessons?: () => void;
+  onLearning?: () => void;
   onSaveSgf: () => void;
   onCopySgf: () => void;
   onCopyBoardText: () => void;
@@ -267,7 +268,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
-    onNewGame, onLessons, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
+    onNewGame, onLessons, onLearning, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard, onOpenTsumegoFrame,
     onSettings, onCommandPalette, onKeyboardHelp, onFindNotes, onAbout,
     toast, headerNotification,
@@ -574,6 +575,17 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   }, []);
   const renderStartActions = () => (
     <>
+      {onLearning && (
+        <button
+          type="button"
+          className="tbtn"
+          onClick={onLearning}
+          title={isZh ? '棋力軌跡、勝負與學習建議' : 'Strength curve, results, and study advice'}
+          data-dashboard-learning="true"
+        >
+          <Icon name="chart" size={14} /> {isZh ? '學習模式' : 'Learning'}
+        </button>
+      )}
       {onLessons && (
         <button type="button" className="tbtn" onClick={onLessons} title="Learn Go with interactive lessons on captures, life and openings">
           <Icon name="book" size={14} /> Learn Go
@@ -1458,6 +1470,11 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           tabIndex={-1}
           data-dashboard-popover="true"
         >
+          {onLearning && (
+            <button type="button" className="menu-item" onClick={() => { closePop(); onLearning(); }}>
+              <Icon name="chart" size={14} /><span className="mi-label">{isZh ? '學習模式' : 'Learning mode'}</span>
+            </button>
+          )}
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onKeyboardHelp(trigger); }}>
             <Icon name="keyboard" size={14} /><span className="mi-label">{isZh ? '快捷鍵說明' : 'Keyboard shortcuts'}</span>
           </button>

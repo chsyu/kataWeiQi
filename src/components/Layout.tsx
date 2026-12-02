@@ -4505,6 +4505,7 @@ export const Layout: React.FC = () => {
             onToggleTeachMode={toggleTeachMode}
             onNewGame={() => void openNewGameWithGuard()}
             onLessons={() => setIsLessonsOpen(true)}
+            onLearning={() => setIsLearnOpen(true)}
             onSaveSgf={handleSaveCurrentSgf}
             onCopySgf={handleCopySgf}
             onCopyBoardText={() => { void handleCopyBoardText(); }}
