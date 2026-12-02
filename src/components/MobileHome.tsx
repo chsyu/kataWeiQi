@@ -376,7 +376,7 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
               <HomeAction label="Save copy to library" compactLabel="Save copy" icon={<FaSave />} onClick={onSaveToLibrary} />
               <HomeAction label="Copy SGF" compactLabel="Copy SGF" icon={<FaCopy />} onClick={onCopySgf} />
               <HomeAction label="Game library" compactLabel="Library" icon={<FaBook />} onClick={onOpenLibrary} />
-              <HomeAction label="Game report" compactLabel="Report" icon={<FaChartLine />} onClick={onOpenReport} />
+              <HomeAction label="表現報告" compactLabel="報告" icon={<FaChartLine />} onClick={onOpenReport} hint="準確度與目損" />
               <HomeAction label="Settings" compactLabel="Settings" icon={<FaCog />} onClick={onOpenSettings} />
             </div>
           </section>

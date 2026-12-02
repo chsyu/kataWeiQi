@@ -1321,8 +1321,8 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                   <button
                     type="button"
                     className="pbtn"
-                    aria-label={isZh ? '開啟對局報告' : 'Open game report'}
-                    title={isZh ? '開啟對局報告' : 'Open game report'}
+                    aria-label={isZh ? '開啟表現報告' : 'Open performance report'}
+                    title={isZh ? '開啟表現報告' : 'Open performance report'}
                     onClick={onOpenGameReport}
                   >
                     <Icon name="file" size={12} />{isZh ? '報告' : 'Report'}

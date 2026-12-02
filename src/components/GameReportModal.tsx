@@ -44,6 +44,8 @@ import { describeTimePressure, summarizePlayerTime, type PlayerTimeInsight } fro
 import { getCurrentLineNodes } from '../utils/branchNavigation';
 import { NO_VALUE } from '../utils/analysisSummary';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
+import { getGameReportText } from '../utils/gameReportText';
+import { GameReportKatrainView } from './GameReportKatrainView';
 
 interface GameReportModalProps {
   onClose: () => void;
@@ -185,6 +187,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     mistakeThreshold,
     rootNode,
     startMistakeDrill,
+    appLocale,
   } = useGameStore(
     (state) => ({
       currentNode: state.currentNode,
@@ -203,9 +206,11 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
       humanSlProfile: state.settings.humanSlProfile,
       mistakeThreshold: state.settings.mistakeThreshold,
       startMistakeDrill: state.startMistakeDrill,
+      appLocale: state.settings.appLocale,
     }),
     shallow
   );
+  const reportText = getGameReportText(appLocale);
   const humanProfileLabel = describeHumanProfile(humanSlProfile);
   const hasMoveTimes = useMemo(
     () => hasMoveTimeData(computeMoveTimes(getCurrentLineNodes(currentNode, activeBranchChildIds), rootNode.properties)),
@@ -226,6 +231,8 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
   const [isPreparingPdf, setIsPreparingPdf] = useState(false);
   const [pdfSnapshots, setPdfSnapshots] = useState<Array<{ id: string; dataUrl: string | null; entry: MoveReportEntry }>>([]);
   const [showReportGuide, setShowReportGuide] = useState(false);
+  /** 預設只顯示 KaTrain 精簡表現報告；詳細區塊可展開。 */
+  const [showDetailedAnalysis, setShowDetailedAnalysis] = useState(false);
   useEscapeToClose(onClose, !showReportGuide);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
   const reportGuideButtonRef = useRef<HTMLButtonElement>(null);
@@ -1075,9 +1082,9 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
       >
         <div className="game-report-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--ui-border)] ui-bar">
           <div>
-            <div className="text-xs uppercase tracking-[0.2em] ui-text-faint">KaTrain Report</div>
+            <div className="text-xs uppercase tracking-[0.2em] ui-text-faint">{reportText.kicker}</div>
             <h2 id="game-report-title" className="text-lg font-semibold text-[var(--ui-text)]">
-              Game Analysis Summary
+              {reportText.title}
             </h2>
             <div className="mt-1 text-sm ui-text-muted">
               {playerNames.black} vs {playerNames.white}
@@ -1103,18 +1110,18 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
               ref={reportGuideButtonRef}
               onClick={() => setShowReportGuide(true)}
               className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
-              title="Open report guide"
-              aria-label="Open report guide"
+              title={reportText.guide}
+              aria-label={reportText.guide}
             >
               <FaInfoCircle aria-hidden="true" />
-              <span className="hidden sm:inline">Guide</span>
+              <span className="hidden sm:inline">{reportText.guide}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               className="ui-control grid shrink-0 place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
-              title="Close"
-              aria-label="Close game report"
+              title={reportText.close}
+              aria-label={reportText.close}
             >
               <FaTimes aria-hidden="true" />
             </button>
@@ -1131,100 +1138,24 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                 <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-xl text-[var(--ui-accent)] shadow-[0_10px_30px_rgba(0,0,0,0.18)]">
                   <FaChartLine aria-hidden="true" />
                 </div>
-                <h3 className="mt-5 text-lg font-semibold text-[var(--ui-text)]">No moves to review</h3>
+                <h3 className="mt-5 text-lg font-semibold text-[var(--ui-text)]">{reportText.emptyTitle}</h3>
                 <p className="mt-2 text-sm leading-6 text-[var(--ui-text-muted)]">
-                  Play a game on the board or open an SGF with moves. Your analysis summary will appear here.
+                  {reportText.emptyBody}
                 </p>
               </div>
             </div>
           ) : (
             <div className="print-hide space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {GAME_REPORT_PHASES.map((b) => {
-                const active = phaseFilter === b.key;
-                const counts = phaseCounts[b.key] ?? { analyzed: 0, total: 0 };
-                const disabled = b.key !== 'all' && counts.total === 0;
-                const moveWord = counts.total === 1 ? 'move' : 'moves';
-                const tabLabel = disabled
-                  ? `${b.label}, no moves`
-                  : `${b.label}, ${counts.analyzed} of ${counts.total} analyzed ${moveWord}`;
-                return (
-                  <button
-                    key={b.key}
-                    type="button"
-                    onClick={() => {
-                      if (!disabled) setPhaseFilter(b.key);
-                    }}
-                    disabled={disabled}
-                    aria-label={tabLabel}
-                    title={
-                      disabled
-                        ? `No moves in ${b.label}`
-                        : `${counts.analyzed}/${counts.total} analyzed ${moveWord} in ${b.label}`
-                    }
-                    className={[
-                      'min-h-11 min-w-0 inline-flex items-center justify-center gap-1 px-2 py-2 rounded-lg border text-sm font-semibold transition-colors sm:gap-2 sm:px-3',
-                      active
-                        ? 'bg-[var(--ui-accent-soft)] border-[var(--ui-accent)] text-[var(--ui-accent)]'
-                        : disabled
-                          ? 'bg-[var(--ui-surface)] border-[var(--ui-border)] text-[var(--ui-text-muted)] opacity-55 cursor-not-allowed'
-                          : 'bg-[var(--ui-surface)] border-[var(--ui-border)] text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]',
-                    ].join(' ')}
-                  >
-                    <span className="min-w-0 sm:hidden">{b.compactLabel}</span>
-                    <span className="hidden min-w-0 sm:inline">{b.label}</span>
-                    <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none">
-                      {counts.analyzed}/{counts.total}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-          <div className="flex flex-wrap items-center gap-2 print-hide">
-            {[
-              { key: 'all', label: 'All players' },
-              { key: 'black', label: playerNames.black },
-              { key: 'white', label: playerNames.white },
-            ].map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => setPlayerFilter(opt.key as 'all' | Player)}
-                className={[
-                  'inline-flex min-h-11 items-center justify-center px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
-                  playerFilter === opt.key
-                    ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] border-[var(--ui-accent)]'
-                    : 'bg-[var(--ui-surface)] border-[var(--ui-border)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]',
-                ].join(' ')}
-              >
-                {opt.label}
-              </button>
-            ))}
-            {bucketFilterLabel && (
-              <button
-                type="button"
-                onClick={() => setBucketFilter(null)}
-                className="inline-flex min-h-11 items-center justify-center px-3 py-1.5 rounded-full text-xs font-semibold border bg-[var(--ui-accent-soft)] border-[var(--ui-accent)] text-[var(--ui-accent)]"
-                title="Clear loss bucket filter"
-              >
-                Loss {bucketFilterLabel} x
-              </button>
-            )}
-            {policyFilter && policyFilterLabel && (
-              <button
-                type="button"
-                onClick={() => setPolicyFilter(null)}
-                className={[
-                  'inline-flex min-h-11 items-center justify-center px-3 py-1.5 rounded-full text-xs font-semibold border',
-                  policyCategoryClass(policyFilter),
-                ].join(' ')}
-                title="Clear policy quality filter"
-              >
-                Quality {policyFilterLabel} x
-              </button>
-            )}
-          </div>
+          <GameReportKatrainView
+            text={reportText}
+            report={report}
+            phaseFilter={phaseFilter}
+            phaseCounts={phaseCounts}
+            playerNames={playerNames}
+            onPhaseChange={setPhaseFilter}
+            onBucketFilter={setBucketFilter}
+            bucketFilter={bucketFilter}
+          />
 
           <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 shadow-[0_10px_30px_rgba(0,0,0,0.22)]">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1262,6 +1193,61 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                 style={{ width: `${coveragePercent}%` }}
               />
             </div>
+          </div>
+
+          <button
+            type="button"
+            className="min-h-11 w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-panel)] px-3 text-sm font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)]"
+            aria-expanded={showDetailedAnalysis}
+            data-game-report-details-toggle="true"
+            onClick={() => setShowDetailedAnalysis((open) => !open)}
+          >
+            {showDetailedAnalysis ? reportText.hideDetails : reportText.showDetails}
+          </button>
+
+          {showDetailedAnalysis && (
+          <div className="space-y-4" data-game-report-details="true">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { key: 'all', label: reportText.allPlayers },
+              { key: 'black', label: playerNames.black },
+              { key: 'white', label: playerNames.white },
+            ].map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setPlayerFilter(opt.key as 'all' | Player)}
+                className={[
+                  'inline-flex min-h-11 items-center justify-center px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+                  playerFilter === opt.key
+                    ? 'bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] border-[var(--ui-accent)]'
+                    : 'bg-[var(--ui-surface)] border-[var(--ui-border)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]',
+                ].join(' ')}
+              >
+                {opt.label}
+              </button>
+            ))}
+            {bucketFilterLabel && (
+              <button
+                type="button"
+                onClick={() => setBucketFilter(null)}
+                className="inline-flex min-h-11 items-center justify-center px-3 py-1.5 rounded-full text-xs font-semibold border bg-[var(--ui-accent-soft)] border-[var(--ui-accent)] text-[var(--ui-accent)]"
+              >
+                {reportText.pointLoss} {bucketFilterLabel} ×
+              </button>
+            )}
+            {policyFilter && policyFilterLabel && (
+              <button
+                type="button"
+                onClick={() => setPolicyFilter(null)}
+                className={[
+                  'inline-flex min-h-11 items-center justify-center px-3 py-1.5 rounded-full text-xs font-semibold border',
+                  policyCategoryClass(policyFilter),
+                ].join(' ')}
+              >
+                {policyFilterLabel} ×
+              </button>
+            )}
           </div>
 
           {studyFocus && (
@@ -2050,6 +2036,8 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                 })}
             </div>
           </div>
+          </div>
+          )}
             </div>
           )}
 
@@ -2057,8 +2045,8 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
             <div className="pdf-page">
               <div className="flex items-start justify-between gap-6">
                 <div>
-                  <div className="pdf-cover-subtitle">kata圍棋 · Game report</div>
-                  <div className="pdf-cover-title pdf-title">Game Analysis Summary</div>
+                  <div className="pdf-cover-subtitle">kata圍棋 · {reportText.title}</div>
+                  <div className="pdf-cover-title pdf-title">{reportText.title}</div>
                   <div className="mt-2 text-sm font-semibold text-slate-700">
                     {playerNames.black} vs {playerNames.white}
                   </div>

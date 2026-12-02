@@ -3370,11 +3370,11 @@ export const Layout: React.FC = () => {
       },
       {
         id: 'game-report',
-        label: 'Open game report',
+        label: 'Performance report / 表現報告',
         category: 'Analysis',
         shortcutId: 'game-report-modal',
         run: () => openSimpleModal(() => setIsGameReportOpen(true)),
-        keywords: ['review', 'mistakes'],
+        keywords: ['review', 'mistakes', 'katrain', 'accuracy', 'point loss', '表現報告', '準確度', '目損'],
       },
       {
         id: 'score-quiz',
@@ -4254,6 +4254,7 @@ export const Layout: React.FC = () => {
         initialFocusInputMode={menuFocusInputMode}
         onHome={openMobileHome}
         onLearning={() => setIsLearnOpen(true)}
+        onPerformanceReport={() => setIsGameReportOpen(true)}
         onQuickNewGame={() => void startQuickNewGame()}
         onNewGame={() => void openNewGameWithGuard()}
         onSave={handleSaveCurrentSgf}
