@@ -1,39 +1,41 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-describe('desktop sidebar mode switcher', () => {
+describe('desktop sidebar panel tabs', () => {
   const source = () => readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
 
-  it('says which mode is on, not just which one looks on', () => {
+  it('exposes info / tree / analysis as first-class sidebar tabs', () => {
     const text = source();
+    const start = text.indexOf('role="tablist"');
+    const tabs = text.slice(start, text.indexOf('drawer-close', start));
 
-    // Without aria-pressed the pair is two plain buttons: the active mode was
-    // conveyed only by the .active class's underline, so assistive tech had no
-    // way to tell Play from Analysis.
-    expect(text).toContain("aria-pressed={mode === 'play'}");
-    expect(text).toContain("aria-pressed={mode === 'analyze'}");
+    expect(tabs).toContain('data-sidebar-tab="info"');
+    expect(tabs).toContain('data-sidebar-tab="tree"');
+    expect(tabs).toContain('data-sidebar-tab="analysis"');
+    expect(tabs).toContain("{isZh ? '信息' : 'Info'}");
+    expect(tabs).toContain("{isZh ? '變化樹' : 'Tree'}");
+    expect(tabs).toContain("{isZh ? '分析' : 'Analysis'}");
   });
 
-  it('keeps the pressed state tied to the same value as the styling', () => {
+  it('keeps selected state tied to sidebarPanel for styling and a11y', () => {
     const text = source();
-    const start = text.indexOf('<div className="mode-tabs">');
+    const start = text.indexOf('role="tablist"');
     const tabs = text.slice(start, text.indexOf('drawer-close', start));
-    expect(tabs.length).toBeGreaterThan(100);
 
-    // Styling and state must not drift apart: both read `mode`.
-    for (const value of ['play', 'analyze']) {
-      expect(tabs).toContain(`mode === '${value}' ? ' active' : ''`);
-      expect(tabs).toContain(`aria-pressed={mode === '${value}'}`);
+    for (const value of ['info', 'tree', 'analysis']) {
+      expect(tabs).toContain(`sidebarPanel === '${value}' ? ' active' : ''`);
+      expect(tabs).toContain(`aria-selected={sidebarPanel === '${value}'}`);
     }
   });
 
-  it('distinguishes the review workspace from the analysis controls inside it', () => {
+  it('moves Play / Review workspace toggle onto the board playactions rail', () => {
     const text = source();
-    const start = text.indexOf('<div className="mode-tabs">');
-    const tabs = text.slice(start, text.indexOf('drawer-close', start));
+    const start = text.indexOf('className="mode-toggle"');
+    const toggle = text.slice(start, text.indexOf('</div>', start + 80) + 6);
 
-    expect(tabs).toContain("{isZh ? '覆盤' : 'Review'}</button>");
-    expect(tabs).not.toContain("{isZh ? '分析' : 'Analysis'}</button>");
+    expect(toggle).toContain("aria-pressed={mode === 'play'}");
+    expect(toggle).toContain("aria-pressed={mode === 'analyze'}");
+    expect(toggle).toContain("{isZh ? '對弈' : 'Play'}");
+    expect(toggle).toContain("{isZh ? '覆盤' : 'Review'}");
   });
 });
-

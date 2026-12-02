@@ -51,10 +51,12 @@ describe('DesktopDashboard', () => {
     // panel that does is behind `{!isDesktop && ...}` in Layout, so a game's
     // provenance was legible only on a phone.
     expect(source).toContain("import { GameInfoPanel } from '../GameInfoPanel'");
-    expect(source).toContain("sectionHead('gameinfo', isZh ? '對局資訊' : 'Game info', 'info')");
+    expect(source).toContain("isZh ? '對局資訊' : 'Game info'");
     expect(source).toContain('<GameInfoPanel />');
-    // Closed by default: the strip already carries the summary, and opening it
-    // would push the game tree down for everyone.
+    expect(source).toContain('data-sidebar-section="info"');
+    // Closed by default in the sections map: the strip already carries the
+    // summary; the info tab now hosts the editable panel without stacking it
+    // under the tree for everyone.
     expect(source).toMatch(/useState\(\{\s*gameinfo: false,/);
     expect(source).not.toContain('strict\n                superset');
   });
@@ -221,6 +223,9 @@ describe('DesktopDashboard', () => {
     for (const control of ['navigateForward', 'jumpForward', 'navigateEnd']) {
       expect(source).toMatch(new RegExp(`onClick=\\{${control}\\} disabled=\\{!canNavigateForward\\}`));
     }
-    expect(source).toMatch(/title=\{canNavigateBack \? \(isZh \? '悔棋' : 'Undo'\) : \(isZh \? '目前無手可悔' : 'No move to undo'\)\}[\s\S]{0,120}disabled=\{!canNavigateBack\}/);
+    expect(source).toMatch(/title=\{canNavigateBack \? \(isZh \? '悔棋' : 'Undo'\) : \(isZh \? '目前無手可悔' : 'No move to undo'\)\}[\s\S]{0,160}disabled=\{!canNavigateBack\}/);
+    expect(source).toContain('isGameInProgress ? (');
+    expect(source).toContain('data-dashboard-undo="true"');
+    expect(source).toContain('data-dashboard-resign="true"');
   });
 });

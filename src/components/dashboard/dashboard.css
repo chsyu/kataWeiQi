@@ -1094,6 +1094,22 @@
 }
 .wk-dashboard .mode-tab.active { color: var(--ink); border-bottom-color: var(--ui-accent); }
 
+/* 棋盤工具列上的對弈／覆盤 compact 切換 */
+.wk-dashboard .mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+}
+.wk-dashboard .mode-toggle .tbtn {
+  padding-inline: 8px;
+}
+.wk-dashboard .mode-toggle .tbtn.on {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--line-strong));
+  background: color-mix(in srgb, var(--ui-accent) 12%, var(--panel));
+}
+
 /* The gutter is reserved whether or not it is needed. This column's content
    changes size constantly -- analysis fills the candidate list, sections open
    and close, the tree grows -- and each crossing of the overflow threshold

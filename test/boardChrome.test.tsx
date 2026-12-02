@@ -32,8 +32,8 @@ describe('board page chrome', () => {
     expect(css).toContain('.mobile-board-shell--chrome > .mobile-board-below');
   });
 
-  it('keeps Pass / Resign / Score / Analysis / Edit on the action bar', () => {
-    const html = renderToStaticMarkup(
+  it('keeps Pass / Score / Analysis / Edit on the action bar', () => {
+    const idle = renderToStaticMarkup(
       <BoardActionBar
         scoringMode={false}
         isEditMode={false}
@@ -42,6 +42,7 @@ describe('board page chrome', () => {
         analysisControls={baseControls}
         canUndo
         canResign
+        isGameInProgress={false}
         engineOpponent={null}
         onPass={() => undefined}
         onResign={() => undefined}
@@ -56,13 +57,45 @@ describe('board page chrome', () => {
       />,
     );
 
-    expect(html).toContain('data-board-action-bar="true"');
-    expect(html).toContain('data-board-action="analysis"');
-    expect(html).toContain('停著');
+    expect(idle).toContain('data-board-action-bar="true"');
+    expect(idle).toContain('data-board-action="analysis"');
+    expect(idle).toContain('停著');
+    expect(idle).not.toContain('認輸');
+    expect(idle).not.toContain('悔棋');
+    expect(idle).toContain('點目');
+    expect(idle).toContain('分析');
+    expect(idle).toContain('編輯');
+  });
+
+  it('shows Undo / Resign only while a game is in progress', () => {
+    const html = renderToStaticMarkup(
+      <BoardActionBar
+        scoringMode={false}
+        isEditMode={false}
+        isAnalysisMode={false}
+        analysisSummaryOpen={false}
+        analysisControls={baseControls}
+        canUndo
+        canResign
+        isGameInProgress
+        engineOpponent={null}
+        onPass={() => undefined}
+        onResign={() => undefined}
+        onToggleScore={() => undefined}
+        onToggleAnalysisSummary={() => undefined}
+        onToggleEdit={() => undefined}
+        onAiMove={() => undefined}
+        onUndo={() => undefined}
+        onStartNewGame={() => undefined}
+        onRotateBoard={() => undefined}
+        updateControls={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('data-board-action="undo"');
+    expect(html).toContain('data-board-action="resign"');
+    expect(html).toContain('悔棋');
     expect(html).toContain('認輸');
-    expect(html).toContain('點目');
-    expect(html).toContain('分析');
-    expect(html).toContain('編輯');
   });
 
   it('shows black / move nav / white captures once in the status bar', () => {

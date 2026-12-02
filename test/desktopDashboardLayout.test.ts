@@ -299,9 +299,9 @@ describe('desktop dashboard layout', () => {
     const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
     const gameTreeStart = dashboardSource.indexOf('{/* Game tree */}');
     const analysisStart = dashboardSource.indexOf('{/* Analysis */}', gameTreeStart);
-    const notesStart = dashboardSource.indexOf('{/* Comment / notes */}', analysisStart);
+    const candidatesStart = dashboardSource.indexOf('{/* Candidates */}', analysisStart);
     const gameTreeBlock = dashboardSource.slice(gameTreeStart, analysisStart);
-    const analysisBlock = dashboardSource.slice(analysisStart, notesStart);
+    const analysisBlock = dashboardSource.slice(analysisStart, candidatesStart);
 
     expect(gameTreeBlock).toContain('aria-label="Previous branch"');
     expect(gameTreeBlock).toContain('aria-label="Next branch"');
@@ -310,7 +310,7 @@ describe('desktop dashboard layout', () => {
     // Every control in the strip is branch-only, so the strip itself is gated
     // too — otherwise a straight-line game showed an empty 30px band with a
     // rule under it above the tree.
-    expect(gameTreeBlock).toContain('{branchInfo.hasBranches && (\n                  <div className="panel-toolbar">');
+    expect(gameTreeBlock).toContain('{branchInfo.hasBranches && (\n                    <div className="panel-toolbar">');
     expect(gameTreeBlock).toContain('!isOnMainLine(currentNode) ? (');
     expect(gameTreeBlock).not.toContain("className={branchInfo.hasBranches ? 'pbtn pico' : 'hidden'}");
     // Graph toggles are named by their visible text ("Win rate", "Score") and

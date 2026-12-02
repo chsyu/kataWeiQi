@@ -34,6 +34,15 @@ import { useDocumentFlag } from '../../hooks/useDocumentFlag';
 import { useGameStore } from '../../store/gameStore';
 
 type EngineState = 'ready' | 'running' | 'loading' | 'error';
+/** 桌機側欄焦點：對齊手機底部 TAB 的資訊／變化樹／分析。 */
+type SidebarPanel = 'info' | 'tree' | 'analysis';
+const SIDEBAR_PANEL_STORAGE_KEY = 'web-katrain:dash_sidebar_panel:v1';
+
+function readStoredSidebarPanel(): SidebarPanel {
+  const stored = readLocalStorage(SIDEBAR_PANEL_STORAGE_KEY);
+  if (stored === 'info' || stored === 'tree' || stored === 'analysis') return stored;
+  return 'analysis';
+}
 
 export interface DesktopDashboardProps {
   // ---- slots (heavy components, read from the store themselves) ----
@@ -144,6 +153,8 @@ export interface DesktopDashboardProps {
   onUndo: () => void;
   onAiMove: () => void;
   onResign: () => void;
+  /** 對局進行中才顯示悔棋／認輸。 */
+  isGameInProgress: boolean;
   onPlayBest: () => void;
   /** The colour the engine is currently playing, or null when it is not. */
   engineOpponent: Player | null;
@@ -274,7 +285,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport,
     navigateBack, navigateForward, canNavigateBack, canNavigateForward, navigateStart, navigateEnd, navigateToMove,
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
-    passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
+    passTurn, onUndo, onAiMove, onResign, isGameInProgress, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
     onNewGame, onLessons, onLearning, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard, onOpenTsumegoFrame,
@@ -294,6 +305,8 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     candidates: true,
     notes: true,
   });
+  // 側欄三分頁（資訊／變化樹／分析），對齊手機 TAB；預設分析以便發現。
+  const [sidebarPanel, setSidebarPanel] = useState<SidebarPanel>(readStoredSidebarPanel);
   // Top game-info strip and bottom metrics bar collapse like the side panels so
   // the board can take the full column; reopen handles mirror the edge toggles.
   const [gamestripOpen, setGamestripOpen] = useState(() => {
@@ -308,6 +321,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   useEffect(() => {
     writeLocalStorage('web-katrain:dash_commandbar_open:v1', String(commandbarOpen));
   }, [commandbarOpen]);
+  useEffect(() => {
+    writeLocalStorage(SIDEBAR_PANEL_STORAGE_KEY, sidebarPanel);
+  }, [sidebarPanel]);
   // The command bar only holds live analysis metrics, so it stays out of the way
   // entirely while analysis is off — engine state, captures and the "analysis is
   // off" prompt already live in the header pill, the gamestrip and the sidebar.
@@ -411,10 +427,27 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     setLibraryOpen(next);
     if (next && layoutMode === 'narrow') setSidebarOpen(false);
   };
+  const focusSidebarPanel = useCallback((panel: SidebarPanel) => {
+    setSidebarPanel(panel);
+    if (panel === 'analysis') {
+      setMode('analyze');
+      setSections((s) => ({ ...s, analysis: true, candidates: true }));
+    }
+  }, [setMode]);
+
+  const openSidebarToPanel = useCallback((panel: SidebarPanel) => {
+    focusSidebarPanel(panel);
+    setSidebarOpen(true);
+    if (layoutMode === 'narrow') setLibraryOpen(false);
+  }, [focusSidebarPanel, layoutMode, setLibraryOpen, setSidebarOpen]);
+
   const toggleSidebar = () => {
     const next = !sidebarOpen;
-    setSidebarOpen(next);
-    if (next && layoutMode === 'narrow') setLibraryOpen(false);
+    if (next) {
+      openSidebarToPanel('analysis');
+      return;
+    }
+    setSidebarOpen(false);
   };
 
   // ---- popovers ----
@@ -715,7 +748,10 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           className="analyze-toggle"
           aria-pressed={isContinuousAnalysis}
           onClick={() => {
-            if (!isContinuousAnalysis) setMode('analyze');
+            const turningOn = !isContinuousAnalysis;
+            if (turningOn) {
+              openSidebarToPanel('analysis');
+            }
             toggleContinuousAnalysis();
           }}
         >
@@ -1070,11 +1106,36 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               {boardControls ? <div className="board-extra-tools">{boardControls}</div> : null}
             </div>
             <div className="playactions">
+              {/* 對弈／覆盤工作區切換放在棋盤工具列，避免與側欄「分析」分頁語意衝突。 */}
+              <div className="mode-toggle" role="group" aria-label={isZh ? '工作區模式' : 'Workspace mode'}>
+                <button
+                  type="button"
+                  className={`tbtn${mode === 'play' ? ' on' : ''}`}
+                  aria-pressed={mode === 'play'}
+                  onClick={() => setMode('play')}
+                  title={isZh ? '對弈' : 'Play'}
+                >
+                  <span className="tbtn-label">{isZh ? '對弈' : 'Play'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`tbtn${mode === 'analyze' ? ' on' : ''}`}
+                  aria-pressed={mode === 'analyze'}
+                  onClick={() => setMode('analyze')}
+                  title={isZh ? '覆盤' : 'Review'}
+                >
+                  <span className="tbtn-label">{isZh ? '覆盤' : 'Review'}</span>
+                </button>
+              </div>
               {mode === 'play' ? (
                 <>
-                  <button type="button" className="tbtn" title={canNavigateBack ? (isZh ? '悔棋' : 'Undo') : (isZh ? '目前無手可悔' : 'No move to undo')} onClick={onUndo} disabled={!canNavigateBack}><Icon name="undo" size={14} /><span className="tbtn-label">{isZh ? '悔棋' : 'Undo'}</span></button>
+                  {isGameInProgress ? (
+                    <button type="button" className="tbtn" title={canNavigateBack ? (isZh ? '悔棋' : 'Undo') : (isZh ? '目前無手可悔' : 'No move to undo')} onClick={onUndo} disabled={!canNavigateBack} data-dashboard-undo="true"><Icon name="undo" size={14} /><span className="tbtn-label">{isZh ? '悔棋' : 'Undo'}</span></button>
+                  ) : null}
                   <button type="button" className="tbtn" title={isZh ? 'AI 走一步' : 'AI move'} onClick={onAiMove}><Icon name="bot" size={14} /><span className="tbtn-label">{isZh ? 'AI 走一步' : 'AI move'}</span></button>
-                  <button type="button" className="tbtn danger" title={isZh ? '認輸' : 'Resign'} onClick={onResign}><Icon name="flag" size={14} /><span className="tbtn-label">{isZh ? '認輸' : 'Resign'}</span></button>
+                  {isGameInProgress ? (
+                    <button type="button" className="tbtn danger" title={isZh ? '認輸' : 'Resign'} onClick={onResign} data-dashboard-resign="true"><Icon name="flag" size={14} /><span className="tbtn-label">{isZh ? '認輸' : 'Resign'}</span></button>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -1113,294 +1174,296 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           </div>
         </main>
 
-        {/* Analysis sidebar */}
+        {/* Analysis sidebar：頂部分頁對齊手機資訊／變化樹／分析 */}
         <aside
           aria-label={isZh ? '分析面板' : 'Analysis panel'}
           className={`sidebar${sideDrawer ? ' drawer' : ''}${sidebarOpen ? ' open' : ''}`}
+          data-sidebar-panel={sidebarPanel}
         >
-          {/* aria-pressed, not just the active class: without it the pair reads
-              as two plain buttons, so which mode is on was visible only as an
-              underline. "Review" also distinguishes this workspace switch from
-              the Analyze engine toggle and the Analysis disclosure below. */}
-          <div className="mode-tabs">
-            <button type="button" className={`mode-tab${mode === 'play' ? ' active' : ''}`} aria-pressed={mode === 'play'} onClick={() => setMode('play')}>{isZh ? '對弈' : 'Play'}</button>
-            <button type="button" className={`mode-tab${mode === 'analyze' ? ' active' : ''}`} aria-pressed={mode === 'analyze'} onClick={() => setMode('analyze')}>{isZh ? '覆盤' : 'Review'}</button>
+          <div className="mode-tabs" role="tablist" aria-label={isZh ? '側欄分頁' : 'Sidebar panels'}>
+            <button
+              type="button"
+              role="tab"
+              className={`mode-tab${sidebarPanel === 'info' ? ' active' : ''}`}
+              aria-selected={sidebarPanel === 'info'}
+              data-sidebar-tab="info"
+              onClick={() => focusSidebarPanel('info')}
+            >
+              {isZh ? '信息' : 'Info'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={`mode-tab${sidebarPanel === 'tree' ? ' active' : ''}`}
+              aria-selected={sidebarPanel === 'tree'}
+              data-sidebar-tab="tree"
+              onClick={() => focusSidebarPanel('tree')}
+            >
+              {isZh ? '變化樹' : 'Tree'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={`mode-tab${sidebarPanel === 'analysis' ? ' active' : ''}`}
+              aria-selected={sidebarPanel === 'analysis'}
+              data-sidebar-tab="analysis"
+              onClick={() => focusSidebarPanel('analysis')}
+            >
+              {isZh ? '分析' : 'Analysis'}
+            </button>
             <button type="button" className="iconbtn drawer-close" title={isZh ? '關閉' : 'Close'} style={{ margin: '6px 6px 6px 0' }} onClick={() => setSidebarOpen(false)}><Icon name="x" size={14} /></button>
           </div>
           <div className="sidebar-scroll">
-            {/* The gamestrip above the board is not the whole of this, which is
-                what the sidebar used to say it was: it shows the title, size,
-                rules, players, komi, captures, handicap, result and save state,
-                and it shows all of them read-only. Event, round, date, place and
-                the time settings appear nowhere on desktop, and nothing here
-                could edit any of it -- a game's own provenance was legible only
-                on a phone. */}
-            <div className={`section${sections.gameinfo ? ' open' : ''}`}>
-              {sectionHead('gameinfo', isZh ? '對局資訊' : 'Game info', 'info')}
-              <div className="section-body">
-                <GameInfoPanel />
-              </div>
-            </div>
-
-            {/* Game tree */}
-            <div className={`section${sections.tree ? ' open' : ''}`}>
-              {sectionHead('tree', isZh ? '變化樹' : 'Game tree', 'sitemap')}
-              <div className="section-body flush">
-                {/* Branch switching only appears once the position actually has
-                    sibling branches; permanent disabled chevrons read as broken.
-                    The strip itself goes with them — every control inside is
-                    branch-only, so on a straight-line game it was a 30px empty
-                    band with a rule under it, sitting above the tree. */}
-                {branchInfo.hasBranches && (
-                  <div className="panel-toolbar">
-                    <button type="button" className="pbtn pico" title="Previous branch" aria-label="Previous branch" onClick={() => switchBranch(-1)}><Icon name="chevD" size={12} /></button>
-                    <button type="button" className="pbtn pico" title="Next branch" aria-label="Next branch" onClick={() => switchBranch(1)}><Icon name="chevR" size={12} /></button>
-                    {/* How far past the fork you are, which the chip used to
-                        leave out: it read "Branch 1/3" identically at the fork
-                        and six moves down the variation, so it could not say
-                        whether "Back to branch point" had anywhere to go. The
-                        phone's tree toolbar has shown this all along and the
-                        number was already on `branchInfo` here.
-
-                        The title lives on a wrapper because `.pbtn:hover`
-                        repaints, and this chip is not a button -- the inner
-                        span keeps `pointerEvents: 'none'` so hovering explains
-                        it without making it look clickable. */}
-                    <span
-                      title={
-                        branchInfo.isAtFork
-                          ? `Branch ${branchInfo.currentIndex} of ${branchInfo.totalBranches}, at the branch point`
-                          : `Branch ${branchInfo.currentIndex} of ${branchInfo.totalBranches}, ${branchInfo.depthFromBranchRoot} move${branchInfo.depthFromBranchRoot === 1 ? '' : 's'} into this variation`
-                      }
-                      style={{ display: 'inline-flex', cursor: 'default' }}
-                    >
-                      <span className="pbtn" style={{ pointerEvents: 'none' }}>
-                        <span style={{ color: 'var(--faint)' }}>Branch</span>{' '}
-                        <span className="mono" style={{ color: 'var(--ink)' }}>{branchInfo.currentIndex}/{branchInfo.totalBranches}</span>
-                        {!branchInfo.isAtFork && (
-                          <>
-                            {' '}
-                            <span className="mono" style={{ color: 'var(--ui-accent)' }}>+{branchInfo.depthFromBranchRoot}</span>
-                          </>
-                        )}
-                      </span>
-                    </span>
-                    <button type="button" className="pbtn pico" title="Back to branch point" aria-label="Back to branch point" onClick={undoToBranchPoint}><Icon name="levelUp" size={12} /></button>
-                    {!isOnMainLine(currentNode) ? (
-                      <button type="button" className="pbtn pico" title="Make main branch" aria-label="Make current move the main branch" onClick={() => { makeCurrentNodeMainBranch(); if (!isInsertMode) toast('Set as main branch.', 'success'); }}><Icon name="star" size={12} /></button>
-                    ) : null}
-                  </div>
-                )}
-                <div className="tree-region">
-                  <MoveTree />
-                </div>
-              </div>
-            </div>
-
-            {/* Analysis */}
-            <div className={`section${sections.analysis ? ' open' : ''}`}>
-              {sectionHead('analysis', isZh ? 'AI 分析' : 'Analysis', 'chart', (
-                <div className="flex items-center gap-1">
-                  <AnalysisExperienceToggle />
-                  <button
-                  type="button"
-                  className={`pbtn pico${legendOpen ? ' on' : ''}`}
-                  title={legendOpen ? 'Hide move-quality legend' : 'Show move-quality legend'}
-                  aria-label={legendOpen ? 'Hide move-quality legend' : 'Show move-quality legend'}
-                  aria-expanded={legendOpen}
-                  aria-controls={legendOpen ? 'dashboard-analysis-quality-legend' : undefined}
-                  onClick={() => setLegendOpen((v) => !v)}
-                  ><Icon name="info" size={12} /></button>
-                </div>
-              ))}
-              <div className="section-body flush">
-                {showAnalysis && (
-                  <div className="mx-3 my-2">
-                    <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} />
-                  </div>
-                )}
-                {/* Mounted whether or not a review runs, so the live region is
-                    in place before its text changes. Quarter steps rather than
-                    every position: a 300-move review would otherwise read out
-                    300 times. */}
-                <div className="sr-only" role="status" aria-live="polite">
-                  {isGameAnalysisRunning && gameAnalysisTotal > 0
-                    ? `Reviewing the game: ${Math.floor((gameAnalysisDone / gameAnalysisTotal) * 4) * 25}% done`
-                    : !isGameAnalysisRunning && gameAnalysisTotal > 0 && gameAnalysisDone >= gameAnalysisTotal
-                      ? 'Game review finished'
-                      : ''}
-                </div>
-                {isGameAnalysisRunning && (
-                  <div className="progress-wrap" style={{ paddingTop: 12 }}>
-                    <div
-                      className="progress-track"
-                      role="progressbar"
-                      aria-label="Game review"
-                      aria-valuemin={0}
-                      aria-valuemax={gameAnalysisTotal}
-                      aria-valuenow={gameAnalysisDone}
-                      aria-valuetext={`${gameAnalysisDone} of ${gameAnalysisTotal} positions`}
-                    >
-                      <div className="progress-fill" style={{ width: `${gameAnalysisTotal ? Math.round((gameAnalysisDone / gameAnalysisTotal) * 100) : 0}%` }} />
+            {sidebarPanel === 'info' ? (
+              <>
+                {/* 對局資訊與備註：對齊手機「信息」TAB */}
+                <div className="section open" data-sidebar-section="info">
+                  <div className="section-head">
+                    <div className="section-head-toggle" style={{ pointerEvents: 'none' }}>
+                      <span style={{ color: 'var(--muted)', display: 'inline-flex' }}><Icon name="info" size={13} /></span>
+                      <span className="stitle"><span className="seyebrow">{isZh ? '對局資訊' : 'Game info'}</span></span>
                     </div>
-                    <div className="progress-label">{gameAnalysisDone}/{gameAnalysisTotal} positions · {gameAnalysisType ?? 'analysis'}</div>
                   </div>
-                )}
-                <div className="graph-wrap">
-                  <ScoreWinrateGraph
-                    showScore={legend.score}
-                    showWinrate={legend.winrate}
-                    showTime={hasMoveTimes && legend.time}
-                  />
+                  <div className="section-body" style={{ display: 'block' }}>
+                    <GameInfoPanel />
+                  </div>
                 </div>
-                <div className="graph-legend">
-                  <button
-                    type="button"
-                    className={`lg${legend.winrate ? ' on' : ''}`}
-                    aria-pressed={legend.winrate}
-                                        title={legend.winrate ? (isZh ? '隱藏勝率曲線' : 'Hide win rate graph') : (isZh ? '顯示勝率曲線' : 'Show win rate graph')}
-                    onClick={() => setLegend((l) => ({ ...l, winrate: !l.winrate }))}
-                  >
-                    <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
-                    <span className="sw" aria-hidden="true" style={{ background: 'var(--green)' }} />{isZh ? '勝率' : 'Win rate'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`lg${legend.score ? ' on' : ''}`}
-                    aria-pressed={legend.score}
-                                        title={legend.score ? (isZh ? '隱藏目差曲線' : 'Hide score graph') : (isZh ? '顯示目差曲線' : 'Show score graph')}
-                    onClick={() => setLegend((l) => ({ ...l, score: !l.score }))}
-                  >
-                    <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
-                    <span className="sw" aria-hidden="true" style={{ background: 'var(--amber)' }} />{isZh ? '目差' : 'Score'}
-                  </button>
-                  {/* Only offered when the SGF carries a clock. Most local games
-                      have none, and a toggle that can only ever draw nothing is
-                      worse than no toggle. */}
-                  {hasMoveTimes && (
-                    <button
-                      type="button"
-                      className={`lg${legend.time ? ' on' : ''}`}
-                      aria-pressed={legend.time}
-                                            title={legend.time ? (isZh ? '隱藏用時長條圖' : 'Hide time graph') : (isZh ? '顯示用時長條圖' : 'Show time graph')}
-                      onClick={() => setLegend((l) => ({ ...l, time: !l.time }))}
-                    >
-                      <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
-                      <span className="sw" aria-hidden="true" style={{ background: 'var(--amber)', opacity: 0.55 }} />{isZh ? '用時' : 'Time'}
+                <div className={`section${sections.notes ? ' open' : ''}`}>
+                  {sectionHead('notes', isZh ? '備註與解說' : 'Comment', 'comment', onFindNotes && (
+                    <button type="button" className="pbtn pico" aria-label={isZh ? '搜尋備註' : 'Find notes'} title={isZh ? '搜尋本局備註' : 'Find notes in this game'} onClick={(event) => onFindNotes(event.currentTarget)}>
+                      <Icon name="search" size={13} />
                     </button>
-                  )}
-                </div>
-                {/* Overlay toggles and review actions are analyst tooling; the
-                    Play tab stays focused on the game itself. */}
-                {mode === 'analyze' && (
-                <div className="overlay-row overlay-row--toggles">
-                  {overlayBtn('analysisShowChildren', isZh ? '分支' : 'Children', 'sitemap')}
-                  {overlayBtn('analysisShowEval', isZh ? '圓點' : 'Dots', 'circle')}
-                  {overlayBtn('analysisShowHints', isZh ? '選點' : 'Top moves', 'layers', settings.analysisShowPolicy)}
-                  {overlayBtn('analysisShowPolicy', isZh ? '熱力圖' : 'Heatmap', 'grid')}
-                  {overlayBtn('analysisShowOwnership', isZh ? '領地' : 'Territory', 'map')}
-                  {overlayBtn('analysisShowSwing', isZh ? '波動' : 'Swing', 'chart', false, swingSummary)}
-                </div>
-                )}
-                {legendOpen && (
-                  <div id="dashboard-analysis-quality-legend" className="qlegend">
-                    <div className="eyebrow">{isZh ? '著手品質 · 掉目數' : 'Move quality · points lost'}</div>
-                    <p className="qlegend-note">{pointsLostExplanation(isZh ? 'zh-TW' : 'en')}</p>
-                    <div className="qgrid">
-                      {evalLegendRows(settings.trainerEvalThresholds, settings.trainerTheme, isZh ? 'zh-TW' : 'en').map(([label, color, range]) => (
-                        <div className="qi" key={label}>
-                          <span className="qd" aria-hidden="true" style={{ background: color }} />
-                          <span className="ql">{label}</span>
-                          <span className="qr">{range}</span>
-                        </div>
-                      ))}
-                    </div>
+                  ))}
+                  <div className="section-body flush">
+                    <NotesPanel showInfo detailed={!(mode === 'play' && settings.trainerLockAi)} showNotes />
                   </div>
-                )}
-                {mode === 'analyze' && (
-                <div className="overlay-row overlay-row--actions" style={{ paddingTop: 8 }}>
-                  <button
-                    type="button"
-                    className="pbtn"
-                    aria-label={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}
-                    title={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}
-                    onClick={startQuickGameAnalysis}
-                  >
-                    <Icon name="chart" size={12} />{isZh ? '快速曲線' : 'Quick graph'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`pbtn${isGameAnalysisRunning ? ' danger' : ''}`}
-                    aria-label={dashboardFastMctsLabel}
-                    title={dashboardFastMctsTitle}
-                    onClick={() => (isGameAnalysisRunning ? stopGameAnalysis() : startFastGameAnalysis())}
-                  >
-                    <Icon name="gauge" size={12} />{isGameAnalysisRunning ? (isZh ? '停止' : 'Stop') : (isZh ? '快速覆盤' : 'Fast review')}
-                  </button>
-                  <button
-                    type="button"
-                    className="pbtn"
-                    aria-label={isZh ? '開啟表現報告' : 'Open performance report'}
-                    title={isZh ? '開啟表現報告' : 'Open performance report'}
-                    onClick={onOpenGameReport}
-                  >
-                    <Icon name="file" size={12} />{isZh ? '報告' : 'Report'}
-                  </button>
                 </div>
-                )}
-                {mode === 'analyze' && <TenukiRow className="tenuki-row" />}
-                {!showAnalysis && (
-                  <div className="coach-card">
-                    <div className="cc-head">
-                      <div className="cc-title">{isZh ? '即時分析已關閉' : 'Live analysis is off'}</div>
+              </>
+            ) : null}
+
+            {sidebarPanel === 'tree' ? (
+              <>
+              {/* Game tree */}
+              <div className="section open" data-sidebar-section="tree">
+                <div className="section-head">
+                  <div className="section-head-toggle" style={{ pointerEvents: 'none' }}>
+                    <span style={{ color: 'var(--muted)', display: 'inline-flex' }}><Icon name="sitemap" size={13} /></span>
+                    <span className="stitle"><span className="seyebrow">{isZh ? '變化樹' : 'Game tree'}</span></span>
+                  </div>
+                </div>
+                <div className="section-body flush" style={{ display: 'block' }}>
+                  {branchInfo.hasBranches && (
+                    <div className="panel-toolbar">
+                      <button type="button" className="pbtn pico" title="Previous branch" aria-label="Previous branch" onClick={() => switchBranch(-1)}><Icon name="chevD" size={12} /></button>
+                      <button type="button" className="pbtn pico" title="Next branch" aria-label="Next branch" onClick={() => switchBranch(1)}><Icon name="chevR" size={12} /></button>
+                      <span
+                        title={
+                          branchInfo.isAtFork
+                            ? `Branch ${branchInfo.currentIndex} of ${branchInfo.totalBranches}, at the branch point`
+                            : `Branch ${branchInfo.currentIndex} of ${branchInfo.totalBranches}, ${branchInfo.depthFromBranchRoot} move${branchInfo.depthFromBranchRoot === 1 ? '' : 's'} into this variation`
+                        }
+                        style={{ display: 'inline-flex', cursor: 'default' }}
+                      >
+                        <span className="pbtn" style={{ pointerEvents: 'none' }}>
+                          <span style={{ color: 'var(--faint)' }}>Branch</span>{' '}
+                          <span className="mono" style={{ color: 'var(--ink)' }}>{branchInfo.currentIndex}/{branchInfo.totalBranches}</span>
+                          {!branchInfo.isAtFork && (
+                            <>
+                              {' '}
+                              <span className="mono" style={{ color: 'var(--ui-accent)' }}>+{branchInfo.depthFromBranchRoot}</span>
+                            </>
+                          )}
+                        </span>
+                      </span>
+                      <button type="button" className="pbtn pico" title="Back to branch point" aria-label="Back to branch point" onClick={undoToBranchPoint}><Icon name="levelUp" size={12} /></button>
+                      {!isOnMainLine(currentNode) ? (
+                        <button type="button" className="pbtn pico" title="Make main branch" aria-label="Make current move the main branch" onClick={() => { makeCurrentNodeMainBranch(); if (!isInsertMode) toast('Set as main branch.', 'success'); }}><Icon name="star" size={12} /></button>
+                      ) : null}
+                    </div>
+                  )}
+                  <div className="tree-region">
+                    <MoveTree />
+                  </div>
+                </div>
+              </div>
+              </>
+            ) : null}
+
+            {sidebarPanel === 'analysis' ? (
+              <>
+                {/* Analysis */}
+                <div className={`section${sections.analysis ? ' open' : ''}`} data-sidebar-section="analysis">
+                  {sectionHead('analysis', isZh ? 'AI 分析' : 'Analysis', 'chart', (
+                    <div className="flex items-center gap-1">
+                      <AnalysisExperienceToggle />
+                      <button
+                      type="button"
+                      className={`pbtn pico${legendOpen ? ' on' : ''}`}
+                      title={legendOpen ? 'Hide move-quality legend' : 'Show move-quality legend'}
+                      aria-label={legendOpen ? 'Hide move-quality legend' : 'Show move-quality legend'}
+                      aria-expanded={legendOpen}
+                      aria-controls={legendOpen ? 'dashboard-analysis-quality-legend' : undefined}
+                      onClick={() => setLegendOpen((v) => !v)}
+                      ><Icon name="info" size={12} /></button>
+                    </div>
+                  ))}
+                  <div className="section-body flush">
+                    {showAnalysis && (
+                      <div className="mx-3 my-2">
+                        <AnalysisModelNotice modelUrl={settings.katagoModelUrl} modelName={engineModelLabel} onChooseModel={chooseModel} />
+                      </div>
+                    )}
+                    <div className="sr-only" role="status" aria-live="polite">
+                      {isGameAnalysisRunning && gameAnalysisTotal > 0
+                        ? `Reviewing the game: ${Math.floor((gameAnalysisDone / gameAnalysisTotal) * 4) * 25}% done`
+                        : !isGameAnalysisRunning && gameAnalysisTotal > 0 && gameAnalysisDone >= gameAnalysisTotal
+                          ? 'Game review finished'
+                          : ''}
+                    </div>
+                    {isGameAnalysisRunning && (
+                      <div className="progress-wrap" style={{ paddingTop: 12 }}>
+                        <div
+                          className="progress-track"
+                          role="progressbar"
+                          aria-label="Game review"
+                          aria-valuemin={0}
+                          aria-valuemax={gameAnalysisTotal}
+                          aria-valuenow={gameAnalysisDone}
+                          aria-valuetext={`${gameAnalysisDone} of ${gameAnalysisTotal} positions`}
+                        >
+                          <div className="progress-fill" style={{ width: `${gameAnalysisTotal ? Math.round((gameAnalysisDone / gameAnalysisTotal) * 100) : 0}%` }} />
+                        </div>
+                        <div className="progress-label">{gameAnalysisDone}/{gameAnalysisTotal} positions · {gameAnalysisType ?? 'analysis'}</div>
+                      </div>
+                    )}
+                    <div className="graph-wrap">
+                      <ScoreWinrateGraph
+                        showScore={legend.score}
+                        showWinrate={legend.winrate}
+                        showTime={hasMoveTimes && legend.time}
+                      />
+                    </div>
+                    <div className="graph-legend">
+                      <button
+                        type="button"
+                        className={`lg${legend.winrate ? ' on' : ''}`}
+                        aria-pressed={legend.winrate}
+                        title={legend.winrate ? (isZh ? '隱藏勝率曲線' : 'Hide win rate graph') : (isZh ? '顯示勝率曲線' : 'Show win rate graph')}
+                        onClick={() => setLegend((l) => ({ ...l, winrate: !l.winrate }))}
+                      >
+                        <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
+                        <span className="sw" aria-hidden="true" style={{ background: 'var(--green)' }} />{isZh ? '勝率' : 'Win rate'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`lg${legend.score ? ' on' : ''}`}
+                        aria-pressed={legend.score}
+                        title={legend.score ? (isZh ? '隱藏目差曲線' : 'Hide score graph') : (isZh ? '顯示目差曲線' : 'Show score graph')}
+                        onClick={() => setLegend((l) => ({ ...l, score: !l.score }))}
+                      >
+                        <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
+                        <span className="sw" aria-hidden="true" style={{ background: 'var(--amber)' }} />{isZh ? '目差' : 'Score'}
+                      </button>
+                      {hasMoveTimes && (
+                        <button
+                          type="button"
+                          className={`lg${legend.time ? ' on' : ''}`}
+                          aria-pressed={legend.time}
+                          title={legend.time ? (isZh ? '隱藏用時長條圖' : 'Hide time graph') : (isZh ? '顯示用時長條圖' : 'Show time graph')}
+                          onClick={() => setLegend((l) => ({ ...l, time: !l.time }))}
+                        >
+                          <span className="lg-check" aria-hidden="true"><Icon name="check" size={10} /></span>
+                          <span className="sw" aria-hidden="true" style={{ background: 'var(--amber)', opacity: 0.55 }} />{isZh ? '用時' : 'Time'}
+                        </button>
+                      )}
+                    </div>
+                    {/* 分析分頁內一律顯示覆蓋層與覆盤工具，不再被對弈模式擋住。 */}
+                    <div className="overlay-row overlay-row--toggles">
+                      {overlayBtn('analysisShowChildren', isZh ? '分支' : 'Children', 'sitemap')}
+                      {overlayBtn('analysisShowEval', isZh ? '圓點' : 'Dots', 'circle')}
+                      {overlayBtn('analysisShowHints', isZh ? '選點' : 'Top moves', 'layers', settings.analysisShowPolicy)}
+                      {overlayBtn('analysisShowPolicy', isZh ? '熱力圖' : 'Heatmap', 'grid')}
+                      {overlayBtn('analysisShowOwnership', isZh ? '領地' : 'Territory', 'map')}
+                      {overlayBtn('analysisShowSwing', isZh ? '波動' : 'Swing', 'chart', false, swingSummary)}
+                    </div>
+                    {legendOpen && (
+                      <div id="dashboard-analysis-quality-legend" className="qlegend">
+                        <div className="eyebrow">{isZh ? '著手品質 · 掉目數' : 'Move quality · points lost'}</div>
+                        <p className="qlegend-note">{pointsLostExplanation(isZh ? 'zh-TW' : 'en')}</p>
+                        <div className="qgrid">
+                          {evalLegendRows(settings.trainerEvalThresholds, settings.trainerTheme, isZh ? 'zh-TW' : 'en').map(([label, color, range]) => (
+                            <div className="qi" key={label}>
+                              <span className="qd" aria-hidden="true" style={{ background: color }} />
+                              <span className="ql">{label}</span>
+                              <span className="qr">{range}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <div className="overlay-row overlay-row--actions" style={{ paddingTop: 8 }}>
                       <button
                         type="button"
                         className="pbtn"
-                        aria-label={isZh ? '開啟即時分析' : 'Turn on live analysis'}
-                        onClick={() => {
-                          setMode('analyze');
-                          if (!isContinuousAnalysis) toggleContinuousAnalysis();
-                        }}
+                        aria-label={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}
+                        title={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}
+                        onClick={startQuickGameAnalysis}
                       >
-                        <Icon name="chart" size={12} />{isZh ? '開啟' : 'Turn on'}
+                        <Icon name="chart" size={12} />{isZh ? '快速曲線' : 'Quick graph'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`pbtn${isGameAnalysisRunning ? ' danger' : ''}`}
+                        aria-label={dashboardFastMctsLabel}
+                        title={dashboardFastMctsTitle}
+                        onClick={() => (isGameAnalysisRunning ? stopGameAnalysis() : startFastGameAnalysis())}
+                      >
+                        <Icon name="gauge" size={12} />{isGameAnalysisRunning ? (isZh ? '停止' : 'Stop') : (isZh ? '快速覆盤' : 'Fast review')}
+                      </button>
+                      <button
+                        type="button"
+                        className="pbtn"
+                        aria-label={isZh ? '開啟表現報告' : 'Open performance report'}
+                        title={isZh ? '開啟表現報告' : 'Open performance report'}
+                        onClick={onOpenGameReport}
+                      >
+                        <Icon name="file" size={12} />{isZh ? '報告' : 'Report'}
                       </button>
                     </div>
-                    {/* Says only what stops — the per-move evaluation that follows
-                        the cursor. It used to add that a game review still charts
-                        the whole game, which the graph's own "Analyze game" button
-                        directly above already offers; with no claim left about the
-                        graph, the sentence had nothing to correct. */}
-                    {isZh
-                      ? '落子時不會即時評估，棋盤上也不會顯示 AI 選點與領地。'
-                      : 'Moves are not evaluated as you play them, and the board shows no hints or ownership.'}
+                    <TenukiRow className="tenuki-row" />
+                    {!showAnalysis && (
+                      <div className="coach-card">
+                        <div className="cc-head">
+                          <div className="cc-title">{isZh ? '即時分析已關閉' : 'Live analysis is off'}</div>
+                          <button
+                            type="button"
+                            className="pbtn"
+                            aria-label={isZh ? '開啟即時分析' : 'Turn on live analysis'}
+                            onClick={() => {
+                              setMode('analyze');
+                              if (!isContinuousAnalysis) toggleContinuousAnalysis();
+                            }}
+                          >
+                            <Icon name="chart" size={12} />{isZh ? '開啟' : 'Turn on'}
+                          </button>
+                        </div>
+                        {isZh
+                          ? '落子時不會即時評估，棋盤上也不會顯示 AI 選點與領地。'
+                          : 'Moves are not evaluated as you play them, and the board shows no hints or ownership.'}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            </div>
+                </div>
 
-            {/* Candidates: the engine's moves as rows, for reading five of them
-                against each other rather than one hovered circle at a time. */}
-            <div className={`section${sections.candidates ? ' open' : ''}`}>
-              {sectionHead('candidates', isZh ? '候選著手' : 'Candidates', 'list')}
-              <div className="section-body flush">
-                <CandidateMoveList hoveredKey={hoveredCandidateKey} onHover={onHoverCandidate} />
-              </div>
-            </div>
-
-            {/* Comment / notes */}
-            <div className={`section${sections.notes ? ' open' : ''}`}>
-              {sectionHead('notes', isZh ? '備註與解說' : 'Comment', 'comment', onFindNotes && (
-                <button type="button" className="pbtn pico" aria-label={isZh ? '搜尋備註' : 'Find notes'} title={isZh ? '搜尋本局備註' : 'Find notes in this game'} onClick={(event) => onFindNotes(event.currentTarget)}>
-                  <Icon name="search" size={13} />
-                </button>
-              ))}
-              <div className="section-body flush">
-                {/* "Lock AI details (Play mode)" is a teacher's setting; the
-                    other shell honours it, this one used to show the PV and
-                    policy text regardless. */}
-                <NotesPanel showInfo detailed={!(mode === 'play' && settings.trainerLockAi)} showNotes />
-              </div>
-            </div>
+                {/* Candidates */}
+                <div className={`section${sections.candidates ? ' open' : ''}`}>
+                  {sectionHead('candidates', isZh ? '候選著手' : 'Candidates', 'list')}
+                  <div className="section-body flush">
+                    <CandidateMoveList hoveredKey={hoveredCandidateKey} onHover={onHoverCandidate} />
+                  </div>
+                </div>
+              </>
+            ) : null}
           </div>
         </aside>
 

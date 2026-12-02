@@ -30,6 +30,8 @@ type Props = {
   analysisControls: AnalysisControlsState;
   canUndo: boolean;
   canResign: boolean;
+  /** 對局進行中才顯示悔棋／認輸。 */
+  isGameInProgress?: boolean;
   engineOpponent: Player | null;
   hasRegionOfInterest?: boolean;
   isSelectingRegionOfInterest?: boolean;
@@ -51,7 +53,7 @@ type Props = {
 };
 
 /**
- * 棋盤上方工具列（對齊 kayago ActionBar）：Pass／認輸／點目／分析／編輯為主，其餘進溢位選單。
+ * 棋盤上方工具列：Pass／點目／分析／編輯為主；對局進行中才顯示悔棋與認輸。
  */
 export const BoardActionBar: React.FC<Props> = ({
   appLocale,
@@ -62,6 +64,7 @@ export const BoardActionBar: React.FC<Props> = ({
   analysisControls,
   canUndo,
   canResign,
+  isGameInProgress = false,
   engineOpponent,
   onPass,
   onResign,
@@ -114,16 +117,32 @@ export const BoardActionBar: React.FC<Props> = ({
         <FaForward size={12} />
         <span className="hidden xs:inline sm:inline">{isEn ? 'Pass' : '停著'}</span>
       </button>
-      <button
-        type="button"
-        className={btn()}
-        onClick={onResign}
-        disabled={!canResign || scoringMode || isEditMode}
-        title={isEn ? 'Resign' : '認輸'}
-      >
-        <FaFlag size={12} />
-        <span className="hidden sm:inline">{isEn ? 'Resign' : '認輸'}</span>
-      </button>
+      {isGameInProgress ? (
+        <>
+          <button
+            type="button"
+            className={btn()}
+            onClick={onUndo}
+            disabled={!canUndo || scoringMode || isEditMode}
+            title={isEn ? 'Undo' : '悔棋'}
+            data-board-action="undo"
+          >
+            <FaUndo size={12} />
+            <span className="hidden sm:inline">{isEn ? 'Undo' : '悔棋'}</span>
+          </button>
+          <button
+            type="button"
+            className={btn()}
+            onClick={onResign}
+            disabled={!canResign || scoringMode || isEditMode}
+            title={isEn ? 'Resign' : '認輸'}
+            data-board-action="resign"
+          >
+            <FaFlag size={12} />
+            <span className="hidden sm:inline">{isEn ? 'Resign' : '認輸'}</span>
+          </button>
+        </>
+      ) : null}
       <button
         type="button"
         className={btn(scoringMode)}
@@ -201,19 +220,6 @@ export const BoardActionBar: React.FC<Props> = ({
               <button
                 type="button"
                 role="menuitem"
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--ui-surface-2)] disabled:opacity-40"
-                onClick={() => {
-                  setMoreOpen(false);
-                  onUndo();
-                }}
-                disabled={!canUndo}
-              >
-                <FaUndo size={12} />
-                {isEn ? 'Undo' : '悔棋'}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--ui-surface-2)]"
                 onClick={() => {
                   setMoreOpen(false);
@@ -244,9 +250,10 @@ export const BoardActionBar: React.FC<Props> = ({
                     setMoreOpen(false);
                     onFrameAsTsumego();
                   }}
+                  data-board-action="frame-tsumego"
                 >
                   <FaBorderAll size={12} />
-                  {isEn ? 'Frame as tsumego' : '死活題圍框'}
+                  {isEn ? 'Frame tsumego' : '死活題圍框'}
                 </button>
               ) : null}
               {hasRegionOfInterest && onClearRegion ? (
@@ -260,7 +267,7 @@ export const BoardActionBar: React.FC<Props> = ({
                   }}
                 >
                   <FaEraser size={12} />
-                  {isEn ? 'Clear region' : '清除解題區域'}
+                  {isEn ? 'Clear region' : '清除局部'}
                 </button>
               ) : null}
               <div className="my-1 border-t border-[var(--ui-border)]" />
@@ -269,59 +276,44 @@ export const BoardActionBar: React.FC<Props> = ({
                 role="menuitem"
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--ui-surface-2)]"
                 onClick={() => {
-                  updateControls({ analysisShowHints: !analysisControls.analysisShowHints });
                   setMoreOpen(false);
+                  updateControls({ analysisShowHints: !analysisControls.analysisShowHints });
                 }}
               >
                 <FaBolt size={12} />
                 {isEn ? 'Hints' : '選點'}
-                {analysisControls.analysisShowHints ? ' ✓' : ''}
+                <span className="ml-auto text-xs opacity-60">{analysisControls.analysisShowHints ? (isEn ? 'On' : '開') : (isEn ? 'Off' : '關')}</span>
               </button>
               <button
                 type="button"
                 role="menuitem"
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--ui-surface-2)]"
                 onClick={() => {
-                  updateControls({ analysisShowOwnership: !analysisControls.analysisShowOwnership });
                   setMoreOpen(false);
+                  updateControls({ analysisShowOwnership: !analysisControls.analysisShowOwnership });
                 }}
               >
                 <FaMap size={12} />
                 {isEn ? 'Territory' : '領地'}
-                {analysisControls.analysisShowOwnership ? ' ✓' : ''}
+                <span className="ml-auto text-xs opacity-60">{analysisControls.analysisShowOwnership ? (isEn ? 'On' : '開') : (isEn ? 'Off' : '關')}</span>
               </button>
               <button
                 type="button"
                 role="menuitem"
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--ui-surface-2)]"
                 onClick={() => {
-                  updateControls({ analysisShowPolicy: !analysisControls.analysisShowPolicy });
                   setMoreOpen(false);
+                  updateControls({ analysisShowEval: !analysisControls.analysisShowEval });
                 }}
               >
                 <FaChartBar size={12} />
-                {isEn ? 'Policy' : '策略'}
-                {analysisControls.analysisShowPolicy ? ' ✓' : ''}
+                {isEn ? 'Eval dots' : '評價點'}
+                <span className="ml-auto text-xs opacity-60">{analysisControls.analysisShowEval ? (isEn ? 'On' : '開') : (isEn ? 'Off' : '關')}</span>
               </button>
               {engineOpponent ? (
-                <p className="px-3 py-1 text-[0.6875rem] text-[var(--ui-text-muted)]">
-                  {isEn ? `AI plays ${engineOpponent}` : `AI 執${engineOpponent === 'black' ? '黑' : '白'}`}
-                </p>
-              ) : null}
-              {scoringMode || isEditMode ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--ui-surface-2)]"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    if (scoringMode) onToggleScore();
-                    if (isEditMode) onToggleEdit();
-                  }}
-                >
-                  <FaEraser size={12} />
-                  {isEn ? 'Exit mode' : '結束模式'}
-                </button>
+                <div className="px-3 py-2 text-xs text-[var(--ui-text-muted)]">
+                  {isEn ? `Engine plays ${engineOpponent}` : `引擎執${engineOpponent === 'black' ? '黑' : '白'}`}
+                </div>
               ) : null}
             </div>
           ) : null}
