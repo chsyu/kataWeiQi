@@ -958,7 +958,8 @@
        the sticky header 101px tall, a band of blank space held over the menu
        as it scrolls; the negative margins let the target overlap the header's
        padding instead of adding to it. */
-    [aria-labelledby='menu-title'] [data-menu-build-link='true'] {
+    [aria-labelledby='menu-title'] [data-menu-version-badge='true'],
+    [aria-labelledby='menu-title'] [data-menu-version-footer='true'] button {
       line-height: 44px;
       margin-block: -14px;
     }

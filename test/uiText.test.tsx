@@ -15,13 +15,8 @@ const drawerBaseProps = {
   onLoad: () => undefined,
   onScanBoard: () => undefined,
   onCopy: () => undefined,
-  onCopyText: () => undefined,
-  onCopyShareLink: () => undefined,
-  onCopyBoardImage: () => undefined,
   onPaste: () => undefined,
   onSettings: () => undefined,
-  onCommandPalette: () => undefined,
-  onKeyboardHelp: () => undefined,
   onAbout: () => undefined,
 };
 
@@ -31,32 +26,39 @@ describe('uiText 雙語切換與預設繁體中文', () => {
     expect(resolveUiLanguage('zh-TW')).toBe('zh-TW');
     expect(resolveUiLanguage('en')).toBe('en');
 
-    expect(getUiText('zh-TW').menu.title).toBe('選單');
-    expect(getUiText('en').menu.title).toBe('Menu');
+    expect(getUiText('zh-TW').menu.title).toBe('kata圍棋');
+    expect(getUiText('en').menu.title).toBe('kata圍棋');
+    expect(getUiText('zh-TW').menu.sectionGame).toBe('對局');
+    expect(getUiText('en').menu.sectionGame).toBe('Game');
   });
 
-  it('MenuDrawer 預設顯示繁體中文並可切換為英語與選擇 KaTrain 棋盤風格', () => {
+  it('MenuDrawer 預設顯示繁體中文並可切換為英語', () => {
     const zhHtml = renderToStaticMarkup(
       <MenuDrawer
         {...drawerBaseProps}
         settings={{
-          showCoordinates: true,
-          showMoveNumbers: false,
           soundEnabled: true,
-          katagoVisits: 300,
-          boardTheme: 'bamboo',
+          uiTheme: 'noir',
         }}
         onUpdateSettings={() => undefined}
       />,
     );
-    expect(zhHtml).toContain('>選單<');
+    expect(zhHtml).toContain('>kata圍棋<');
     expect(zhHtml).toContain('新建對局');
-    expect(zhHtml).toContain('棋盤與棋子風格');
-    expect(zhHtml).toContain('KaTrain (經典竹紋)');
+    expect(zhHtml).toContain('淺色模式');
+    expect(zhHtml).toContain('靜音');
 
-    const enHtml = renderToStaticMarkup(<MenuDrawer {...drawerBaseProps} appLocale="en" />);
-    expect(enHtml).toContain('>Menu<');
+    const enHtml = renderToStaticMarkup(
+      <MenuDrawer
+        {...drawerBaseProps}
+        appLocale="en"
+        settings={{ soundEnabled: true, uiTheme: 'noir' }}
+        onUpdateSettings={() => undefined}
+      />,
+    );
+    expect(enHtml).toContain('>kata圍棋<');
     expect(enHtml).toContain('New Game');
+    expect(enHtml).toContain('Light Mode');
   });
 
   it('MobileTabBar 支援繁體中文與英語切換', () => {

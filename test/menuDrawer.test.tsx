@@ -31,13 +31,8 @@ const baseProps = {
   onLoad: () => undefined,
   onScanBoard: () => undefined,
   onCopy: () => undefined,
-  onCopyText: () => undefined,
-  onCopyShareLink: () => undefined,
-  onCopyBoardImage: () => undefined,
   onPaste: () => undefined,
   onSettings: () => undefined,
-  onCommandPalette: () => undefined,
-  onKeyboardHelp: () => undefined,
   onAbout: () => undefined,
 };
 
@@ -98,23 +93,21 @@ describe('MenuDrawer', () => {
     expect(html).toContain('預設');
   });
 
-  it('offers the app locale in the mobile menu settings section', () => {
+  it('offers Traditional Chinese / English language toggles in settings', () => {
     const html = renderToStaticMarkup(
       <MenuDrawer
         {...baseProps}
-        appLocale="ja"
+        appLocale="zh-TW"
         onLocaleChange={() => undefined}
       />,
     );
 
-    expect(html).toContain('for="menu-app-locale"');
-    expect(html).toContain('id="menu-app-locale"');
-    expect(html).toContain('data-menu-locale="true"');
     expect(html).toContain('介面語言');
-    expect(html).toContain('日本語');
+    expect(html).toContain('繁體中文');
+    expect(html).toContain('English');
   });
 
-  it('keeps the drawer title and close action available while scrolling', () => {
+  it('keeps the drawer title, version badge, and close action available while scrolling', () => {
     const html = renderToStaticMarkup(
       <MenuDrawer
         {...baseProps}
@@ -123,56 +116,45 @@ describe('MenuDrawer', () => {
 
     expect(html).toContain('data-menu-header="true"');
     expect(html).toContain('sticky top-0');
+    expect(html).toContain('data-menu-version-badge="true"');
+    expect(html).toContain('data-menu-version-footer="true"');
     expect(html).toMatch(/class="[^"]*ui-control[^"]*" aria-label="關閉選單"/);
   });
 
-  it('offers every way to send a position, not only the SGF', () => {
-    // A phone had the share link and the board image in the command palette and
-    // nowhere else, while the desktop File menu carried both.
+  it('keeps edit actions to copy and paste only', () => {
     const html = renderToStaticMarkup(<MenuDrawer {...baseProps} />);
     const editGrid = html.slice(html.indexOf('data-menu-action-grid="edit"'));
     const section = editGrid.slice(0, editGrid.indexOf('</div></div>'));
 
-    for (const label of ['複製 SGF', '複製分享連結', '複製棋盤圖片', '複製文字棋譜']) {
-      expect(section, `${label} is missing from the drawer`).toContain(label);
-    }
+    expect(section).toContain('複製 SGF');
+    expect(section).toContain('貼上 SGF');
+    expect(section).not.toContain('複製分享連結');
+    expect(section).not.toContain('複製棋盤圖片');
+    expect(section).not.toContain('複製文字棋譜');
   });
 
-  it('offers the text diagram beside the other copies', () => {
-    const html = renderToStaticMarkup(
-      <MenuDrawer
-        {...baseProps}
-      />,
-    );
-
-    // Same wording as the command palette and the desktop File menu; a third
-    // item in a two-column grid spans the row rather than sitting beside a gap.
-    const editGrid = html.slice(html.indexOf('data-menu-action-grid="edit"'));
-    const spanning = editGrid.slice(editGrid.indexOf('col-span-2'));
-
-    expect(spanning.slice(0, spanning.indexOf('</button>'))).toContain('複製文字棋譜');
+  it('omits the study section so practice entry points stay on Home / command palette', () => {
+    const html = renderToStaticMarkup(<MenuDrawer {...baseProps} />);
+    expect(html).not.toContain('data-menu-action-grid="study"');
+    expect(html).not.toContain('死活題練習');
+    expect(html).not.toContain('互動課程');
   });
 
   it('groups common mobile actions into compact responsive grids', () => {
     const html = renderToStaticMarkup(
       <MenuDrawer
         {...baseProps}
-        onLessons={() => undefined}
-        onCopy={() => undefined}
-        onCopyText={() => undefined}
-        onPaste={() => undefined}
-        onSettings={() => undefined}
-        onCommandPalette={() => undefined}
-        onKeyboardHelp={() => undefined}
-        onAbout={() => undefined}
+        settings={{ soundEnabled: true, uiTheme: 'noir' }}
+        onUpdateSettings={() => undefined}
       />,
     );
 
     expect(html).toContain('data-menu-drawer-panel="true"');
     expect(html).toContain('data-menu-action-grid="game"');
     expect(html).toContain('data-menu-action-grid="edit"');
-    expect(html).toContain('data-menu-action-grid="study"');
     expect(html).toContain('data-menu-action-grid="settings"');
+    expect(html).toContain('淺色模式');
+    expect(html).toContain('靜音');
     expect(html).toContain('grid-cols-2');
   });
 

@@ -29,9 +29,11 @@ describe('mobile analyze toggle', () => {
   });
 
   it('keeps language switching where a phone can reach it', () => {
-    // The drawer carries it, so removing the dead switcher loses nothing.
+    // The drawer carries zh-TW / English toggles, so removing the dead switcher loses nothing.
     const drawer = readFileSync('src/components/layout/MenuDrawer.tsx', 'utf8');
 
-    expect(drawer).toContain('menu-app-locale');
+    expect(drawer).toContain('languageZhTw');
+    expect(drawer).toContain("onLocaleChange?.('zh-TW')");
+    expect(drawer).toContain("onLocaleChange?.('en')");
   });
 });

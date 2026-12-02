@@ -49,37 +49,21 @@ export interface UiTextDictionary {
     newGame: string;
     saveSgf: string;
     saveCopyToLibrary: string;
-    openSgfModel: string;
+    openSgf: string;
     photoBoard: string;
     sectionEdit: string;
     copySgf: string;
     pasteSgfOgs: string;
-    copyShareLink: string;
-    copyBoardImage: string;
-    copyPositionAsText: string;
-    sectionStudy: string;
-    lessons: string;
-    scoreQuiz: string;
-    drillMistakes: string;
-    guessMove: string;
-    problemPractice: string;
-    rankLadder: string;
-    proGameLibrary: string;
     sectionSettings: string;
     languageLabel: string;
     languageZhTw: string;
     languageEn: string;
-    boardThemeLabel: string;
-    coordsLabel: string;
-    moveNumbersLabel: string;
-    soundLabel: string;
-    onLabel: string;
-    offLabel: string;
-    aiVisitsLabel: string;
-    commandPalette: string;
+    lightMode: string;
+    muteSound: string;
+    unmuteSound: string;
     allSettings: string;
-    keyboardShortcuts: string;
     about: string;
+    versionFooter: (version: string) => string;
   };
   settingsModal: {
     title: string;
@@ -152,47 +136,31 @@ const ZH_TW: UiTextDictionary = {
     openSettingsDrawerAria: '開啟設定抽屜',
   },
   menu: {
-    title: '選單',
+    title: 'kata圍棋',
     closeMenu: '關閉選單',
     mainMenuAria: '主選單',
-    sectionGame: '對局與檔案',
-    home: '首頁總覽',
+    sectionGame: '對局',
+    home: '首頁',
     quickNewGame: '快速新局',
     defaultsBadge: '預設',
-    newGame: '新建對局',
-    saveSgf: '儲存 SGF',
-    saveCopyToLibrary: '另存至棋譜庫',
-    openSgfModel: '開啟 SGF / 模型',
-    photoBoard: '拍照辨識棋盤',
-    sectionEdit: '匯入與分享',
+    newGame: '新建對局…',
+    saveSgf: '儲存',
+    saveCopyToLibrary: '另存至棋譜庫…',
+    openSgf: '開啟 SGF…',
+    photoBoard: '拍照辨識',
+    sectionEdit: '編輯',
     copySgf: '複製 SGF',
-    pasteSgfOgs: '貼上 SGF / OGS',
-    copyShareLink: '複製分享連結',
-    copyBoardImage: '複製棋盤圖片',
-    copyPositionAsText: '複製文字棋譜',
-    sectionStudy: '練習與棋譜',
-    lessons: '互動課程',
-    scoreQuiz: '點目測驗',
-    drillMistakes: '惡手複習',
-    guessMove: '猜下一手',
-    problemPractice: '死活題練習',
-    rankLadder: '段位天梯',
-    proGameLibrary: '職業名局庫',
-    sectionSettings: '快速設定與偏好',
+    pasteSgfOgs: '貼上 SGF',
+    sectionSettings: '設定',
     languageLabel: '介面語言',
     languageZhTw: '繁體中文',
     languageEn: 'English',
-    boardThemeLabel: '棋盤與棋子風格',
-    coordsLabel: '座標',
-    moveNumbersLabel: '手數',
-    soundLabel: '音效',
-    onLabel: '開',
-    offLabel: '關',
-    aiVisitsLabel: 'AI 思考次數',
-    commandPalette: '指令面板',
-    allSettings: '完整設定',
-    keyboardShortcuts: '快捷鍵說明',
+    lightMode: '淺色模式',
+    muteSound: '靜音',
+    unmuteSound: '取消靜音',
+    allSettings: '完整設定…',
     about: '關於本程式',
+    versionFooter: (version) => `版本：${version}`,
   },
   settingsModal: {
     title: '設定',
@@ -265,47 +233,31 @@ const EN: UiTextDictionary = {
     openSettingsDrawerAria: 'Open settings drawer',
   },
   menu: {
-    title: 'Menu',
+    title: 'kata圍棋',
     closeMenu: 'Close menu',
     mainMenuAria: 'Main menu',
     sectionGame: 'Game',
     home: 'Home',
     quickNewGame: 'Quick New Game',
     defaultsBadge: 'Defaults',
-    newGame: 'New Game',
-    saveSgf: 'Save SGF',
-    saveCopyToLibrary: 'Save Copy to Library',
-    openSgfModel: 'Open SGF / Model',
-    photoBoard: 'Photo Board',
+    newGame: 'New Game…',
+    saveSgf: 'Save',
+    saveCopyToLibrary: 'Save to Library…',
+    openSgf: 'Open SGF…',
+    photoBoard: 'Scan Board',
     sectionEdit: 'Edit',
     copySgf: 'Copy SGF',
-    pasteSgfOgs: 'Paste SGF / OGS',
-    copyShareLink: 'Copy share link',
-    copyBoardImage: 'Copy board image',
-    copyPositionAsText: 'Copy position as text',
-    sectionStudy: 'Study & Practice',
-    lessons: 'Lessons',
-    scoreQuiz: 'Score Quiz',
-    drillMistakes: 'Drill Mistakes',
-    guessMove: 'Guess the Move',
-    problemPractice: 'Problem Practice',
-    rankLadder: 'Rank Ladder',
-    proGameLibrary: 'Pro Game Library',
+    pasteSgfOgs: 'Paste SGF',
     sectionSettings: 'Settings',
     languageLabel: 'Language',
     languageZhTw: '繁體中文',
     languageEn: 'English',
-    boardThemeLabel: 'Board & Stone Style',
-    coordsLabel: 'Coords',
-    moveNumbersLabel: 'Numbers',
-    soundLabel: 'Sound',
-    onLabel: 'On',
-    offLabel: 'Off',
-    aiVisitsLabel: 'AI Visits',
-    commandPalette: 'Command Palette',
-    allSettings: 'Settings',
-    keyboardShortcuts: 'Keyboard Shortcuts',
+    lightMode: 'Light Mode',
+    muteSound: 'Mute',
+    unmuteSound: 'Unmute',
+    allSettings: 'All Settings…',
     about: 'About',
+    versionFooter: (version) => `Version: ${version}`,
   },
   settingsModal: {
     title: 'Settings',

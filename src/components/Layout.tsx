@@ -4209,26 +4209,14 @@ export const Layout: React.FC = () => {
         onSaveToLibrary={handleOpenSaveToLibraryDialog}
         onLoad={handleLoadClick}
         onScanBoard={() => openPhotoBoard()}
-        onScoreQuiz={() => setIsScoreQuizOpen(true)}
-        onRankLadder={() => setIsTournamentOpen(true)}
-        onProGames={() => setIsProGamesOpen(true)}
-        onLessons={() => setIsLessonsOpen(true)}
-        onGuessMove={() => setIsGuessMoveOpen(true)}
-        onDrillMistakes={() => startMistakeDrill('both')}
-        onProblem={() => setIsProblemOpen(true)}
         onCopy={handleCopySgf}
-        onCopyText={() => { void handleCopyBoardText(); }}
-        onCopyShareLink={() => { void handleCopyShareLink(); }}
-        onCopyBoardImage={() => { void handleCopyBoardImage(); }}
         onPaste={handlePasteSgf}
         onSettings={() => setIsSettingsOpen(true)}
-        onCommandPalette={() => setIsCommandPaletteOpen(true)}
-        onKeyboardHelp={openKeyboardHelp}
         onAbout={openAbout}
         appLocale={settings.appLocale}
         onLocaleChange={(appLocale) => updateSettings({ appLocale })}
         quickNewGameBoardSize={settings.defaultBoardSize}
-          quickNewGameHandicap={settings.defaultHandicap}
+        quickNewGameHandicap={settings.defaultHandicap}
         recentItems={recentLibraryItems.files}
         recentKind={recentLibraryItems.kind}
         onOpenRecent={handleOpenRecent}

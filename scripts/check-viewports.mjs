@@ -3614,27 +3614,32 @@ async function main() {
                 await waitForFrames(3);
               }
               modalSmallTouchTargets.push(...auditSmallTouchTargets(menuDialog).map((target) => ({ ...target, modal: 'menu drawer' })));
-              const menuLocale = menuDialog.querySelector('[data-menu-locale="true"]');
-              if (!menuLocale) {
-                localeSmokeFailures.push('mobile menu locale selector missing');
+              // Drawer only toggles UI language (zh-TW / en); full document locales live in Settings.
+              const languageGroup = menuDialog.querySelector('[role="group"][aria-label]');
+              const languageButtons = languageGroup
+                ? Array.from(languageGroup.querySelectorAll('button'))
+                : [];
+              if (languageButtons.length < 2) {
+                localeSmokeFailures.push('mobile menu language toggles missing');
               } else {
-                const optionValues = Array.from(menuLocale.querySelectorAll('option')).map((option) => option.value);
-                for (const locale of ['en', 'zh', 'ko', 'ja', 'fr', 'de', 'es', 'it']) {
-                  if (!optionValues.includes(locale)) localeSmokeFailures.push('mobile menu locale option missing: ' + locale);
-                }
-                const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-                if (valueSetter) valueSetter.call(menuLocale, 'fr');
-                else menuLocale.value = 'fr';
-                menuLocale.dispatchEvent(new Event('change', { bubbles: true }));
-                await waitForFrames(4);
-                if (document.documentElement.lang !== 'fr') {
-                  localeSmokeFailures.push('mobile menu locale did not update html lang to fr');
-                }
-                if (document.documentElement.getAttribute('data-locale') !== 'fr') {
-                  localeSmokeFailures.push('mobile menu locale did not update root data-locale to fr');
+                const englishToggle = languageButtons.find((button) => /english/i.test(button.textContent || ''));
+                if (!englishToggle) {
+                  localeSmokeFailures.push('mobile menu English language toggle missing');
+                } else {
+                  englishToggle.click();
+                  await waitForFrames(4);
+                  if (document.documentElement.lang !== 'en') {
+                    localeSmokeFailures.push('mobile menu language toggle did not update html lang to en');
+                  }
+                  if (document.documentElement.getAttribute('data-locale') !== 'en') {
+                    localeSmokeFailures.push('mobile menu language toggle did not update root data-locale to en');
+                  }
                 }
               }
-              const settingsButton = findButtonByLabel('Open settings', menuDialog) || findButtonByLabel('Settings', menuDialog);
+              const settingsButton =
+                findButtonByLabel('All Settings', menuDialog)
+                || findButtonByLabel('完整設定', menuDialog)
+                || findButtonByLabel('Settings', menuDialog);
               if (!settingsButton) throw new Error('Settings action missing in menu');
               settingsButton.click();
             } else {
