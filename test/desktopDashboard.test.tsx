@@ -9,7 +9,7 @@ describe('DesktopDashboard', () => {
 
     expect(source).toContain('APP_ISSUE_REPORT_URL');
     expect(source).toContain('data-dashboard-report-issue="true"');
-    expect(source).toContain('aria-label="Report an issue on GitHub"');
+    expect(source).toContain("aria-label={isZh ? '在 GitHub 回報問題' : 'Report an issue on GitHub'}");
     expect(source).toContain('rel="noopener noreferrer"');
     expect(source).toContain('<Icon name="bug" />');
     expect(icons).toContain('bug:');
@@ -51,7 +51,7 @@ describe('DesktopDashboard', () => {
     // panel that does is behind `{!isDesktop && ...}` in Layout, so a game's
     // provenance was legible only on a phone.
     expect(source).toContain("import { GameInfoPanel } from '../GameInfoPanel'");
-    expect(source).toContain("sectionHead('gameinfo', 'Game info', 'info')");
+    expect(source).toContain("sectionHead('gameinfo', isZh ? '對局資訊' : 'Game info', 'info')");
     expect(source).toContain('<GameInfoPanel />');
     // Closed by default: the strip already carries the summary, and opening it
     // would push the game tree down for everyone.
@@ -130,7 +130,7 @@ describe('DesktopDashboard', () => {
     // The only control in the app was in TopControlBar's mobile tools sheet, so
     // on the desktop dashboard Settings could configure teach mode -- undo
     // prompts, thresholds, dots, save-sgf -- with no way to switch it on.
-    expect(topBar).toContain('toggleTeachMode()');
+    expect(topBar).toContain('toggleTeachMode:');
     expect(dashboard).toContain('onToggleTeachMode');
     expect(dashboard).toContain('aria-pressed={isTeachMode}');
     expect(layout).toContain('isTeachMode={isTeachMode}');
@@ -161,9 +161,10 @@ describe('DesktopDashboard', () => {
     expect(source).toContain('closePopWithFocus();');
     expect(source.match(/^\s+data-dashboard-popover="true"/gm) ?? []).toHaveLength(4);
     expect(source.match(/aria-modal="false"/g) ?? []).toHaveLength(4);
-    for (const label of ['File actions', 'Help', 'Engine details', 'View options']) {
-      expect(source).toContain(`aria-label="${label}"`);
-    }
+    expect(source).toContain('aria-label="File actions"');
+    expect(source).toContain("aria-label={isZh ? '說明' : 'Help'}");
+    expect(source).toContain("aria-label={isZh ? '引擎詳情' : 'Engine details'}");
+    expect(source).toContain("aria-label={isZh ? '檢視選項' : 'View options'}");
   });
 
   it('keeps the compact desktop navigation rail on one row', () => {
@@ -194,7 +195,7 @@ describe('DesktopDashboard', () => {
     expect(source).toContain("`${(bestMove.winRate * 100).toFixed(0)}% Black win · ${formatVisitCount(bestMove.visits)} visits`");
     expect(source).toContain("`${(bestMove.winRate * 100).toFixed(1)}% Black win rate · ${bestMove.visits} visits`");
     // Coach mode keeps the engine's numbers off the best-move tile.
-    expect(source).toContain("isProDetail ? `${(bestMove.winRate * 100).toFixed(0)}% Black win");
+    expect(source).toContain("isProDetail ? (isZh ? `黑勝 ${(bestMove.winRate * 100).toFixed(0)}%");
     expect(css).toMatch(/\.wk-dashboard\[data-layout="compact"\] \.cb-metric \.sub \{\s*display: none;/);
   });
 
@@ -220,6 +221,6 @@ describe('DesktopDashboard', () => {
     for (const control of ['navigateForward', 'jumpForward', 'navigateEnd']) {
       expect(source).toMatch(new RegExp(`onClick=\\{${control}\\} disabled=\\{!canNavigateForward\\}`));
     }
-    expect(source).toMatch(/title=\{canNavigateBack \? 'Undo' : 'No move to undo'\}[\s\S]{0,80}disabled=\{!canNavigateBack\}/);
+    expect(source).toMatch(/title=\{canNavigateBack \? \(isZh \? '悔棋' : 'Undo'\) : \(isZh \? '目前無手可悔' : 'No move to undo'\)\}[\s\S]{0,120}disabled=\{!canNavigateBack\}/);
   });
 });

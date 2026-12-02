@@ -21,6 +21,8 @@ import { getQuickNewGameWarning } from '../utils/quickNewGame';
 import type { BoardSize } from '../types';
 import { isInsideOtherDialog } from '../utils/keyboardTarget';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { useGameStore } from '../store/gameStore';
+import { resolveUiLanguage } from '../utils/uiText';
 
 interface MobileHomeProps {
   open: boolean;
@@ -131,6 +133,8 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
 }) => {
   const homeRef = React.useRef<HTMLDivElement>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
+  const appLocale = useGameStore((state) => state.settings.appLocale);
+  const isZh = resolveUiLanguage(appLocale) === 'zh-TW';
   useEscapeToClose(onClose, open);
 
   // On a first visit there is nothing to continue: the board is empty and
@@ -265,8 +269,8 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
                 ref={closeButtonRef}
                 className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
                 onClick={onClose}
-                aria-label="Return to board"
-                title="Return to board"
+                aria-label={isZh ? '返回棋盤' : 'Return to board'}
+                title={isZh ? '返回棋盤' : 'Return to board'}
               >
                 <FaTimes aria-hidden="true" />
               </button>
@@ -285,65 +289,92 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
           <section className="mobile-home-summary border-y border-[var(--ui-border)] py-3">
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Board</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{isZh ? '棋盤' : 'Board'}</div>
                 <div className="mt-1 text-sm font-semibold">{boardSize}×{boardSize}</div>
               </div>
               <div className="border-x border-[var(--ui-border)] px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Move</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{isZh ? '手數' : 'Move'}</div>
                 <div className="mt-1 text-sm font-semibold">
                   #{moveCount}
                   {hasGameToContinue ? <span className="ui-text-faint"> / {totalMoveCount}</span> : null}
                 </div>
               </div>
               <div className="px-2 py-2">
-                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">Engine</div>
-                <div className="mt-1 truncate text-sm font-semibold">{engineMeta.split(' · ')[0] ?? 'Idle'}</div>
+                <div className="text-[0.6875rem] uppercase tracking-wide ui-text-faint">{isZh ? '引擎' : 'Engine'}</div>
+                <div className="mt-1 truncate text-sm font-semibold">{engineMeta.split(' · ')[0] ?? (isZh ? '待命' : 'Idle')}</div>
               </div>
             </div>
           </section>
 
           <section
             className="mobile-home-actions mobile-home-actions--primary mt-3 border-y border-[var(--ui-border)]"
-            aria-label="Start or continue"
+            aria-label={isZh ? '開始或繼續' : 'Start or continue'}
           >
             <HomeAction
-              label={hasGameToContinue ? 'Continue board' : 'Open board'}
-              compactLabel={hasGameToContinue ? 'Continue' : 'Board'}
+              label={hasGameToContinue ? (isZh ? '繼續棋盤' : 'Continue board') : (isZh ? '打開棋盤' : 'Open board')}
+              compactLabel={hasGameToContinue ? (isZh ? '繼續' : 'Continue') : (isZh ? '棋盤' : 'Board')}
               icon={<FaThLarge />}
               onClick={onClose}
               primary={hasGameToContinue}
             />
             <HomeAction
-              label="Quick new game"
-              compactLabel="Quick game"
+              label={isZh ? '快速開局' : 'Quick new game'}
+              compactLabel={isZh ? '快速開局' : 'Quick game'}
               icon={<FaBolt />}
               onClick={onQuickNewGame}
-              hint={`${quickNewGameBoardSize}×${quickNewGameBoardSize} defaults`}
+              hint={isZh ? `${quickNewGameBoardSize}×${quickNewGameBoardSize} 預設` : `${quickNewGameBoardSize}×${quickNewGameBoardSize} defaults`}
               title={quickNewGameWarning}
               ariaLabel={quickNewGameWarning}
               primary={!hasGameToContinue}
             />
-            <HomeAction label="New game" compactLabel="New game" icon={<FaPlay />} onClick={onNewGame} />
+            <HomeAction
+              label={isZh ? '新建對局' : 'New game'}
+              compactLabel={isZh ? '新建對局' : 'New game'}
+              icon={<FaPlay />}
+              onClick={onNewGame}
+            />
             {onLearning && (
               <HomeAction
-                label="學習模式"
-                compactLabel="學習"
+                label={isZh ? '學習模式' : 'Learning'}
+                compactLabel={isZh ? '學習' : 'Learning'}
                 icon={<FaChartLine />}
                 onClick={onLearning}
-                hint="棋力、勝負與建議"
+                hint={isZh ? '棋力、勝負與建議' : 'Strength, results, advice'}
               />
             )}
             {onLessons && (
-              <HomeAction label="Learn Go" compactLabel="Learn Go" icon={<FaGraduationCap />} onClick={onLessons} hint="Captures, life and openings" />
+              <HomeAction
+                label={isZh ? '圍棋入門' : 'Learn Go'}
+                compactLabel={isZh ? '入門' : 'Learn Go'}
+                icon={<FaGraduationCap />}
+                onClick={onLessons}
+                hint={isZh ? '提子、死活與布局' : 'Captures, life and openings'}
+              />
             )}
-            <HomeAction label="Open game / model" compactLabel="Open game" icon={<FaFolderOpen />} onClick={onOpenSgf} />
-            <HomeAction label="Photo Board" compactLabel="Photo Board" icon={<FaCamera />} onClick={onScanBoard} hint="Camera or image" />
-            <HomeAction label="Paste SGF / OGS" compactLabel="Paste SGF" icon={<FaClipboard />} onClick={onPasteSgf} />
+            <HomeAction
+              label={isZh ? '開啟棋譜／模型' : 'Open game / model'}
+              compactLabel={isZh ? '開啟棋譜' : 'Open game'}
+              icon={<FaFolderOpen />}
+              onClick={onOpenSgf}
+            />
+            <HomeAction
+              label={isZh ? '拍照辨識棋盤' : 'Photo Board'}
+              compactLabel={isZh ? '拍照辨識' : 'Photo Board'}
+              icon={<FaCamera />}
+              onClick={onScanBoard}
+              hint={isZh ? '相機或圖片' : 'Camera or image'}
+            />
+            <HomeAction
+              label={isZh ? '貼上 SGF／OGS' : 'Paste SGF / OGS'}
+              compactLabel={isZh ? '貼上 SGF' : 'Paste SGF'}
+              icon={<FaClipboard />}
+              onClick={onPasteSgf}
+            />
           </section>
 
           {recentItems.length > 0 && (
             <section className="mobile-home-recent mt-4">
-              <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide ui-text-faint">{recentKind === 'featured' ? 'Famous games' : 'Recent'}</div>
+              <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide ui-text-faint">{recentKind === 'featured' ? (isZh ? '經典名局' : 'Famous games') : (isZh ? '最近' : 'Recent')}</div>
               <div className="space-y-2">
                 {recentItems.slice(0, 3).map((item) => (
                   <button
@@ -368,16 +399,42 @@ export const MobileHome: React.FC<MobileHomeProps> = ({
           )}
 
           <section className="mobile-home-manage mt-4">
-            <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide ui-text-faint">Manage</div>
+            <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide ui-text-faint">{isZh ? '管理' : 'Manage'}</div>
             <div
               className="mobile-home-actions mobile-home-actions--secondary border-y border-[var(--ui-border)]"
-              aria-label="Manage game and app"
+              aria-label={isZh ? '管理棋譜與設定' : 'Manage game and app'}
             >
-              <HomeAction label="Save copy to library" compactLabel="Save copy" icon={<FaSave />} onClick={onSaveToLibrary} />
-              <HomeAction label="Copy SGF" compactLabel="Copy SGF" icon={<FaCopy />} onClick={onCopySgf} />
-              <HomeAction label="Game library" compactLabel="Library" icon={<FaBook />} onClick={onOpenLibrary} />
-              <HomeAction label="表現報告" compactLabel="報告" icon={<FaChartLine />} onClick={onOpenReport} hint="準確度與目損" />
-              <HomeAction label="Settings" compactLabel="Settings" icon={<FaCog />} onClick={onOpenSettings} />
+              <HomeAction
+                label={isZh ? '儲存副本至棋譜庫' : 'Save copy to library'}
+                compactLabel={isZh ? '儲存副本' : 'Save copy'}
+                icon={<FaSave />}
+                onClick={onSaveToLibrary}
+              />
+              <HomeAction
+                label={isZh ? '複製 SGF' : 'Copy SGF'}
+                compactLabel={isZh ? '複製 SGF' : 'Copy SGF'}
+                icon={<FaCopy />}
+                onClick={onCopySgf}
+              />
+              <HomeAction
+                label={isZh ? '棋譜庫' : 'Game library'}
+                compactLabel={isZh ? '棋譜庫' : 'Library'}
+                icon={<FaBook />}
+                onClick={onOpenLibrary}
+              />
+              <HomeAction
+                label={isZh ? '表現報告' : 'Game report'}
+                compactLabel={isZh ? '報告' : 'Report'}
+                icon={<FaChartLine />}
+                onClick={onOpenReport}
+                hint={isZh ? '準確度與目損' : 'Accuracy and points lost'}
+              />
+              <HomeAction
+                label={isZh ? '設定' : 'Settings'}
+                compactLabel={isZh ? '設定' : 'Settings'}
+                icon={<FaCog />}
+                onClick={onOpenSettings}
+              />
             </div>
           </section>
         </div>

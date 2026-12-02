@@ -358,6 +358,12 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     setHeroDismissed(true);
     writeLocalStorage(HERO_DISMISSED_KEY, 'true');
   }, []);
+  /** 重新顯示開始選單（清空永久關閉標記，並打開對局資訊列）。 */
+  const restoreHero = useCallback(() => {
+    removeLocalStorage(HERO_DISMISSED_KEY);
+    setHeroDismissed(false);
+    setGamestripOpen(true);
+  }, []);
   // Only on a fresh, untouched game: the board stays playable underneath, and
   // the card hides itself as soon as a move exists or the game has edits.
   const showHero = !heroDismissed && totalMoves === 0 && !dirty;
@@ -595,21 +601,26 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         </button>
       )}
       {onLessons && (
-        <button type="button" className="tbtn" onClick={onLessons} title="Learn Go with interactive lessons on captures, life and openings">
-          <Icon name="book" size={14} /> Learn Go
+        <button
+          type="button"
+          className="tbtn"
+          onClick={onLessons}
+          title={isZh ? '互動課程：提子、死活與布局' : 'Learn Go with interactive lessons on captures, life and openings'}
+        >
+          <Icon name="book" size={14} /> {isZh ? '圍棋入門' : 'Learn Go'}
         </button>
       )}
       <button type="button" className="tbtn primary" onClick={() => { dismissHero(); onNewGame(); }}>
-        <Icon name="plus" size={14} /> New game
+        <Icon name="plus" size={14} /> {isZh ? '新建對局' : 'New game'}
       </button>
       <button type="button" className="tbtn" onClick={() => { dismissHero(); onLoadSgf(); }}>
-        <Icon name="folder" size={14} /> Open game
+        <Icon name="folder" size={14} /> {isZh ? '開啟棋譜' : 'Open game'}
       </button>
       <button type="button" className="tbtn" onClick={() => { dismissHero(); onPasteSgf(); }}>
-        <Icon name="clipboard" size={14} /> Paste SGF / OGS
+        <Icon name="clipboard" size={14} /> {isZh ? '貼上 SGF／OGS' : 'Paste SGF / OGS'}
       </button>
       <button type="button" className="tbtn" onClick={() => { dismissHero(); onScanBoard(); }}>
-        <Icon name="camera" size={14} /> From photo
+        <Icon name="camera" size={14} /> {isZh ? '拍照辨識' : 'From photo'}
       </button>
     </>
   );
@@ -637,14 +648,14 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         </div>
         <div className="header-divider" />
         <div className="iconcluster" id="wk-file-actions">
-          <button type="button" className="iconbtn" title="New game" aria-label="New game" onClick={onNewGame}><Icon name="plus" /></button>
-          <button type="button" className="iconbtn" title="Open game, board photo, or model weights" aria-label="Open game, board photo, or model weights" onClick={onLoadSgf}><Icon name="folder" /></button>
-          <button type="button" className="iconbtn" title="Save SGF" aria-label="Save SGF" onClick={onSaveSgf}><Icon name="save" /></button>
+          <button type="button" className="iconbtn" title={isZh ? '新建對局' : 'New game'} aria-label={isZh ? '新建對局' : 'New game'} onClick={onNewGame}><Icon name="plus" /></button>
+          <button type="button" className="iconbtn" title={isZh ? '開啟棋譜、棋盤照片或模型權重' : 'Open game, board photo, or model weights'} aria-label={isZh ? '開啟棋譜、棋盤照片或模型權重' : 'Open game, board photo, or model weights'} onClick={onLoadSgf}><Icon name="folder" /></button>
+          <button type="button" className="iconbtn" title={isZh ? '儲存 SGF' : 'Save SGF'} aria-label={isZh ? '儲存 SGF' : 'Save SGF'} onClick={onSaveSgf}><Icon name="save" /></button>
           <button
             type="button"
             className={`iconbtn${pop?.id === 'file' ? ' active' : ''}`}
-            title="More file actions"
-            aria-label="More file actions"
+            title={isZh ? '更多檔案操作' : 'More file actions'}
+            aria-label={isZh ? '更多檔案操作' : 'More file actions'}
             aria-haspopup="dialog"
             aria-expanded={pop?.id === 'file'}
             onClick={(e) => openPop('file', e)}
@@ -748,15 +759,15 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           {gamestripOpen && (
           <div className={`gamestrip${showCompactStartStrip ? ' start-strip' : ''}`}>
             {showCompactStartStrip ? (
-              <div className="compact-start" role="region" aria-label="Get started" data-dashboard-compact-start="true">
-                {!onLessons && <span className="compact-start-title">Start</span>}
+              <div className="compact-start" role="region" aria-label={isZh ? '開始選單' : 'Get started'} data-dashboard-compact-start="true">
+                {!onLessons && <span className="compact-start-title">{isZh ? '開始' : 'Start'}</span>}
                 <div className="compact-start-actions">{renderStartActions()}</div>
                 <button
                   type="button"
                   className="iconbtn compact-start-close"
-                  title="Dismiss"
-                  aria-label="Dismiss get started"
-                  onClick={dismissHero}
+                  title={isZh ? '暫時關閉（可從上方「對局資訊」再打開）' : 'Hide for now (reopen from Game info)'}
+                  aria-label={isZh ? '暫時關閉開始選單' : 'Hide get started'}
+                  onClick={() => setGamestripOpen(false)}
                 >
                   <Icon name="x" size={13} />
                 </button>
@@ -842,18 +853,18 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 className="hero-card"
                 data-dashboard-hero="true"
                 role="region"
-                aria-label="Get started"
+                aria-label={isZh ? '開始選單' : 'Get started'}
               >
                 <button
                   type="button"
                   className="iconbtn hero-close"
-                  title="Dismiss"
-                  aria-label="Dismiss get started"
+                  title={isZh ? '關閉開始選單（可從說明選單再打開）' : 'Dismiss get started (reopen from Help)'}
+                  aria-label={isZh ? '關閉開始選單' : 'Dismiss get started'}
                   onClick={dismissHero}
                 >
                   <Icon name="x" size={13} />
                 </button>
-                {!onLessons && <div className="hero-title">Start here</div>}
+                {!onLessons && <div className="hero-title">{isZh ? '從這裡開始' : 'Start here'}</div>}
                 <div className="hero-actions">{renderStartActions()}</div>
               </div>
             )}
@@ -1481,6 +1492,21 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           {onLearning && (
             <button type="button" className="menu-item" onClick={() => { closePop(); onLearning(); }}>
               <Icon name="chart" size={14} /><span className="mi-label">{isZh ? '學習模式' : 'Learning mode'}</span>
+            </button>
+          )}
+          {onLessons && (
+            <button type="button" className="menu-item" onClick={() => { closePop(); onLessons(); }}>
+              <Icon name="book" size={14} /><span className="mi-label">{isZh ? '圍棋入門' : 'Learn Go'}</span>
+            </button>
+          )}
+          {!showHero && totalMoves === 0 && !dirty && (
+            <button
+              type="button"
+              className="menu-item"
+              data-dashboard-restore-start="true"
+              onClick={() => { closePop(); restoreHero(); }}
+            >
+              <Icon name="plus" size={14} /><span className="mi-label">{isZh ? '顯示開始選單' : 'Show get started'}</span>
             </button>
           )}
           <button type="button" className="menu-item" onClick={() => { const trigger = popTriggerRef.current; closePop(); onKeyboardHelp(trigger); }}>

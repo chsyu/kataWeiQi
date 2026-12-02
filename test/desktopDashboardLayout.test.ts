@@ -114,7 +114,7 @@ describe('desktop dashboard layout', () => {
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
     expect(dashboardSource).toContain('data-dashboard-hero="true"');
-    expect(dashboardSource).toContain('<div className="hero-title">Start here</div>');
+    expect(dashboardSource).toContain('<div className="hero-title">{isZh ? \'從這裡開始\' : \'Start here\'}</div>');
     expect(dashboardSource).not.toContain('className="hero-tips"');
     expect(css).toContain('grid-template-rows: minmax(0, 1fr) auto;');
     expect(css).toContain('min-height: 46px;');
@@ -214,7 +214,7 @@ describe('desktop dashboard layout', () => {
     const layoutSource = readFileSync('src/components/Layout.tsx', 'utf8');
 
     expect(dashboardSource).toContain('onCopySgf: () => void');
-    expect(dashboardSource).toContain('aria-label="More file actions"');
+    expect(dashboardSource).toContain("aria-label={isZh ? '更多檔案操作' : 'More file actions'}");
     expect(dashboardSource).toContain("<span className=\"mi-label\">{isZh ? '複製 SGF' : 'Copy SGF'}</span>");
     expect(dashboardSource).toContain('onClick={() => { closePop(); onCopySgf(); }}');
     expect(layoutSource).toContain('onCopySgf={handleCopySgf}');
