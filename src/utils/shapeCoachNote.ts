@@ -1,15 +1,35 @@
 import type { MoveInsight, MoveInsightCoach } from './moveInsight';
+import type { UiLanguage } from './uiText';
 
-export function formatShapeCoachNoteBlock(insight: MoveInsight, coach: MoveInsightCoach): string {
-  const lines = [
-    `### Shape coach: ${insight.label}`,
-    `- Beginner: ${coach.beginner}`,
-    `- Pro: ${coach.pro}`,
-    `- Checks: ${coach.checks.join(', ')}`,
-  ];
+export function formatShapeCoachNoteBlock(
+  insight: MoveInsight,
+  coach: MoveInsightCoach,
+  options?: { lang?: UiLanguage; label?: string },
+): string {
+  const lang = options?.lang ?? 'en';
+  const label = options?.label ?? insight.label;
+  const isZh = lang === 'zh-TW';
+
+  const lines = isZh
+    ? [
+        `### 形狀教練：${label}`,
+        `- 初學：${coach.beginner}`,
+        `- 進階：${coach.pro}`,
+        `- 檢查：${coach.checks.join('、')}`,
+      ]
+    : [
+        `### Shape coach: ${label}`,
+        `- Beginner: ${coach.beginner}`,
+        `- Pro: ${coach.pro}`,
+        `- Checks: ${coach.checks.join(', ')}`,
+      ];
 
   if (insight.learnMoreUrl) {
-    lines.push(`- Learn: [${insight.label}](${insight.learnMoreUrl})`);
+    lines.push(
+      isZh
+        ? `- 深入了解：[${label}](${insight.learnMoreUrl})`
+        : `- Learn: [${label}](${insight.learnMoreUrl})`,
+    );
   }
 
   return lines.join('\n');

@@ -178,6 +178,26 @@
     --ui-control-size: 44px;
   }
 
+  /* Desktop shell: raise the shared type scale so rem-based panels match the
+     larger dashboard reading size (phones keep the denser defaults above). */
+  @media (min-width: 1024px) and (min-height: 500px) {
+    :root {
+      --ui-font-size: 16px;
+    }
+
+    :root[data-ui-density='compact'] {
+      --ui-font-size: 15px;
+    }
+
+    :root[data-ui-density='comfortable'] {
+      --ui-font-size: 16px;
+    }
+
+    :root[data-ui-density='large'] {
+      --ui-font-size: 17px;
+    }
+  }
+
   @media (max-width: 1023px), (max-height: 499px) {
     :root,
     :root[data-ui-density='compact'],

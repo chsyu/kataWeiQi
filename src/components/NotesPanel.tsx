@@ -315,8 +315,13 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
   );
   const showProDetails = detailed && analysisExperience === 'pro';
   const shapeCoachNoteBlock = useMemo(
-    () => (moveInsight && moveInsightCoach ? formatShapeCoachNoteBlock(moveInsight, moveInsightCoach) : ''),
-    [moveInsight, moveInsightCoach]
+    () => (moveInsight && localizedShapeCoach
+      ? formatShapeCoachNoteBlock(moveInsight, localizedShapeCoach.coach, {
+          lang: uiLang,
+          label: localizedShapeCoach.label,
+        })
+      : ''),
+    [localizedShapeCoach, moveInsight, uiLang],
   );
   const parent = currentNode.parent;
   const parentPolicy = parent?.analysis?.policy;

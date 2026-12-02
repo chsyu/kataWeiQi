@@ -6,7 +6,7 @@ describe('desktop dashboard large density', () => {
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
     expect(css).toContain(":root[data-ui-density='large'] .wk-dashboard");
-    expect(css).toContain("font-size: 15px;");
+    expect(css).toContain("font-size: 16.5px;");
     expect(css).toContain("min-height: 38px;");
     expect(css).toContain("min-height: 34px;");
     expect(css).toContain("min-height: 32px;");
