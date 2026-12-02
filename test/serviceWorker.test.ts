@@ -246,8 +246,8 @@ describe('service worker install', () => {
   });
 });
 
-const SHELL = 'web-katrain-v3:shell';
-const RUNTIME = 'web-katrain-v3:runtime';
+const SHELL = 'web-katrain-v4:shell';
+const RUNTIME = 'web-katrain-v4:runtime';
 const ORIGIN = 'https://example.test';
 
 describe('service worker fetch', () => {
@@ -435,7 +435,7 @@ describe('service worker activation', () => {
     activate({ waitUntil: (p) => { waited = p; } });
     await waited;
 
-    expect(deleted.sort()).toEqual(['web-katrain-v2:shell', 'web-katrain-v30:shell']);
+    expect(deleted.sort()).toEqual(['web-katrain-v2:shell', 'web-katrain-v30:shell', 'web-katrain-v3:shell']);
   });
 });
 

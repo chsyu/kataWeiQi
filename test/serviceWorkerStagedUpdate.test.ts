@@ -46,7 +46,7 @@ const makeWorld = () => {
     server.set(abs(`/assets/Dashboard-${tag}.js`), `dashboard ${tag}`);
     server.set(abs(`/assets/katago-worker-${tag}.js`), `engine ${tag}`);
   };
-  const shellIndex = () => stores.get('web-katrain-v3:shell')?.get(abs('./index.html')) ?? '';
+  const shellIndex = () => stores.get('web-katrain-v4:shell')?.get(abs('./index.html')) ?? '';
   return { stores, server, caches, serveDeployment, shellIndex };
 };
 
@@ -77,20 +77,20 @@ describe('a service worker update', () => {
     await current.activate();
     expect(world.shellIndex()).toContain('main-old.js');
     // The inline preload script names a first-paint chunk too.
-    expect(world.stores.get('web-katrain-v3:shell')!.has(abs('/assets/Dashboard-old.js'))).toBe(true);
-    expect(world.stores.get('web-katrain-v3:shell')!.has(abs('/assets/katago-worker-old.js'))).toBe(true);
+    expect(world.stores.get('web-katrain-v4:shell')!.has(abs('/assets/Dashboard-old.js'))).toBe(true);
+    expect(world.stores.get('web-katrain-v4:shell')!.has(abs('/assets/katago-worker-old.js'))).toBe(true);
 
     world.serveDeployment('new');
     const next = loadWorker(world);
     await next.install();
     // Waiting: the live shell still describes, and holds, the old version.
     expect(world.shellIndex()).toContain('main-old.js');
-    expect(world.stores.get('web-katrain-v3:shell')!.has(abs('/assets/katago-worker-new.js'))).toBe(false);
+    expect(world.stores.get('web-katrain-v4:shell')!.has(abs('/assets/katago-worker-new.js'))).toBe(false);
 
     await next.activate();
     expect(world.shellIndex()).toContain('main-new.js');
-    expect(world.stores.get('web-katrain-v3:shell')!.has(abs('/assets/Dashboard-new.js'))).toBe(true);
-    expect(world.stores.get('web-katrain-v3:shell')!.has(abs('/assets/katago-worker-new.js'))).toBe(true);
-    expect([...world.stores.keys()]).not.toContain('web-katrain-v3:shell-next');
+    expect(world.stores.get('web-katrain-v4:shell')!.has(abs('/assets/Dashboard-new.js'))).toBe(true);
+    expect(world.stores.get('web-katrain-v4:shell')!.has(abs('/assets/katago-worker-new.js'))).toBe(true);
+    expect([...world.stores.keys()]).not.toContain('web-katrain-v4:shell-next');
   });
 });

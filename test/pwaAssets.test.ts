@@ -32,22 +32,41 @@ describe('PWA assets', () => {
     };
 
     expect(manifest.id).toBe('.');
+    // Mac／Windows 安裝與 Dock 圖示走 purpose: any（滿版，對齊 iPhone）。
+    // 若寫成 "any maskable"，Chrome 會套 maskable 安全區把圖示再縮小一圈。
+    // Android Adaptive Icon 另提供 purpose: maskable（中央 80% 安全區）。
     expect(manifest.icons).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           src: 'pwa/icon-192.png',
           sizes: '192x192',
           type: 'image/png',
-          purpose: 'any maskable',
+          purpose: 'any',
         }),
         expect.objectContaining({
           src: 'pwa/icon-512.png',
           sizes: '512x512',
           type: 'image/png',
-          purpose: 'any maskable',
+          purpose: 'any',
+        }),
+        expect.objectContaining({
+          src: 'pwa/icon-maskable-192.png',
+          sizes: '192x192',
+          type: 'image/png',
+          purpose: 'maskable',
+        }),
+        expect.objectContaining({
+          src: 'pwa/icon-maskable-512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'maskable',
         }),
       ])
     );
+    expect(
+      (manifest.icons ?? []).some((icon) => icon.purpose === 'any maskable'),
+      '勿把 any 與 maskable 綁在同一張圖，桌面安裝會顯得偏小'
+    ).toBe(false);
     expect(manifest.shortcuts?.[0]?.icons).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ src: 'pwa/icon-192.png', sizes: '192x192', type: 'image/png' }),
@@ -72,9 +91,12 @@ describe('PWA assets', () => {
 
     expect(readPngSize('pwa/icon-192.png')).toEqual({ width: 192, height: 192 });
     expect(readPngSize('pwa/icon-512.png')).toEqual({ width: 512, height: 512 });
+    expect(readPngSize('pwa/icon-maskable-192.png')).toEqual({ width: 192, height: 192 });
+    expect(readPngSize('pwa/icon-maskable-512.png')).toEqual({ width: 512, height: 512 });
     expect(readPngSize('pwa/apple-touch-icon.png')).toEqual({ width: 180, height: 180 });
     expect(readPngSize('pwa/screenshot-wide.png')).toEqual({ width: 1280, height: 800 });
     expect(readPngSize('pwa/screenshot-mobile.png')).toEqual({ width: 390, height: 844 });
+    expect(fs.existsSync(path.join(publicDir, 'pwa', 'icon-maskable.svg'))).toBe(true);
 
     const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
     expect(indexHtml).toContain('pwa/apple-touch-icon.png');
@@ -91,6 +113,8 @@ describe('PWA assets', () => {
     const sw = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
     expect(sw).toContain('./pwa/icon-192.png');
     expect(sw).toContain('./pwa/icon-512.png');
+    expect(sw).toContain('./pwa/icon-maskable-192.png');
+    expect(sw).toContain('./pwa/icon-maskable-512.png');
     expect(sw).toContain('./pwa/apple-touch-icon.png');
   });
 

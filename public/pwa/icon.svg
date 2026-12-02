@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="kata圍棋">
   <!--
-    主畫面圖示採滿版棋盤（幾乎無外框留白），避免 iOS／Android 上視覺比其他 App 小。
-    黑白子與勝率曲線仍落在 maskable 安全區（中央約 80%）內。
+    purpose: any（Mac／Windows 安裝圖示、瀏覽器 favicon、iPhone apple-touch 同源）。
+    滿版棋盤無額外留白，避免被誤標 maskable 後再套安全區而顯得偏小。
+    Android Adaptive Icon 請改用 icon-maskable.svg。
   -->
   <defs>
     <linearGradient id="board" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">

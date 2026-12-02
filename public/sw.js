@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'web-katrain-v3';
+const CACHE_VERSION = 'web-katrain-v4';
 const APP_SHELL_CACHE = `${CACHE_VERSION}:shell`;
 /**
  * Where an update installs, until it activates.
@@ -22,6 +22,9 @@ const PRECACHE_URLS = [
   './pwa/icon.svg',
   './pwa/icon-192.png',
   './pwa/icon-512.png',
+  './pwa/icon-maskable.svg',
+  './pwa/icon-maskable-192.png',
+  './pwa/icon-maskable-512.png',
   './pwa/apple-touch-icon.png',
   // The manifest's screenshots are not here on purpose. They are 504KB of the
   // install dialog's rich preview and of the social card in index.html -- shown
