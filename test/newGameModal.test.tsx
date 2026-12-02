@@ -75,6 +75,7 @@ function renderModal(args: {
   boardSize?: BoardSize;
   setupPosition?: SetupPositionValues;
   teachModeOn?: boolean;
+  appLocale?: 'en' | 'zh-TW';
 } = {}): string {
   return renderToStaticMarkup(
     <NewGameModal
@@ -89,6 +90,7 @@ function renderModal(args: {
       defaultTimerConfig={args.timer ?? { mode: 'none', mainTimeMinutes: 0, byoLengthSeconds: 30, byoPeriods: 5 }}
       defaultSetupPosition={args.setupPosition ?? { enabled: false, untilMove: 100, targetAdvantage: 20 }}
       teachModeOn={args.teachModeOn ?? false}
+      appLocaleOverride={args.appLocale ?? 'en'}
     />
   );
 }
@@ -198,7 +200,7 @@ describe('NewGameModal', () => {
       ['new-game-komi', 'Komi'],
       ['new-game-handicap', 'Handicap Stones'],
       ['new-game-time-system', 'Time system'],
-      ['new-game-main-time', 'Main time (min)'],
+      ['new-game-main-time', 'Main Time (min)'],
       ['new-game-byo-yomi', 'Byo-yomi (sec)'],
       ['new-game-byo-periods', 'Periods'],
       ['new-game-opponent', 'Play against'],

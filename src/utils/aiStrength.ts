@@ -181,10 +181,18 @@ export const estimateAiRank = (
 };
 
 /** One line for the settings panel. */
-export const describeAiStrength = (estimate: AiStrengthEstimate): string => {
-  if (estimate.imitates && estimate.label) return `Plays like a ${estimate.label} player, from KataGo's human network.`;
-  if (!estimate.label) return 'No calibrated strength for this style.';
+export const describeAiStrength = (estimate: AiStrengthEstimate, lang: 'zh-TW' | 'en' = 'en'): string => {
+  const isZh = lang === 'zh-TW';
+  if (estimate.imitates) {
+    const profileLabel = describeHumanProfile(estimate.imitates, lang);
+    return isZh
+      ? `模仿 KataGo 人類網路中約 ${profileLabel} 的下法。`
+      : `Plays like a ${profileLabel} player, from KataGo's human network.`;
+  }
+  if (!estimate.label) {
+    return isZh ? '此風格尚無校準棋力。' : 'No calibrated strength for this style.';
+  }
   return estimate.calibrated
-    ? `Estimated strength: about ${estimate.label}.`
-    : `Estimated strength: ${estimate.label} (full strength).`;
+    ? (isZh ? `預估棋力：約 ${estimate.label}。` : `Estimated strength: about ${estimate.label}.`)
+    : (isZh ? `預估棋力：${estimate.label}（全力）。` : `Estimated strength: ${estimate.label} (full strength).`);
 };

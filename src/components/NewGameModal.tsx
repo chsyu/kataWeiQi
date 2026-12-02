@@ -6,7 +6,7 @@ import {
   clampSetupPositionMove,
   setupPositionSummary,
 } from '../utils/setupPosition';
-import { RULES_OPTIONS, rulesOf } from '../utils/goRules';
+import { RULES_OPTIONS } from '../utils/goRules';
 import { parseKomiInput } from '../utils/komiInput';
 import { describeAiStrength, estimateAiRank } from '../utils/aiStrength';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
@@ -23,6 +23,7 @@ import {
 } from '../utils/playerSetup';
 import { useGameStore } from '../store/gameStore';
 import { resolveUiLanguage } from '../utils/uiText';
+import { localizedRules, localizedRulesOf, tSettingsLabel } from '../utils/settingsLocale';
 
 export type GameInfoValues = {
   blackName: string;
@@ -120,6 +121,8 @@ interface NewGameModalProps {
   defaultAiConfig: AiConfigValues;
   defaultTimerConfig: TimerConfigValues;
   defaultSetupPosition: SetupPositionValues;
+  /** 測試或外層可選覆寫語系（預設自動讀取 store.settings.appLocale） */
+  appLocaleOverride?: GameSettings['appLocale'];
 }
 
 const AI_DEFAULT_NAME = 'KataGo';
@@ -136,9 +139,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   defaultTimerConfig,
   defaultSetupPosition,
   teachModeOn,
+  appLocaleOverride,
 }) => {
   const appLocale = useGameStore((state) => state.settings.appLocale);
-  const isEn = resolveUiLanguage(appLocale) === 'en';
+  const uiLang = resolveUiLanguage(appLocaleOverride ?? appLocale);
+  const isEn = uiLang === 'en';
+  const isZh = !isEn;
   useEscapeToClose(onClose);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>();
   // Held as typed: a number state turned a cleared field into 0, which is a
@@ -223,8 +229,8 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-new-game-board-and-rules="true">
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2">
-                <label htmlFor="new-game-board-size" className="text-[var(--ui-text-muted)] text-sm font-medium">Board Size</label>
-                <span className="text-xs ui-text-faint">棋盤大小</span>
+                <label htmlFor="new-game-board-size" className="text-[var(--ui-text-muted)] text-sm font-medium">{isZh ? '棋盤大小' : 'Board Size'}</label>
+                {isEn ? <span className="text-xs ui-text-faint">棋盤大小</span> : null}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {([9, 13, 19] as BoardSize[]).map((size) => (
@@ -257,8 +263,8 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             </div>
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2">
-                <label htmlFor="new-game-rules" className="text-[var(--ui-text-muted)] text-sm font-medium">Rules</label>
-                <span className="text-xs ui-text-faint">規則</span>
+                <label htmlFor="new-game-rules" className="text-[var(--ui-text-muted)] text-sm font-medium">{isZh ? '對局規則' : 'Rules'}</label>
+                {isEn ? <span className="text-xs ui-text-faint">規則</span> : null}
               </div>
               <select
                 id="new-game-rules"
@@ -268,19 +274,19 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               >
                 {RULES_OPTIONS.map((option) => (
                   <option key={option.id} value={option.id}>
-                    {option.label}
+                    {localizedRules(option, uiLang).label}
                   </option>
                 ))}
               </select>
-              <p className="text-xs ui-text-faint">{rulesOf(rules).summary}</p>
+              <p className="text-xs ui-text-faint">{localizedRulesOf(rules, uiLang).summary}</p>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3" data-new-game-komi-and-handicap="true">
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2">
-                <label htmlFor="new-game-komi" className="text-[var(--ui-text-muted)] text-sm font-medium">Komi</label>
-                <span className="text-xs ui-text-faint">貼目</span>
+                <label htmlFor="new-game-komi" className="text-[var(--ui-text-muted)] text-sm font-medium">{isZh ? '貼目' : 'Komi'}</label>
+                {isEn ? <span className="text-xs ui-text-faint">貼目</span> : null}
               </div>
               <input
                 id="new-game-komi"
@@ -315,14 +321,14 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               </div>
               {komi === null && (
                 <div id="new-game-komi-error" className="text-[0.6875rem] text-[var(--ui-danger)]">
-                  Enter a komi, such as 6.5.
+                  {isZh ? '請輸入貼目，例如 6.5。' : 'Enter a komi, such as 6.5.'}
                 </div>
               )}
             </div>
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2">
-                <label htmlFor="new-game-handicap" className="text-[var(--ui-text-muted)] text-sm font-medium">Handicap Stones</label>
-                <span className="text-xs ui-text-faint">讓子</span>
+                <label htmlFor="new-game-handicap" className="text-[var(--ui-text-muted)] text-sm font-medium">{isZh ? '讓子數' : 'Handicap Stones'}</label>
+                {isEn ? <span className="text-xs ui-text-faint">讓子</span> : null}
               </div>
               <DraftNumberInput
                 id="new-game-handicap"
@@ -529,7 +535,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1 col-span-2">
-                <label htmlFor="new-game-opponent" className="text-[var(--ui-text-muted)] text-sm">Play against</label>
+                <label htmlFor="new-game-opponent" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '對戰對象' : 'Play against'}</label>
                 <select
                   id="new-game-opponent"
                   value={aiConfig.opponent}
@@ -636,7 +642,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     <option value="influence">Influence</option>
                   </select>
                   <p className="text-xs ui-text-faint" data-new-game-ai-strength={aiStrength.label ?? 'none'}>
-                    {describeAiStrength(aiStrength)}
+                    {describeAiStrength(aiStrength, uiLang)}
                   </p>
                 </div>
                 {aiConfig.aiStrategy === 'human' && (
@@ -650,7 +656,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     >
                       {KATAGO_HUMAN_PROFILES.map((profile) => (
                         <option key={profile} value={profile}>
-                          {describeHumanProfile(profile)}
+                          {describeHumanProfile(profile, uiLang)}
                         </option>
                       ))}
                     </select>
@@ -1171,15 +1177,15 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                   }}
                   className="w-full ui-input text-[var(--ui-text)] rounded px-2 py-2 text-sm border"
                 >
-                  <option value="none">No timer</option>
-                  <option value="byo-yomi">Byo-yomi (Japanese)</option>
+                  <option value="none">{isZh ? '不計時' : 'No timer'}</option>
+                  <option value="byo-yomi">{isZh ? '讀秒（日本）' : 'Byo-yomi (Japanese)'}</option>
                 </select>
               </div>
               {timerConfig.mode === 'byo-yomi' && (
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label htmlFor="new-game-main-time" className="text-[var(--ui-text-muted)] text-sm">Main time (min)</label>
+                      <label htmlFor="new-game-main-time" className="text-[var(--ui-text-muted)] text-sm">{tSettingsLabel('Main Time (min)', uiLang)}</label>
                       <DraftNumberInput
                         id="new-game-main-time"
                         min={0}
@@ -1194,7 +1200,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label htmlFor="new-game-byo-yomi" className="text-[var(--ui-text-muted)] text-sm">Byo-yomi (sec)</label>
+                      <label htmlFor="new-game-byo-yomi" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '讀秒時長（秒）' : 'Byo-yomi (sec)'}</label>
                       <DraftNumberInput
                         id="new-game-byo-yomi"
                         min={1}
@@ -1209,7 +1215,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label htmlFor="new-game-byo-periods" className="text-[var(--ui-text-muted)] text-sm">Periods</label>
+                      <label htmlFor="new-game-byo-periods" className="text-[var(--ui-text-muted)] text-sm">{isZh ? '讀秒次數' : 'Periods'}</label>
                       <DraftNumberInput
                         id="new-game-byo-periods"
                         min={1}
@@ -1225,7 +1231,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     </div>
                   </div>
                   <div className="text-xs ui-text-faint">
-                    Main time then {timerConfig.byoPeriods} periods of {timerConfig.byoLengthSeconds} seconds.
+                    {isZh
+                      ? `先基本時間，再進入 ${timerConfig.byoPeriods} 次、每次 ${timerConfig.byoLengthSeconds} 秒的讀秒。`
+                      : `Main time then ${timerConfig.byoPeriods} periods of ${timerConfig.byoLengthSeconds} seconds.`}
                   </div>
                 </>
               )}
@@ -1234,7 +1242,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           <div className="new-game-setup-position space-y-3 border-t border-[var(--ui-border)] pt-3">
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="new-game-setup-position" className="text-sm font-semibold text-[var(--ui-text)]">
-                Start from a generated position
+                {isZh ? '從產生的盤面開始' : 'Start from a generated position'}
               </label>
               <input
                 id="new-game-setup-position"

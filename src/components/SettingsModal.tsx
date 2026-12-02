@@ -17,13 +17,12 @@ import {
 } from '../engine/katago/modelDefaults';
 import { KATAGO_HUMAN_PROFILES } from '../engine/katago/searchParams';
 import { describeHumanProfile } from '../utils/humanProfileLabel';
-import { isLegacyGameEncoding, LEGACY_GAME_ENCODINGS } from '../utils/gameRecordImport';
+import { isLegacyGameEncoding } from '../utils/gameRecordImport';
 import { publicUrl } from '../utils/publicUrl';
 import { preferredScrollBehavior } from '../utils/mediaQuery';
 import { BOARD_THEME_OPTIONS, getBoardTheme } from '../utils/boardThemes';
 import { getEngineModelLabel } from '../utils/engineLabel';
-import { UI_THEME_OPTIONS } from '../utils/uiThemes';
-import { RULES_OPTIONS, rulesOf } from '../utils/goRules';
+import { RULES_OPTIONS } from '../utils/goRules';
 import { describeAiStrength, estimateAiRank } from '../utils/aiStrength';
 import {
   HANDICAP_PDA_LIMIT,
@@ -37,11 +36,22 @@ import { getUiText, resolveUiLanguage } from '../utils/uiText';
 import { BOARD_SIZES, getMaxHandicap } from '../utils/boardSize';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
 import { SETTINGS_TAB_LABELS, searchAvailableSettings, type SettingsSearchEntry } from '../utils/settingsSearch';
+import {
+  SETTINGS_HELP_ZH,
+  getLegacyGameEncodingsLocalized,
+  getPolicyHeatmapMetricSelectOptionsLocalized,
+  getTopMoveMetricSelectOptionsLocalized,
+  getUiDensityOptionsLocalized,
+  getUiThemeOptionsLocalized,
+  localizeBoardThemeText,
+  localizedRules,
+  localizedRulesOf,
+  tSettingsLabel,
+} from '../utils/settingsLocale';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
-import { POLICY_HEATMAP_METRIC_SELECT_OPTIONS, TOP_MOVE_METRIC_SELECT_OPTIONS } from '../utils/topMoveMetric';
 import {
     clearUploadedModelUrl,
     createUploadedModelUrl,
@@ -354,11 +364,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             : 'border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]',
     ].join(' ');
 
-    const UI_DENSITY_OPTIONS: Array<{ value: GameSettings['uiDensity']; label: string; description: string }> = [
-        { value: 'compact', label: 'Compact', description: 'Tighter bars and smaller controls.' },
-        { value: 'comfortable', label: 'Comfortable', description: 'Balanced sizing for most screens.' },
-        { value: 'large', label: 'Large', description: 'Roomier controls and text.' },
-    ];
+    const UI_THEME_OPTIONS = getUiThemeOptionsLocalized(uiLang);
+    const UI_DENSITY_OPTIONS = getUiDensityOptionsLocalized(uiLang);
+    const LEGACY_GAME_ENCODING_OPTIONS = getLegacyGameEncodingsLocalized(uiLang);
+    const TOP_MOVE_METRIC_OPTIONS = getTopMoveMetricSelectOptionsLocalized(uiLang);
+    const POLICY_HEATMAP_OPTIONS = getPolicyHeatmapMetricSelectOptionsLocalized(uiLang);
     const uiThemeMeta = UI_THEME_OPTIONS.find((theme) => theme.value === settings.uiTheme);
     const uiDensityMeta = UI_DENSITY_OPTIONS.find((density) => density.value === settings.uiDensity);
     const appLocaleMeta = APP_LOCALE_OPTIONS.find((locale) => locale.value === settings.appLocale);
@@ -422,8 +432,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     };
     const maxHandicap = getMaxHandicap(settings.defaultBoardSize);
     const boardThemeChoices = React.useMemo(
-        () => BOARD_THEME_OPTIONS.map((theme) => ({ ...theme, config: getBoardTheme(theme.value) })),
-        []
+        () => BOARD_THEME_OPTIONS.map((theme) => {
+            const config = getBoardTheme(theme.value);
+            const localized = localizeBoardThemeText(theme.value, theme.label, config.description ?? '', uiLang);
+            return {
+                ...theme,
+                label: localized.name,
+                config: { ...config, description: localized.description },
+            };
+        }),
+        [uiLang],
     );
     const focusBoardThemeChoice = (value: GameSettings['boardTheme']) => {
         window.requestAnimationFrame(() => {
@@ -646,7 +664,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                             }}
                         />
                         {settingsQuery.trim() !== '' && (
-                            <ul id="settings-search-results" className="settings-search-results" role="listbox" aria-label="Search results">
+                            <ul id="settings-search-results" className="settings-search-results" role="listbox" aria-label={isZh ? '搜尋結果' : 'Search results'}>
                                 {settingsResults.length === 0 ? (
                                     <li className="settings-search-empty wrap-anywhere" data-search-empty="true">{uiSettings.searchEmpty(settingsQuery.trim())}</li>
                                 ) : (
@@ -663,8 +681,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 }}
                                                 onClick={() => goToSetting(entry)}
                                             >
-                                                <span className="settings-search-result-label">{entry.label}</span>
-                                                <span className="settings-search-result-tab">{SETTINGS_TAB_LABELS[entry.tab]}</span>
+                                                <span className="settings-search-result-label">{tSettingsLabel(entry.label, uiLang)}</span>
+                                                <span className="settings-search-result-tab">
+                                                    {isZh
+                                                        ? ({ general: '一般', analysis: '分析', ai: 'AI', shortcuts: '快捷鍵' } as const)[entry.tab]
+                                                        : SETTINGS_TAB_LABELS[entry.tab]}
+                                                </span>
                                             </button>
                                         </li>
                                     ))
@@ -832,7 +854,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             role="radio"
                                                             aria-checked={selected}
                                                             tabIndex={selected ? 0 : -1}
-                                                            aria-label={`Board theme ${theme.label}`}
+                                                            aria-label={isZh ? `棋盤主題：${theme.label}` : `Board theme ${theme.label}`}
                                                             data-board-theme-choice={theme.value}
                                                             onClick={() => updateSettings({ boardTheme: theme.value })}
                                                             onKeyDown={(event) => handleBoardThemeChoiceKeyDown(event, theme.value)}
@@ -1005,7 +1027,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-timer-sound" className={labelClass}>Timer Sound</label>
+                                            <label htmlFor="settings-timer-sound" className={labelClass}>{tSettingsLabel('Timer Sound', uiLang)}</label>
                                             <input
                                                 id="settings-timer-sound"
                                                 type="checkbox"
@@ -1017,7 +1039,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-main-time" className="text-[var(--ui-text-muted)] block text-sm">Main Time (min)</label>
+                                                <label htmlFor="settings-main-time" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Main Time (min)', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-main-time"
                                                     min={0}
@@ -1029,7 +1051,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-byo-length" className="text-[var(--ui-text-muted)] block text-sm">Byo Length (sec)</label>
+                                                <label htmlFor="settings-byo-length" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Byo Length (sec)', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-byo-length"
                                                     min={1}
@@ -1041,7 +1063,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-byo-periods" className="text-[var(--ui-text-muted)] block text-sm">Byo Periods</label>
+                                                <label htmlFor="settings-byo-periods" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Byo Periods', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-byo-periods"
                                                     min={1}
@@ -1053,7 +1075,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-minimal-use" className="text-[var(--ui-text-muted)] block text-sm">Minimal Use (sec)</label>
+                                                <label htmlFor="settings-minimal-use" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Minimal Use (sec)', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-minimal-use"
                                                     min={0}
@@ -1066,19 +1088,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <p className={subtextClass}>
-                                            KaTrain-style clock (main time, then byo-yomi periods). Timer runs only in Play mode and only for human turns.
+                                            {isZh
+                                                ? SETTINGS_HELP_ZH.timerClock
+                                                : 'KaTrain-style clock (main time, then byo-yomi periods). Timer runs only in Play mode and only for human turns.'}
                                         </p>
                                     </div>
                                 </div>  
 
                                 <div className={sectionClass}>
-                                    <h3 className={sectionTitleClass}>Input</h3>
+                                    <h3 className={sectionTitleClass}>{tSettingsLabel('Input', uiLang)}</h3>
                                     <div className="mt-4 space-y-4">
                                         <div className={rowClass}>
                                             <div>
-                                                <label htmlFor="settings-gamepad-navigation" className={labelClass}>Gamepad Navigation</label>
+                                                <label htmlFor="settings-gamepad-navigation" className={labelClass}>{tSettingsLabel('Gamepad Navigation', uiLang)}</label>
                                                 <p className={subtextClass}>
-                                                    Controller input for review navigation.
+                                                    {isZh ? SETTINGS_HELP_ZH.gamepad : 'Controller input for review navigation.'}
                                                 </p>
                                             </div>
                                             <input
@@ -1091,9 +1115,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
                                         <div className={rowClass}>
                                             <div>
-                                                <label htmlFor="settings-touch-haptics" className={labelClass}>Touch Haptics</label>
+                                                <label htmlFor="settings-touch-haptics" className={labelClass}>{tSettingsLabel('Touch Haptics', uiLang)}</label>
                                                 <p className={subtextClass}>
-                                                    Short vibration on confirmed touch moves and swipe navigation.
+                                                    {isZh ? SETTINGS_HELP_ZH.haptics : 'Short vibration on confirmed touch moves and swipe navigation.'}
                                                 </p>
                                             </div>
                                             <input
@@ -1128,10 +1152,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
 
                                 {/* Rules Section */}  
                                 <div className={sectionClass}>  
-                                    <h3 className={sectionTitleClass}>Rules</h3>  
+                                    <h3 className={sectionTitleClass}>{isZh ? '規則與載入' : 'Rules'}</h3>  
                                     <div className="mt-4 space-y-4">
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-load-sgf-rewind" className={labelClass}>Load SGF Rewind</label>
+                                            <label htmlFor="settings-load-sgf-rewind" className={labelClass}>{tSettingsLabel('Load SGF Rewind', uiLang)}</label>
                                             <input
                                                 id="settings-load-sgf-rewind"
                                                 type="checkbox"
@@ -1142,7 +1166,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         </div>
 
                                         <div className={rowClass}>
-                                            <label htmlFor="settings-load-sgf-fast-analysis" className={labelClass}>Load SGF Fast Analysis</label>
+                                            <label htmlFor="settings-load-sgf-fast-analysis" className={labelClass}>{tSettingsLabel('Load SGF Fast Analysis', uiLang)}</label>
                                             <input
                                                 id="settings-load-sgf-fast-analysis"
                                                 type="checkbox"
@@ -1152,11 +1176,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             />
                                         </div>
                                         <p className={subtextClass}>
-                                            KaTrain-style: runs a fast engine review on load (uses “Fast Visits”) so graphs/points lost fill in quickly.
+                                            {isZh
+                                                ? SETTINGS_HELP_ZH.loadFastAnalysis
+                                                : 'KaTrain-style: runs a fast engine review on load (uses “Fast Visits”) so graphs/points lost fill in quickly.'}
                                         </p>
 
                                         <div className="space-y-2 min-w-0">
-                                            <label htmlFor="settings-legacy-game-encoding" className={labelClass}>GIB / NGF encoding</label>
+                                            <label htmlFor="settings-legacy-game-encoding" className={labelClass}>{tSettingsLabel('GIB / NGF encoding', uiLang)}</label>
                                             <select
                                                 id="settings-legacy-game-encoding"
                                                 value={settings.legacyGameEncoding}
@@ -1166,17 +1192,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 aria-describedby="settings-legacy-game-encoding-help"
                                                 className={`${selectClass} w-full min-w-0 max-w-full`}
                                             >
-                                                {LEGACY_GAME_ENCODINGS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                                                {LEGACY_GAME_ENCODING_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                                             </select>
                                             <p id="settings-legacy-game-encoding-help" className={subtextClass}>
-                                                Auto tries UTF-8, then Korean. If names look wrong, choose the file’s language and import again.
-                                                GIB and NGF records are saved as SGF. SGF files use their own encoding.
+                                                {isZh
+                                                    ? SETTINGS_HELP_ZH.legacyEncoding
+                                                    : 'Auto tries UTF-8, then Korean. If names look wrong, choose the file’s language and import again. GIB and NGF records are saved as SGF. SGF files use their own encoding.'}
                                             </p>
                                         </div>
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-pv-animation-time" className="text-[var(--ui-text-muted)] block text-sm">PV Animation Time (sec)</label>
+                                                <label htmlFor="settings-pv-animation-time" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('PV Animation Time (sec)', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-pv-animation-time"
                                                     min={0}
@@ -1189,11 +1216,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     }
                                                     className={inputClass}
                                                 />
-                                                <p className={subtextClass}>KaTrain-style PV animation speed (0 disables animation).</p>
+                                                <p className={subtextClass}>
+                                                    {isZh
+                                                        ? SETTINGS_HELP_ZH.pvAnimTime
+                                                        : 'KaTrain-style PV animation speed (0 disables animation).'}
+                                                </p>
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-pv-animation-moves" className="text-[var(--ui-text-muted)] block text-sm">PV Animation Moves</label>
+                                                <label htmlFor="settings-pv-animation-moves" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('PV Animation Moves', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-pv-animation-moves"
                                                     min={0}
@@ -1206,24 +1237,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     }
                                                     className={inputClass}
                                                 />
-                                                <p className={subtextClass}>How many moves of a variation to lay on the board (0 shows the whole sequence at once).</p>
+                                                <p className={subtextClass}>
+                                                    {isZh
+                                                        ? SETTINGS_HELP_ZH.pvAnimMoves
+                                                        : 'How many moves of a variation to lay on the board (0 shows the whole sequence at once).'}
+                                                </p>
                                             </div>
 
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-game-rules" className="text-[var(--ui-text-muted)] block text-sm">Rules</label>
+                                                <label htmlFor="settings-game-rules" className="text-[var(--ui-text-muted)] block text-sm">{isZh ? '對局規則' : 'Rules'}</label>
                                                 <select
                                                     id="settings-game-rules"
                                                     value={settings.gameRules}
                                                     onChange={(e) => updateSettings({ gameRules: e.target.value as GameSettings['gameRules'] })}
                                                     className={selectClass}
                                                 >
-                                                    {RULES_OPTIONS.map((option) => (
-                                                        <option key={option.id} value={option.id}>
-                                                            {option.id === 'japanese' ? `${option.label} (KaTrain default)` : option.label}
-                                                        </option>
-                                                    ))}
+                                                    {RULES_OPTIONS.map((option) => {
+                                                        const localized = localizedRules(option, uiLang);
+                                                        return (
+                                                            <option key={option.id} value={option.id}>
+                                                                {option.id === 'japanese'
+                                                                    ? (isZh ? `${localized.label}（KaTrain 預設）` : `${localized.label} (KaTrain default)`)
+                                                                    : localized.label}
+                                                            </option>
+                                                        );
+                                                    })}
                                                 </select>
-                                                <p className={subtextClass}>{rulesOf(settings.gameRules).summary}</p>
+                                                <p className={subtextClass}>{localizedRulesOf(settings.gameRules, uiLang).summary}</p>
                                             </div>
                                         </div>
                                     </div>  
@@ -1360,7 +1400,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         onChange={(e) => updateSettings({ trainerTopMovesShow: e.target.value as GameSettings['trainerTopMovesShow'] })}
                                                         className={selectClass}
                                                     >
-                                                        {TOP_MOVE_METRIC_SELECT_OPTIONS.map((o) => (
+                                                        {TOP_MOVE_METRIC_OPTIONS.map((o) => (
                                                             <option key={o.value} value={o.value}>
                                                                 {o.label}
                                                             </option>
@@ -1379,7 +1419,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         }
                                                         className={selectClass}
                                                     >
-                                                        {TOP_MOVE_METRIC_SELECT_OPTIONS.map((o) => (
+                                                        {TOP_MOVE_METRIC_OPTIONS.map((o) => (
                                                             <option key={o.value} value={o.value}>
                                                                 {o.label}
                                                             </option>
@@ -1396,7 +1436,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         onChange={(e) => updateSettings({ analysisPolicyMetric: e.target.value as GameSettings['analysisPolicyMetric'] })}
                                                         className={selectClass}
                                                     >
-                                                        {POLICY_HEATMAP_METRIC_SELECT_OPTIONS.map((o) => (
+                                                        {POLICY_HEATMAP_OPTIONS.map((o) => (
                                                             <option key={o.value} value={o.value}>
                                                                 {o.label}
                                                             </option>
@@ -1692,7 +1732,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         <span
                                             className="text-sm font-semibold text-[var(--ui-text)]"
                                             data-ai-strength={aiStrength.label ?? 'none'}
-                                            title={describeAiStrength(aiStrength)}
+                                            title={describeAiStrength(aiStrength, uiLang)}
                                         >
                                             {aiStrength.label ?? '—'}
                                         </span>
@@ -1700,7 +1740,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {/* A calibrated rank is already the row above; the sentence
                                         only adds something for full strength, imitation, or none. */}
                                     {(!aiStrength.calibrated || aiStrength.imitates || !aiStrength.label) && (
-                                        <p className={subtextClass}>{describeAiStrength(aiStrength)}</p>
+                                        <p className={subtextClass}>{describeAiStrength(aiStrength, uiLang)}</p>
                                     )}
 
                                     {settings.aiStrategy === 'handicap' && (
@@ -1814,7 +1854,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {(settings.aiStrategy === 'simple' || settings.aiStrategy === 'settle') && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-max-points-lost" className="text-[var(--ui-text-muted)] block text-sm">Max Pt Lost</label>
+                                                <label htmlFor="settings-ai-ownership-max-points-lost" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Max Pt Lost', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-max-points-lost"
                                                     min={0}
@@ -1825,7 +1865,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-settled-weight" className="text-[var(--ui-text-muted)] block text-sm">Settled Wt</label>
+                                                <label htmlFor="settings-ai-ownership-settled-weight" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Settled Wt', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-settled-weight"
                                                     min={0}
@@ -1836,7 +1876,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-opponent-factor" className="text-[var(--ui-text-muted)] block text-sm">Opp Fac</label>
+                                                <label htmlFor="settings-ai-ownership-opponent-factor" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Opp Fac', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-opponent-factor"
                                                     min={0}
@@ -1847,7 +1887,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-min-visits" className="text-[var(--ui-text-muted)] block text-sm">Min Visits</label>
+                                                <label htmlFor="settings-ai-ownership-min-visits" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Min Visits', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-min-visits"
                                                     min={0}
@@ -1858,7 +1898,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-attach-penalty" className="text-[var(--ui-text-muted)] block text-sm">Attach Pen</label>
+                                                <label htmlFor="settings-ai-ownership-attach-penalty" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Attach Pen', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-attach-penalty"
                                                     min={0}
@@ -1869,7 +1909,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-ownership-tenuki-penalty" className="text-[var(--ui-text-muted)] block text-sm">Tenuki Pen</label>
+                                                <label htmlFor="settings-ai-ownership-tenuki-penalty" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Tenuki Pen', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-ownership-tenuki-penalty"
                                                     min={0}
@@ -1880,14 +1920,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain {settings.aiStrategy}: uses per-move ownership (slower) to favor “settled” outcomes.
+                                                {isZh
+                                                    ? `KaTrain ${settings.aiStrategy}：依每手領地歸屬（較慢）偏好「安定」結果。`
+                                                    : `KaTrain ${settings.aiStrategy}: uses per-move ownership (slower) to favor “settled” outcomes.`}
                                             </div>
                                         </div>
                                     )}
 
                                     {settings.aiStrategy === 'policy' && (
                                         <div className="mt-3 space-y-1">
-                                            <label htmlFor="settings-ai-policy-opening-moves" className="text-[var(--ui-text-muted)] block text-sm">Opening Moves</label>
+                                            <label htmlFor="settings-ai-policy-opening-moves" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Opening Moves', uiLang)}</label>
                                             <DraftNumberInput
                                                 id="settings-ai-policy-opening-moves"
                                                 min={0}
@@ -1897,7 +1939,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className={inputClass}
                                             />
                                             <p className={subtextClass}>
-                                                For the first N moves, uses weighted policy sampling (KaTrain-like).
+                                                {isZh
+                                                    ? '前 N 手使用加權策略抽樣（KaTrain 風格）。'
+                                                    : 'For the first N moves, uses weighted policy sampling (KaTrain-like).'}
                                             </p>
                                         </div>
                                     )}
@@ -1905,7 +1949,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'weighted' && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-weighted-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-weighted-override" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Override', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-weighted-override"
                                                     min={0}
@@ -1917,7 +1961,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-weighted-weaken" className="text-[var(--ui-text-muted)] block text-sm">Weaken</label>
+                                                <label htmlFor="settings-ai-weighted-weaken" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Weaken', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-weighted-weaken"
                                                     min={0.01}
@@ -1928,7 +1972,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-weighted-lower" className="text-[var(--ui-text-muted)] block text-sm">Lower</label>
+                                                <label htmlFor="settings-ai-weighted-lower" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Lower', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-weighted-lower"
                                                     min={0}
@@ -1939,7 +1983,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                Samples moves with probability proportional to <span className="font-mono">policy^(1/weaken)</span> above <span className="font-mono">lower</span>, unless the top policy move exceeds <span className="font-mono">override</span>.
+                                                {isZh
+                                                    ? <>以與 <span className="font-mono">policy^(1/weaken)</span> 成比例的機率抽樣高於 <span className="font-mono">lower</span> 的著手；除非最高策略著手超過 <span className="font-mono">override</span>。</>
+                                                    : <>Samples moves with probability proportional to <span className="font-mono">policy^(1/weaken)</span> above <span className="font-mono">lower</span>, unless the top policy move exceeds <span className="font-mono">override</span>.</>}
                                             </div>
                                         </div>
                                     )}
@@ -1947,7 +1993,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'pick' && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-pick-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-pick-override" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Override', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-pick-override"
                                                     min={0}
@@ -1959,7 +2005,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-pick-n" className="text-[var(--ui-text-muted)] block text-sm">Pick N</label>
+                                                <label htmlFor="settings-ai-pick-n" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Pick N', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-pick-n"
                                                     min={0}
@@ -1970,7 +2016,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">Pick Frac</label>
+                                                <label htmlFor="settings-ai-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Pick Frac', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-pick-frac"
                                                     min={0}
@@ -1982,7 +2028,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain pick-based policy: sample <span className="font-mono">pick_frac*legal + pick_n</span> moves uniformly, then play the best policy among them.
+                                                {isZh
+                                                    ? <>KaTrain 抽取式策略：均勻抽取 <span className="font-mono">pick_frac×合法手 + pick_n</span> 手，再下其中策略最高者。</>
+                                                    : <>KaTrain pick-based policy: sample <span className="font-mono">pick_frac*legal + pick_n</span> moves uniformly, then play the best policy among them.</>}
                                             </div>
                                         </div>
                                     )}
@@ -1990,7 +2038,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'local' && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-local-override" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Override', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-override"
                                                     min={0}
@@ -2002,7 +2050,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-stddev" className="text-[var(--ui-text-muted)] block text-sm">Stddev</label>
+                                                <label htmlFor="settings-ai-local-stddev" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Stddev', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-stddev"
                                                     min={0.1}
@@ -2013,7 +2061,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-endgame" className="text-[var(--ui-text-muted)] block text-sm">Endgame</label>
+                                                <label htmlFor="settings-ai-local-endgame" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Endgame', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-endgame"
                                                     min={0}
@@ -2025,7 +2073,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-pick-n" className="text-[var(--ui-text-muted)] block text-sm">Pick N</label>
+                                                <label htmlFor="settings-ai-local-pick-n" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Pick N', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-pick-n"
                                                     min={0}
@@ -2036,7 +2084,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-local-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">Pick Frac</label>
+                                                <label htmlFor="settings-ai-local-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Pick Frac', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-local-pick-frac"
                                                     min={0}
@@ -2048,7 +2096,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain local: weights sampling by a Gaussian around the previous move (then picks the best policy among sampled moves).
+                                                {isZh
+                                                    ? 'KaTrain 局部：依上一手附近的高斯權重抽樣，再選其中策略最高者。'
+                                                    : 'KaTrain local: weights sampling by a Gaussian around the previous move (then picks the best policy among sampled moves).'}
                                             </div>
                                         </div>
                                     )}
@@ -2056,7 +2106,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {settings.aiStrategy === 'tenuki' && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-tenuki-override" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Override', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-override"
                                                     min={0}
@@ -2068,7 +2118,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-stddev" className="text-[var(--ui-text-muted)] block text-sm">Stddev</label>
+                                                <label htmlFor="settings-ai-tenuki-stddev" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Stddev', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-stddev"
                                                     min={0.1}
@@ -2079,7 +2129,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-endgame" className="text-[var(--ui-text-muted)] block text-sm">Endgame</label>
+                                                <label htmlFor="settings-ai-tenuki-endgame" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Endgame', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-endgame"
                                                     min={0}
@@ -2091,7 +2141,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-pick-n" className="text-[var(--ui-text-muted)] block text-sm">Pick N</label>
+                                                <label htmlFor="settings-ai-tenuki-pick-n" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Pick N', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-pick-n"
                                                     min={0}
@@ -2102,7 +2152,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-tenuki-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">Pick Frac</label>
+                                                <label htmlFor="settings-ai-tenuki-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Pick Frac', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-tenuki-pick-frac"
                                                     min={0}
@@ -2114,7 +2164,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain tenuki: weights sampling by <span className="font-mono">1 - Gaussian</span> around the previous move (prefers far away).
+                                                {isZh
+                                                    ? <>KaTrain 脫先：以 <span className="font-mono">1 − Gaussian</span> 權重抽樣（偏好遠離上一手）。</>
+                                                    : <>KaTrain tenuki: weights sampling by <span className="font-mono">1 - Gaussian</span> around the previous move (prefers far away).</>}
                                             </div>
                                         </div>
                                     )}
@@ -2122,7 +2174,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                     {(settings.aiStrategy === 'influence' || settings.aiStrategy === 'territory') && (
                                         <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-override" className="text-[var(--ui-text-muted)] block text-sm">Override</label>
+                                                <label htmlFor="settings-ai-edge-override" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Override', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-override"
                                                     min={0}
@@ -2137,7 +2189,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-threshold" className="text-[var(--ui-text-muted)] block text-sm">Threshold</label>
+                                                <label htmlFor="settings-ai-edge-threshold" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Threshold', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-threshold"
                                                     min={0}
@@ -2151,7 +2203,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-line-weight" className="text-[var(--ui-text-muted)] block text-sm">Line Wt</label>
+                                                <label htmlFor="settings-ai-edge-line-weight" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Line Wt', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-line-weight"
                                                     min={0}
@@ -2165,7 +2217,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-pick-n" className="text-[var(--ui-text-muted)] block text-sm">Pick N</label>
+                                                <label htmlFor="settings-ai-edge-pick-n" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Pick N', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-pick-n"
                                                     min={0}
@@ -2179,7 +2231,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">Pick Frac</label>
+                                                <label htmlFor="settings-ai-edge-pick-frac" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Pick Frac', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-pick-frac"
                                                     min={0}
@@ -2194,7 +2246,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <label htmlFor="settings-ai-edge-endgame" className="text-[var(--ui-text-muted)] block text-sm">Endgame</label>
+                                                <label htmlFor="settings-ai-edge-endgame" className="text-[var(--ui-text-muted)] block text-sm">{tSettingsLabel('Endgame', uiLang)}</label>
                                                 <DraftNumberInput
                                                     id="settings-ai-edge-endgame"
                                                     min={0}
@@ -2209,7 +2261,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </div>
                                             <div className={`col-span-1 sm:col-span-2 lg:col-span-3 ${subtextClass}`}>
-                                                KaTrain {settings.aiStrategy}: distance-from-edge weights with <span className="font-mono">threshold</span> and <span className="font-mono">line_weight</span>.
+                                                {isZh
+                                                    ? <>KaTrain {settings.aiStrategy}：依離邊距離權重，參數為 <span className="font-mono">threshold</span> 與 <span className="font-mono">line_weight</span>。</>
+                                                    : <>KaTrain {settings.aiStrategy}: distance-from-edge weights with <span className="font-mono">threshold</span> and <span className="font-mono">line_weight</span>.</>}
                                             </div>
                                         </div>
                                     )}
@@ -2250,7 +2304,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     >
                                                         {KATAGO_HUMAN_PROFILES.map((profile) => (
                                                             <option key={profile} value={profile}>
-                                                                {describeHumanProfile(profile)}
+                                                                {describeHumanProfile(profile, uiLang)}
                                                             </option>
                                                         ))}
                                                     </select>
@@ -2397,7 +2451,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         />
                                         <p className={subtextClass}>
                                             {isZh ? (
-                                                <>可使用 <span className="font-mono">{publicUrl('models/')}</span> 下的本機路徑，或支援 CORS 的完整網址。</>
+                                                <>請使用 <span className="font-mono">{publicUrl('models/')}</span> 下的本機路徑，或可允許 CORS 的完整網址。</>
                                             ) : (
                                                 <>Use a local path under <span className="font-mono">{publicUrl('models/')}</span> or a full URL (must allow CORS).</>
                                             )}
@@ -2652,7 +2706,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                     ) : null}
                                                                 </span>
                                                                 <span className="mt-1 block text-xs ui-text-muted">
-                                                                    {available ? option.description : option.unavailableDescription ?? 'Unavailable'}
+                                                                    {available ? option.description : option.unavailableDescription ?? (isZh ? '無法使用' : 'Unavailable')}
                                                                 </span>
                                                             </span>
                                                             {active ? (

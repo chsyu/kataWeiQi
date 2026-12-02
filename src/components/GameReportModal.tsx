@@ -45,6 +45,7 @@ import { getCurrentLineNodes } from '../utils/branchNavigation';
 import { NO_VALUE } from '../utils/analysisSummary';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
 import { getGameReportText } from '../utils/gameReportText';
+import { resolveUiLanguage } from '../utils/uiText';
 import { GameReportKatrainView } from './GameReportKatrainView';
 
 interface GameReportModalProps {
@@ -211,7 +212,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
     shallow
   );
   const reportText = getGameReportText(appLocale);
-  const humanProfileLabel = describeHumanProfile(humanSlProfile);
+  const humanProfileLabel = describeHumanProfile(humanSlProfile, resolveUiLanguage(appLocale));
   const hasMoveTimes = useMemo(
     () => hasMoveTimeData(computeMoveTimes(getCurrentLineNodes(currentNode, activeBranchChildIds), rootNode.properties)),
     [activeBranchChildIds, currentNode, rootNode.properties]

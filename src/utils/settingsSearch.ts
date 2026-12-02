@@ -56,6 +56,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: 'settings-minimal-use', tab: 'general', label: "Minimal Use (sec)" },
   { id: 'settings-gamepad-navigation', tab: 'general', label: "Gamepad Navigation" },
   { id: 'settings-touch-haptics', tab: 'general', label: "Touch Haptics" },
+  { id: 'settings-touch-move-confirm', tab: 'general', label: 'Confirm Touch Moves', keywords: ['防誤觸', '二次確認', 'touch confirm'] },
   { id: 'settings-legacy-game-encoding', tab: 'general', label: 'GIB / NGF encoding' },
   { id: 'settings-load-sgf-rewind', tab: 'general', label: "Load SGF Rewind" },
   { id: 'settings-load-sgf-fast-analysis', tab: 'general', label: "Load SGF Fast Analysis" },
@@ -165,7 +166,10 @@ export function isSettingAvailable(entry: SettingsSearchEntry, aiStrategy: GameS
 }
 
 const normalize = (value: string) =>
-  applySearchDialect(value.toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim();
+  applySearchDialect(value.toLowerCase())
+    // Keep CJK so Traditional Chinese keywords remain searchable.
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ')
+    .trim();
 
 /**
  * Settings matching `query`, best first.

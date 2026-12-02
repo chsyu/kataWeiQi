@@ -99,7 +99,7 @@ describe('SettingsModal', () => {
     expect(html).not.toContain('English (English)');
     expect(html).toContain('Japanese (日本語)');
     expect(html).toContain('data-settings-locale="true"');
-    expect(html).toContain('Traditional clamshell and slate stones');
+    expect(html).toContain('傳統貝殼白與板岩黑棋子');
     expect(html).toContain('id="settings-board-theme-label"');
     expect(html).toContain('id="settings-board-theme"');
     expect(html).toContain('aria-labelledby="settings-board-theme-label"');
@@ -181,7 +181,7 @@ describe('SettingsModal', () => {
       expect(source).toContain(`htmlFor={\`${id}-${'${i}'}\`}`);
       expect(source).toContain(`id={\`${id}-${'${i}'}\`}`);
     });
-    expect(source).toContain('<span className="sr-only"> row {i + 1}</span>');
+    expect(source).toContain("isZh ? `第 ${i + 1} 列` : `row ${i + 1}`");
   });
 
   it('binds AI and engine settings labels to their controls', () => {
@@ -240,13 +240,13 @@ describe('SettingsModal', () => {
     });
 
     expect(source).not.toContain('aria-label="Fast review visits"');
-    expect(source).toContain('<div className="text-xs text-[var(--ui-text-faint)]">Upload weights (.bin.gz)</div>');
-    expect(source).toContain('Official model downloads');
+    expect(source).toContain("isZh ? '上傳權重檔（.bin.gz）' : 'Upload weights (.bin.gz)'");
+    expect(source).toContain("isZh ? '官方模型下載清單' : 'Official model downloads'");
     expect(source).toContain('aria-expanded={officialModelsOpen}');
     // Declared only while open: the region is unmounted when collapsed, and a
     // reference to an element that is not there is worse than none at all.
     expect(source).toContain("aria-controls={officialModelsOpen ? 'settings-official-models' : undefined}");
-    expect(source).toContain('Advanced engine tuning');
+    expect(source).toContain("isZh ? '進階引擎調校' : 'Advanced engine tuning'");
     expect(source).toContain('aria-expanded={advancedEngineOpen}');
     expect(source).toContain("aria-controls={advancedEngineOpen ? 'settings-advanced-engine' : undefined}");
     expect(source).toContain('ADVANCED_ENGINE_SETTING_IDS.has(entry.id)');
@@ -262,13 +262,13 @@ describe('SettingsModal', () => {
     expect(source).toContain('aria-disabled={!available}');
     expect(source).toContain('detectWebGpuAvailability');
     expect(source).toContain('isKataGoBackendAvailable(option.value, webGpuAvailability)');
-    expect(source).toContain("unavailableDescription: 'Not available in this browser'");
+    expect(source).toContain("unavailableDescription: isZh ? '此瀏覽器不支援' : 'Not available in this browser'");
     expect(source).toContain('if (!available) return;');
     expect(source).toContain('aria-labelledby="settings-katago-backend-label"');
     expect(source).toContain('data-settings-search-id="settings-katago-backend"');
     expect(source).not.toMatch(/<input[^>]*id="settings-katago-backend"/);
     expect(source).toContain('FaCheck aria-hidden="true"');
-    expect(source).toContain('fallback from <span className="font-mono">{requestedBackendLabel}</span>');
+    expect(source).toContain("{isZh ? '（由 ' : 'fallback from '}<span className=\"font-mono\">{requestedBackendLabel}</span>{isZh ? ' 降級）' : ''}");
     expect(source).toContain("event.key === 'ArrowRight'");
     expect(source).toContain("event.key === 'ArrowLeft'");
     expect(source).toContain('tabIndex={active ? 0 : -1}');
