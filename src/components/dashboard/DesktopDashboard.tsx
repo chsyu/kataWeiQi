@@ -358,7 +358,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     setHeroDismissed(true);
     writeLocalStorage(HERO_DISMISSED_KEY, 'true');
   }, []);
-  /** 重新顯示開始選單（清空永久關閉標記，並打開對局資訊列）。 */
+  /** 重新顯示開始選單（清空永久關閉標記，並打開模式選單列）。 */
   const restoreHero = useCallback(() => {
     removeLocalStorage(HERO_DISMISSED_KEY);
     setHeroDismissed(false);
@@ -765,7 +765,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                 <button
                   type="button"
                   className="iconbtn compact-start-close"
-                  title={isZh ? '暫時關閉（可從上方「對局資訊」再打開）' : 'Hide for now (reopen from Game info)'}
+                  title={isZh ? '暫時關閉（可從上方「模式選單」再打開）' : 'Hide for now (reopen from Mode menu)'}
                   aria-label={isZh ? '暫時關閉開始選單' : 'Hide get started'}
                   onClick={() => setGamestripOpen(false)}
                 >
@@ -837,13 +837,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
             <button
               type="button"
               className={`edge-toggle top${gamestripOpen ? ' open' : ''}`}
-              title={gamestripOpen ? (isZh ? '隱藏對局資訊' : 'Hide game info') : (isZh ? '顯示對局資訊' : 'Show game info')}
-              aria-label={isZh ? '對局資訊' : 'Game info'}
+              title={gamestripOpen ? (isZh ? '隱藏模式選單' : 'Hide mode menu') : (isZh ? '顯示模式選單' : 'Show mode menu')}
+              aria-label={isZh ? '模式選單' : 'Mode menu'}
               aria-expanded={gamestripOpen}
               onClick={() => setGamestripOpen((v) => !v)}
             >
               <Icon name={gamestripOpen ? 'chevU' : 'chevD'} size={13} />
-              {!gamestripOpen && <span className="edge-toggle-label">{isZh ? '對局資訊' : 'Game info'}</span>}
+              {!gamestripOpen && <span className="edge-toggle-label">{isZh ? '模式選單' : 'Mode menu'}</span>}
             </button>
             <div className="board-wrap">
               <div className="goban-frame">{board}</div>
@@ -1489,16 +1489,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           tabIndex={-1}
           data-dashboard-popover="true"
         >
-          {onLearning && (
-            <button type="button" className="menu-item" onClick={() => { closePop(); onLearning(); }}>
-              <Icon name="chart" size={14} /><span className="mi-label">{isZh ? '學習模式' : 'Learning mode'}</span>
-            </button>
-          )}
-          {onLessons && (
-            <button type="button" className="menu-item" onClick={() => { closePop(); onLessons(); }}>
-              <Icon name="book" size={14} /><span className="mi-label">{isZh ? '圍棋入門' : 'Learn Go'}</span>
-            </button>
-          )}
+          {/* 學習模式／圍棋入門屬功能操作，放在模式選單；? 選單只保留說明類項目。 */}
           {!showHero && totalMoves === 0 && !dirty && (
             <button
               type="button"

@@ -45,7 +45,7 @@ describe('dashboard toggles state their state once', () => {
   it('names the panel toggles for the panel and reports open/closed with aria-expanded', () => {
     for (const [en, zh, flag] of [
       ['Library', '棋譜庫', 'libraryOpen'],
-      ['Game info', '對局資訊', 'gamestripOpen'],
+      ['Mode menu', '模式選單', 'gamestripOpen'],
       ['Analysis', '分析面板', 'sidebarOpen'],
       ['Metrics', '數據列', 'commandbarOpen'],
     ] as const) {

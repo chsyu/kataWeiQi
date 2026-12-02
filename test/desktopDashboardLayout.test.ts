@@ -97,7 +97,7 @@ describe('desktop dashboard layout', () => {
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
     expect(dashboardSource).toContain("!sidebarOpen && <span className=\"edge-toggle-label\">{isZh ? '分析' : 'Analysis'}</span>}");
-    expect(dashboardSource).toContain("!gamestripOpen && <span className=\"edge-toggle-label\">{isZh ? '對局資訊' : 'Game info'}</span>}");
+    expect(dashboardSource).toContain("!gamestripOpen && <span className=\"edge-toggle-label\">{isZh ? '模式選單' : 'Mode menu'}</span>}");
     expect(dashboardSource).toContain("!commandbarOpen && <span className=\"edge-toggle-label\">{isZh ? '數據' : 'Metrics'}</span>}");
     expect(css).toContain('.wk-dashboard .edge-toggle.right:not(.open):has(.edge-toggle-label)');
     expect(css).toContain('.wk-dashboard .edge-toggle.top:not(.open):has(.edge-toggle-label)');
