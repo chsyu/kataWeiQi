@@ -313,21 +313,23 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       const node = stack.pop()!;
       if (node.note && node.note.trim()) {
         const move = node.move;
-        const label = move ? formatMoveLabel(move.x, move.y, node.gameState.board.length) : getNoMoveNodeLabel(node);
+        const label = move
+          ? formatMoveLabel(move.x, move.y, node.gameState.board.length)
+          : getNoMoveNodeLabel(node, isEn);
         const snippet = node.note.trim().split('\n')[0]!.slice(0, 60);
         out.push({ node, label, snippet });
       }
       for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]!);
     }
     return out;
-  }, [rootNode, treeVersion]);
+  }, [rootNode, treeVersion, isEn]);
 
   const currentPositionSummary = formatPositionSummary({
     move: currentNode.move,
     currentPlayer,
     moveNumber: currentMoveNumber,
     boardSize: currentNode.gameState.board.length,
-    positionLabel: getNoMoveNodeLabel(currentNode),
+    positionLabel: getNoMoveNodeLabel(currentNode, isEn),
   });
 
   const renderSection = (args: {
