@@ -64,14 +64,18 @@ const RIGHT_PANEL_SHORTCUT_IDS = [
 
 type RightPanelShortcutId = (typeof RIGHT_PANEL_SHORTCUT_IDS)[number];
 
-function getNoMoveNodeLabel(node: GameNode): string {
-  if (!node.parent) return 'Root';
-  if (isGameNodeStep(node)) return `Setup ${getCurrentLineMoveNumber(node)}`;
-  return 'Node';
+function getNoMoveNodeLabel(node: GameNode, isEn: boolean): string {
+  if (!node.parent) return isEn ? 'Root' : '根節點';
+  if (isGameNodeStep(node)) {
+    return isEn
+      ? `Setup ${getCurrentLineMoveNumber(node)}`
+      : `擺子 ${getCurrentLineMoveNumber(node)}`;
+  }
+  return isEn ? 'Node' : '節點';
 }
 
-function getNodeMoveNumberLabel(node: GameNode): string {
-  if (!node.parent) return 'Root';
+function getNodeMoveNumberLabel(node: GameNode, isEn: boolean): string {
+  if (!node.parent) return isEn ? 'Root' : '根';
   if (isGameNodeStep(node)) return String(getCurrentLineMoveNumber(node));
   return '-';
 }
@@ -731,9 +735,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                         {treeListNodes.map((node) => {
                           const move = node.move;
                           const isCurrent = node.id === currentNode.id;
-                          const label = move ? formatMoveLabel(move.x, move.y, node.gameState.board.length) : getNoMoveNodeLabel(node);
+                          const label = move
+                            ? formatMoveLabel(move.x, move.y, node.gameState.board.length)
+                            : getNoMoveNodeLabel(node, isEn);
                           const player = move ? playerToShort(move.player) : '—';
-                          const moveNumberLabel = getNodeMoveNumberLabel(node);
+                          const moveNumberLabel = getNodeMoveNumberLabel(node, isEn);
                           const hasNote = !!node.note?.trim();
                           const qualityMarker = getPrimaryMoveQualityMarker(node, mistakeThreshold);
                           const playerChipClass = !move
@@ -767,7 +773,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                 })
                               }
                               disabled={isInsertMode}
-                              title={isInsertMode ? 'Finish inserting before navigating.' : 'Jump to move'}
+                              title={
+                                isInsertMode
+                                  ? (isEn ? 'Finish inserting before navigating.' : '請先結束插入模式再導航。')
+                                  : (isEn ? 'Jump to move' : '跳至該手')
+                              }
                             >
                               {move ? (
                                 <>
@@ -787,11 +797,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                                 </>
                               ) : (
                                 <span className="text-xs font-medium">
-                                  {!node.parent ? 'Initial position' : label}
+                                  {!node.parent ? (isEn ? 'Initial position' : '初始局面') : label}
                                 </span>
                               )}
                               {hasNote && (
-                                <span className="ml-auto text-[0.5625rem] uppercase tracking-wide text-[var(--ui-warning)]">note</span>
+                                <span className="ml-auto text-[0.5625rem] uppercase tracking-wide text-[var(--ui-warning)]">
+                                  {isEn ? 'note' : '筆記'}
+                                </span>
                               )}
                             </button>
                           );

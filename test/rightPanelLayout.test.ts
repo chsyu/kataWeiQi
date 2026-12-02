@@ -129,10 +129,10 @@ describe('RightPanel layout', () => {
   it('names the move-list root once instead of rendering placeholder columns', () => {
     const source = readFileSync('src/components/layout/RightPanel.tsx', 'utf8');
 
-    expect(source).toContain("{!node.parent ? 'Initial position' : label}");
+    expect(source).toContain("{!node.parent ? (isEn ? 'Initial position' : '初始局面') : label}");
     // The bound guards the *no-move* branch staying short and single-purpose;
     // the move branch grew when the list gained its move-quality dot.
-    expect(source).toMatch(/\{move \? \([\s\S]{0,1000}\) : \([\s\S]{0,180}Initial position/);
+    expect(source).toMatch(/\{move \? \([\s\S]{0,1000}\) : \([\s\S]{0,220}初始局面/);
   });
 
 
