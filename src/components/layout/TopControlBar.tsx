@@ -141,6 +141,8 @@ interface TopControlBarProps {
   isMobile?: boolean;
   /** True while the analysis command bar is showing its own engine status. */
   analysisCommandBarVisible?: boolean;
+  /** 手機頂欄中央手數顯示（與下方導航同步）。 */
+  moveCaption?: string | null;
 }
 
 export const TopControlBar: React.FC<TopControlBarProps> = ({
@@ -177,6 +179,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   engineError,
   isMobile = false,
   analysisCommandBarVisible = false,
+  moveCaption = null,
 }) => {
   const topIconClass = 'ui-control';
   const shortcutLabels = useShortcutLabels(TOP_CONTROL_SHORTCUT_IDS);
@@ -549,6 +552,16 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           <Timer variant="status" />
         </div>
       )}
+
+      {isMobile && moveCaption ? (
+        <div
+          className="min-w-0 flex-1 px-2 text-center text-sm font-semibold tabular-nums text-[var(--ui-text)]"
+          data-mobile-move-caption="true"
+          aria-live="polite"
+        >
+          {moveCaption}
+        </div>
+      ) : null}
 
       {/* Desktop file actions */}
       <div className="hidden desktop-shell:flex items-center gap-1 shrink-0">

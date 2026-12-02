@@ -1,51 +1,35 @@
 /**
- * The mobile tab bar's shared vocabulary: which tabs exist, and which element
- * each one reveals.
+ * 手機底部分頁的共用詞彙：有哪些分頁、各分頁對應哪個面板。
  *
- * This lives apart from `MobileTabBar.tsx` because the panels are in three
- * different components -- `Layout` wraps the board, `RightPanel` holds tree and
- * review, `LibraryPanel` holds the library -- and all of them need these ids.
- * Importing them from the component file put constants alongside a component
- * export, which breaks fast refresh; the lint rule that says so is right, and
- * the sibling repos keep their shared helpers in their own modules too.
- *
- * A tab whose `aria-controls` points at nothing is worse than a tab with none:
- * it promises a destination that does not exist. One file, one source of truth.
+ * 與 kayago.app 對齊：棋盤｜信息｜變化樹｜分析｜棋庫
  */
 
-export type MobileTab = 'board' | 'tree' | 'info' | 'library';
+export type MobileTab = 'board' | 'info' | 'tree' | 'analysis' | 'library';
 
 /**
- * Tree and Review share one container on purpose. Two tabs may name the same
- * panel; what matters is that the panel names whichever tab is currently
- * active back, which is what `aria-labelledby` does at each site.
+ * 變化樹／信息／分析共用同一側欄容器；目前作用中的分頁決定 aria 標籤。
  */
 export const MOBILE_TAB_PANEL_IDS: Record<MobileTab, string> = {
-    board: 'mobile-panel-board',
-    tree: 'mobile-panel-side',
-    info: 'mobile-panel-side',
-    library: 'mobile-panel-library',
+  board: 'mobile-panel-board',
+  info: 'mobile-panel-side',
+  tree: 'mobile-panel-side',
+  analysis: 'mobile-panel-side',
+  library: 'mobile-panel-library',
 };
 
 export const mobileTabId = (tab: MobileTab): string => `mobile-tab-${tab}`;
 
-/**
- * Panels that exist only while their own tab is active.
- *
- * `LibraryPanel` is mounted on entry and unmounted on the way out, so for three
- * of the four tab states `mobile-panel-library` is simply not in the document.
- * A tab that keeps pointing at it the whole time is making a promise it cannot
- * keep, which is the one outcome worse than having no `aria-controls` at all --
- * so `tabPanelId` withholds the attribute rather than letting it dangle.
- *
- * This is a fact about how the panel is rendered, not about the library, so it
- * lives here as data: if another panel becomes lazy, or this one stops being
- * lazy, the set is the only thing that changes.
- */
 export const LAZILY_MOUNTED_TABS: ReadonlySet<MobileTab> = new Set<MobileTab>(['library']);
+
+/** 側欄分頁（會開啟 RightPanel）。 */
+export const RIGHT_PANEL_MOBILE_TABS: ReadonlySet<MobileTab> = new Set<MobileTab>([
+  'info',
+  'tree',
+  'analysis',
+]);
 
 /** The panel a tab may claim to control, given whether it is the active one. */
 export function tabPanelId(tab: MobileTab, isActive: boolean): string | undefined {
-    if (!isActive && LAZILY_MOUNTED_TABS.has(tab)) return undefined;
-    return MOBILE_TAB_PANEL_IDS[tab];
+  if (!isActive && LAZILY_MOUNTED_TABS.has(tab)) return undefined;
+  return MOBILE_TAB_PANEL_IDS[tab];
 }

@@ -17,14 +17,17 @@ describe('RightPanel layout', () => {
     expect(source).not.toContain("isMobile ? 'order-last'");
   });
 
-  it('uses the same Review workspace name as the mobile navigation', () => {
+  it('keeps desktop Play/Review mode tabs distinct from the Analysis mobile tab', () => {
     const source = readFileSync('src/components/layout/RightPanel.tsx', 'utf8');
     const start = source.indexOf("modeTabClass(mode === 'play')");
     const modeTabs = source.slice(start, source.indexOf("activeMobileTab === 'tree'", start));
 
-    expect(modeTabs).toContain('Review');
+    expect(modeTabs).toContain("{isEn ? 'Review' : '覆盤'}");
     expect(modeTabs).not.toMatch(/>\s*Analysis\s*</);
+    expect(source).toContain("activeMobileTab === 'analysis'");
+    expect(source).toContain("(isEn ? 'Analysis' : '分析')");
   });
+
 
   it('keeps the standalone mobile tree open without repeating its workspace title', () => {
     const source = readFileSync('src/components/layout/RightPanel.tsx', 'utf8');

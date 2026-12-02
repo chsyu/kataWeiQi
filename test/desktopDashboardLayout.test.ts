@@ -66,7 +66,7 @@ describe('desktop dashboard layout', () => {
     const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
-    expect(dashboardSource).toContain('<button type="button" className="tbtn danger" title="Resign"');
+    expect(dashboardSource).toContain('<button type="button" className="tbtn danger" title={isZh ? \'認輸\' : \'Resign\'}');
     expect(dashboardSource).not.toContain('#f0c4c4');
     expect(css).toContain(
       '.wk-dashboard .tbtn.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, var(--panel)); }'
@@ -84,7 +84,7 @@ describe('desktop dashboard layout', () => {
     const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
-    expect(dashboardSource).toContain('!libraryOpen && <span className="edge-toggle-label">Library</span>');
+    expect(dashboardSource).toContain("!libraryOpen && <span className=\"edge-toggle-label\">{isZh ? '棋譜庫' : 'Library'}</span>}");
     expect(css).toContain('.wk-dashboard .edge-toggle.left:not(.open):has(.edge-toggle-label)');
     expect(css).toContain('writing-mode: vertical-rl;');
   });
@@ -96,9 +96,9 @@ describe('desktop dashboard layout', () => {
     const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
-    expect(dashboardSource).toContain('!sidebarOpen && <span className="edge-toggle-label">Analysis</span>');
-    expect(dashboardSource).toContain('!gamestripOpen && <span className="edge-toggle-label">Game info</span>');
-    expect(dashboardSource).toContain('!commandbarOpen && <span className="edge-toggle-label">Metrics</span>');
+    expect(dashboardSource).toContain("!sidebarOpen && <span className=\"edge-toggle-label\">{isZh ? '分析' : 'Analysis'}</span>}");
+    expect(dashboardSource).toContain("!gamestripOpen && <span className=\"edge-toggle-label\">{isZh ? '對局資訊' : 'Game info'}</span>}");
+    expect(dashboardSource).toContain("!commandbarOpen && <span className=\"edge-toggle-label\">{isZh ? '數據' : 'Metrics'}</span>}");
     expect(css).toContain('.wk-dashboard .edge-toggle.right:not(.open):has(.edge-toggle-label)');
     expect(css).toContain('.wk-dashboard .edge-toggle.top:not(.open):has(.edge-toggle-label)');
     expect(css).toContain('.wk-dashboard .edge-toggle.bottom:not(.open):has(.edge-toggle-label)');
@@ -213,7 +213,7 @@ describe('desktop dashboard layout', () => {
 
     expect(dashboardSource).toContain('onCopySgf: () => void');
     expect(dashboardSource).toContain('aria-label="More file actions"');
-    expect(dashboardSource).toContain('<span className="mi-label">Copy SGF</span>');
+    expect(dashboardSource).toContain("<span className=\"mi-label\">{isZh ? '複製 SGF' : 'Copy SGF'}</span>");
     expect(dashboardSource).toContain('onClick={() => { closePop(); onCopySgf(); }}');
     expect(layoutSource).toContain('onCopySgf={handleCopySgf}');
   });
@@ -320,11 +320,24 @@ describe('desktop dashboard layout', () => {
     // Gated on legendOpen: the legend only renders while open, so an
     // unconditional aria-controls left a dangling IDREF when it was closed.
     expect(analysisBlock).toContain("aria-controls={legendOpen ? 'dashboard-analysis-quality-legend' : undefined}");
-    expect(analysisBlock).toContain("overlayBtn('analysisShowHints', 'Top moves', 'layers', settings.analysisShowPolicy)");
-    expect(analysisBlock).toContain('aria-label="Run quick graph analysis"');
+    expect(analysisBlock).toContain("overlayBtn('analysisShowHints', isZh ? '選點' : 'Top moves', 'layers', settings.analysisShowPolicy)");
+    expect(analysisBlock).toContain("aria-label={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}");
     expect(analysisBlock).toContain('aria-label={dashboardFastMctsLabel}');
-    expect(analysisBlock).toContain('aria-label="Open game report"');
+    expect(analysisBlock).toContain("aria-label={isZh ? '開啟對局報告' : 'Open game report'}");
   });
+
+  it('keeps commandbar from duplicating sidebar win-rate and score-lead headlines', () => {
+    const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
+    const commandbarStart = dashboardSource.indexOf('{/* Command bar */}');
+    const navbarStart = dashboardSource.indexOf('{/* Nav bar */}', commandbarStart);
+    const commandbar = dashboardSource.slice(commandbarStart, navbarStart);
+
+    expect(commandbar).toContain("isZh ? '分析中' : 'Analyzing'");
+    expect(commandbar).toContain("isZh ? '最佳著手' : 'Best move'");
+    expect(commandbar).not.toContain("isZh ? '黑勝率' : 'Black win'");
+    expect(commandbar).not.toContain("isZh ? '目差' : 'Score'");
+  });
+
 
   it('keeps section actions outside the disclosure button', () => {
     const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');

@@ -32,7 +32,8 @@ describe('desktop sidebar mode switcher', () => {
     const start = text.indexOf('<div className="mode-tabs">');
     const tabs = text.slice(start, text.indexOf('drawer-close', start));
 
-    expect(tabs).toContain('>Review</button>');
-    expect(tabs).not.toContain('>Analysis</button>');
+    expect(tabs).toContain("{isZh ? '覆盤' : 'Review'}</button>");
+    expect(tabs).not.toContain("{isZh ? '分析' : 'Analysis'}</button>");
   });
 });
+

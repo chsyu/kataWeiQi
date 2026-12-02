@@ -211,7 +211,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const showTree = !isMobile || activeMobileTab === 'tree';
   const appLocale = useGameStore((s) => s.settings.appLocale);
   const isEn = resolveUiLanguage(appLocale) === 'en';
-  const showAnalysis = !isMobile || activeMobileTab === 'info';
+  const showAnalysis = !isMobile || activeMobileTab === 'analysis';
   const showNotes = !isMobile || activeMobileTab === 'info';
   const showGameInfo = !isMobile || activeMobileTab === 'info';
 
@@ -486,16 +486,29 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           onClick={onClose}
         />
       )}
-      <MobilePanelRegion isMobile={isMobile} visible={open} label={activeMobileTab === 'tree' ? 'Game tree' : 'Game review'}>
+      <MobilePanelRegion
+        isMobile={isMobile}
+        visible={open}
+        label={
+          activeMobileTab === 'tree'
+            ? 'Game tree'
+            : activeMobileTab === 'analysis'
+              ? 'Analysis'
+              : 'Game info'
+        }
+      >
       <div
         data-layout-panel="side"
-        // Tree and Review are two tabs over one container, so the panel names
-        // whichever of them is active rather than claiming a fixed owner.
+        // 信息／變化樹／分析共用同一側欄容器，依目前分頁命名。
         {...(isMobile
           ? {
             role: 'tabpanel',
             id: MOBILE_TAB_PANEL_IDS.tree,
-            'aria-labelledby': mobileTabId(activeMobileTab === 'info' ? 'info' : 'tree'),
+            'aria-labelledby': mobileTabId(
+              activeMobileTab === 'info' || activeMobileTab === 'analysis' || activeMobileTab === 'tree'
+                ? activeMobileTab
+                : 'tree'
+            ),
           }
           : {})}
         className={[
@@ -526,7 +539,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           )}
           {isMobile ? (
             <div className="mobile-panel-title flex-1 text-sm font-semibold text-[var(--ui-text)]">
-              {activeMobileTab === 'tree' ? (isEn ? 'Game Tree' : '變化樹') : (isEn ? 'Review' : '覆盤')}
+              {activeMobileTab === 'tree'
+                ? (isEn ? 'Game Tree' : '變化樹')
+                : activeMobileTab === 'analysis'
+                  ? (isEn ? 'Analysis' : '分析')
+                  : (isEn ? 'Info' : '信息')}
             </div>
           ) : (
             <div className="panel-tab-strip flex-1">

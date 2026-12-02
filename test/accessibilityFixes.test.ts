@@ -43,10 +43,15 @@ describe('dashboard toggles state their state once', () => {
   const dashboard = read('src/components/dashboard/DesktopDashboard.tsx');
 
   it('names the panel toggles for the panel and reports open/closed with aria-expanded', () => {
-    for (const [name, flag] of [['Library', 'libraryOpen'], ['Game info', 'gamestripOpen'], ['Analysis', 'sidebarOpen'], ['Metrics', 'commandbarOpen']]) {
-      expect(dashboard, name).toContain(`aria-label="${name}"`);
-      expect(dashboard, name).toContain(`aria-expanded={${flag}}`);
-      expect(dashboard, name).not.toContain(`aria-pressed={${flag}}`);
+    for (const [en, zh, flag] of [
+      ['Library', '棋譜庫', 'libraryOpen'],
+      ['Game info', '對局資訊', 'gamestripOpen'],
+      ['Analysis', '分析面板', 'sidebarOpen'],
+      ['Metrics', '數據列', 'commandbarOpen'],
+    ] as const) {
+      expect(dashboard, en).toContain(`aria-label={isZh ? '${zh}' : '${en}'}`);
+      expect(dashboard, en).toContain(`aria-expanded={${flag}}`);
+      expect(dashboard, en).not.toContain(`aria-pressed={${flag}}`);
     }
   });
 });
@@ -85,10 +90,10 @@ describe('mobile landmarks', () => {
 });
 
 describe('document language default', () => {
-  it('starts in English rather than guessing from the browser', () => {
-    // The UI is English throughout; a French browser marked it lang="fr".
+  it('starts in Traditional Chinese rather than guessing from the browser', () => {
+    // 專案預設繁中；不依瀏覽器語言自動猜測，避免首次載入文案不一致。
     const store = read('src/store/gameStore.ts');
-    expect(store).toMatch(/const initialSettings: GameSettings = \{\s*\.\.\.defaultSettings,[\s\S]{0,400}appLocale: 'en',/);
+    expect(store).toMatch(/const initialSettings: GameSettings = \{\s*\.\.\.defaultSettings,[\s\S]{0,400}appLocale: 'zh-TW',/);
     expect(store).not.toContain('appLocale: getPreferredAppLocaleId()');
   });
 });

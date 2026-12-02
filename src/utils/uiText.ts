@@ -13,8 +13,9 @@ export function resolveUiLanguage(appLocale?: AppLocaleId): UiLanguage {
 export interface UiTextDictionary {
   tabs: {
     board: string;
+    info: string;
     tree: string;
-    review: string;
+    analysis: string;
     library: string;
     notesCount: (count: number) => string;
   };
@@ -125,10 +126,11 @@ export interface UiTextDictionary {
 const ZH_TW: UiTextDictionary = {
   tabs: {
     board: '棋盤',
+    info: '信息',
     tree: '變化樹',
-    review: '覆盤',
+    analysis: '分析',
     library: '棋譜庫',
-    notesCount: (count) => `覆盤，${count} 則筆記`,
+    notesCount: (count) => `信息，${count} 則筆記`,
   },
   dock: {
     sectionLabel: '棋盤下方分析資料',
@@ -237,10 +239,11 @@ const ZH_TW: UiTextDictionary = {
 const EN: UiTextDictionary = {
   tabs: {
     board: 'Board',
+    info: 'Info',
     tree: 'Tree',
-    review: 'Review',
+    analysis: 'Analysis',
     library: 'Library',
-    notesCount: (count) => `Review, ${count} ${count === 1 ? 'note' : 'notes'}`,
+    notesCount: (count) => `Info, ${count} ${count === 1 ? 'note' : 'notes'}`,
   },
   dock: {
     sectionLabel: 'Board analysis dock',

@@ -26,7 +26,7 @@ import { evalColorToCss, getKaTrainEvalColors } from '../../utils/katrainTheme';
 import { ANALYSIS_VISIT_PRESETS, clampAnalysisVisits, visitPresetLabel } from '../../utils/visitPresets';
 import { formatRulesLabel } from '../../utils/gameInfoDisplay';
 import { GameInfoPanel } from '../GameInfoPanel';
-import { formatReadableScoreLead, formatWinRateFavorLabel, POINTS_LOST_EXPLANATION } from '../../utils/analysisSummary';
+import { POINTS_LOST_EXPLANATION } from '../../utils/analysisSummary';
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../../utils/storage';
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
 import { resolveUiLanguage } from '../../utils/uiText';
@@ -865,16 +865,27 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           {commandbarVisible && (
           <div className="commandbar">
             <div className="cb-metrics">
+              {/* 勝率／目差主指標改由右側分析面板與圖表承載，此處只保留引擎狀態與操作摘要，避免重複大數字 */}
               {showAnalysis ? (
                 <>
                   <div className="cb-metric">
-                    <div className="k">{isZh ? '黑勝率' : 'Black win'}</div>
-                    <div className="v win">{winRate != null ? `${(winRate * 100).toFixed(1)}%` : '—'}</div>
-                    <div className="sub">{formatWinRateFavorLabel(winRate)}</div>
-                  </div>
-                  <div className="cb-metric">
-                    <div className="k">{isZh ? '目差' : 'Score'}</div>
-                    <div className="v score">{formatReadableScoreLead(scoreLead)}</div>
+                    <div className="k">{isZh ? '引擎' : 'Engine'}</div>
+                    <div className="v">
+                      {isGameAnalysisRunning
+                        ? (isZh ? '覆盤中' : 'Reviewing')
+                        : isContinuousAnalysis
+                          ? (isZh ? '分析中' : 'Analyzing')
+                          : engineState === 'ready'
+                            ? (isZh ? '待命' : 'Idle')
+                            : enginePillLabel}
+                    </div>
+                    <div className="sub">
+                      {currentNode.analysis?.rootVisits
+                        ? (isZh
+                            ? `${formatVisitCount(currentNode.analysis.rootVisits)} 計算`
+                            : `${formatVisitCount(currentNode.analysis.rootVisits)} visits`)
+                        : enginePillLabel}
+                    </div>
                   </div>
                   <div className="cb-metric">
                     <div className="k">{isZh ? '最佳著手' : 'Best move'}</div>

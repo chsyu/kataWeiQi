@@ -24,15 +24,27 @@ describe('MobileTabBar', () => {
     expect(css).toMatch(/button:focus-visible,[\s\S]*outline: 2px solid var\(--ui-accent\)/);
   });
 
+  it('exposes the kayago-aligned five tabs in Traditional Chinese', () => {
+    const html = renderToStaticMarkup(
+      <MobileTabBar activeTab="board" onTabChange={() => undefined} />,
+    );
+
+    expect(html).toContain('aria-label="棋盤"');
+    expect(html).toContain('aria-label="信息"');
+    expect(html).toContain('aria-label="變化樹"');
+    expect(html).toContain('aria-label="分析"');
+    expect(html).toContain('aria-label="棋譜庫"');
+  });
+
   // The badge is the only place the app says a game carries notes. An
   // aria-label replaces the button's whole subtree, so while the label read
-  // "Review" the count reached nobody who could not see the red circle.
+  // only the tab name the count reached nobody who could not see the red circle.
   it('says how many notes the badge is counting', () => {
     const html = renderToStaticMarkup(
       <MobileTabBar activeTab="board" onTabChange={() => undefined} commentBadge={3} />,
     );
 
-    expect(html).toContain('aria-label="覆盤，3 則筆記"');
+    expect(html).toContain('aria-label="信息，3 則筆記"');
   });
 
   it('counts one note in the singular', () => {
@@ -40,7 +52,7 @@ describe('MobileTabBar', () => {
       <MobileTabBar activeTab="board" onTabChange={() => undefined} commentBadge={1} />,
     );
 
-    expect(html).toContain('aria-label="覆盤，1 則筆記"');
+    expect(html).toContain('aria-label="信息，1 則筆記"');
   });
 
   it('reads the real count past the "9+" the circle has room for', () => {
@@ -48,7 +60,7 @@ describe('MobileTabBar', () => {
       <MobileTabBar activeTab="board" onTabChange={() => undefined} commentBadge={24} />,
     );
 
-    expect(html).toContain('aria-label="覆盤，24 則筆記"');
+    expect(html).toContain('aria-label="信息，24 則筆記"');
     expect(html).toContain('>9+<');
   });
 
@@ -58,7 +70,7 @@ describe('MobileTabBar', () => {
         <MobileTabBar activeTab="board" onTabChange={() => undefined} commentBadge={badge} />,
       );
 
-      expect(html).toContain('aria-label="覆盤"');
+      expect(html).toContain('aria-label="信息"');
       expect(html).not.toContain('bg-rose-500');
     }
   });

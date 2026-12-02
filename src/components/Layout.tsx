@@ -37,7 +37,6 @@ import {
 import { loadSgfOrOgs } from '../utils/ogs';
 import type { BoardSize, CandidateMove, EditTool, GameNode, Player } from '../types';
 import { DEFAULT_BOARD_SIZE } from '../types';
-import { parseGtpMove } from '../lib/gtp';
 import { computeJapaneseManualScoreFromOwnership, formatResultScoreLead, readRecordedResult, roundToHalf } from '../utils/manualScore';
 import { computeManualScoreEstimate, estimateDeadStonesByPlayout, estimateDeadStonesFromOwnership, NO_MANUAL_SCORE_ESTIMATE, toggleDeadStoneChain } from '../utils/scoring';
 import { isAnswerHidden } from '../utils/mistakeDrill';
@@ -80,10 +79,10 @@ import { getAppLocaleHtmlLang } from '../utils/locales';
 // Layout components
 import { MenuDrawer } from './layout/MenuDrawer';
 import { TopControlBar } from './layout/TopControlBar';
-import { BottomControlBar } from './layout/BottomControlBar';
 import { RightPanel } from './layout/RightPanel';
-import { MobileMatchStrip } from './layout/MobileMatchStrip';
-import { MobileAnalysisDock } from './layout/MobileAnalysisDock';
+import { BoardActionBar } from './layout/BoardActionBar';
+import { BoardStatusBar } from './layout/BoardStatusBar';
+import { AnalysisSummaryBar } from './layout/AnalysisSummaryBar';
 import { MobileTabBar } from './layout/MobileTabBar';
 import { MOBILE_TAB_PANEL_IDS, mobileTabId, type MobileTab } from './layout/mobileTabs';
 import { NotificationToast } from './layout/NotificationToast';
@@ -96,11 +95,10 @@ import {
   type UiMode,
   type UiState,
   type AnalysisControlsState,
-  GHOST_ALPHA,
   loadUiState,
   saveUiState,
 } from './layout/types';
-import { formatBoardAnnouncement, rgba } from './layout/ui-utils';
+import { formatBoardAnnouncement } from './layout/ui-utils';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useShortcutLabels } from '../hooks/useShortcutLabels';
 import { useGamepadNavigation } from '../hooks/useGamepadNavigation';
@@ -555,6 +553,7 @@ export const Layout: React.FC = () => {
   }, []);
   const [mobileTab, setMobileTab] = useState<MobileTab>('board');
   const [lastRightTab, setLastRightTab] = useState<MobileTab>('tree');
+  const [analysisSummaryOpen, setAnalysisSummaryOpen] = useState(false);
   const [uiState, setUiState] = useState<UiState>(() => loadUiState());
   const [libraryOpen, setLibraryOpen] = useState(getInitialLibraryOpen);
   const [showSidebar, setShowSidebar] = useState(() => {
@@ -1693,20 +1692,6 @@ export const Layout: React.FC = () => {
     ? { shown: pvUpToMove + 1, total: pvLen }
     : null;
 
-  const passPv = useMemo(() => {
-    const pv = activeHoverMove?.pv;
-    if (!pvOverlayEnabled || !pv || pv.length === 0) return null;
-    const upToMove = typeof pvUpToMove === 'number' ? pvUpToMove : pv.length;
-    const opp: Player = currentPlayer === 'black' ? 'white' : 'black';
-    let last: { idx: number; player: Player } | null = null;
-    for (let i = 0; i < pv.length; i++) {
-      if (i > upToMove) break;
-      const m = parseGtpMove(pv[i]!, boardSize);
-      if (m?.kind === 'pass') last = { idx: i + 1, player: i % 2 === 0 ? currentPlayer : opp };
-    }
-    return last;
-  }, [boardSize, currentPlayer, activeHoverMove, pvOverlayEnabled, pvUpToMove]);
-
   const noteCount = useMemo(() => {
     void treeVersion;
     let count = 0;
@@ -1800,8 +1785,8 @@ export const Layout: React.FC = () => {
       typeof winRate === 'number' ||
       typeof scoreLead === 'number');
   const mobileContextToolActive = isMobile && (isEditMode || scoringMode);
-  // 手機版常駐顯示 KaTrain 風格黑白對局與棋力設定列，進入主畫面即可直接切換人類／AI 與段級位
-  const showMobileMatchStrip = isMobile && !mobileContextToolActive;
+  // 手機棋盤頁：ActionBar／StatusBar／可開關分析摘要（編輯／點目時隱藏）
+  const showMobileBoardChrome = isMobile && !mobileContextToolActive;
   const showBoardAnalysisCommandBar = !isMobile && showAnalysisCommandBar && !mobileContextToolActive;
   const [boardToolOffsetY, setBoardToolOffsetY] = useState(12);
   const analysisCommandBarSlotClass = isMobile || mobileContextToolActive
@@ -1894,19 +1879,6 @@ export const Layout: React.FC = () => {
       threshold: settings.mistakeThreshold,
     });
   }, [activeBranchChildIds, currentNode, settings.mistakeThreshold, treeVersion]);
-  const passPolicyColor = useMemo(() => {
-    if (!boardAnalysisOverlaysActive) return null;
-    if (!settings.analysisShowPolicy) return null;
-    const policy = (analysisData ?? currentNode.analysis)?.policy;
-    if (!policy) return null;
-    const passPolicy = policy[boardSize * boardSize];
-    if (!Number.isFinite(passPolicy)) return null;
-    const polOrder = 5 - Math.trunc(-Math.log10(Math.max(1e-9, passPolicy - 1e-9)));
-    if (polOrder < 0) return null;
-    const col = evalColors[Math.min(evalColors.length - 1, Math.max(0, polOrder))]!;
-    return rgba(col, GHOST_ALPHA);
-  }, [analysisData, boardAnalysisOverlaysActive, boardSize, currentNode.analysis, evalColors, settings.analysisShowPolicy]);
-
   const winRateLabel = typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : null;
   const scoreLeadLabel = typeof scoreLead === 'number' ? formatResultScoreLead(scoreLead) : null;
   const pointsLostLabel = typeof pointsLost === 'number' ? summarizePointsLost(pointsLost).label : null;
@@ -1965,8 +1937,11 @@ export const Layout: React.FC = () => {
     setLibraryOpen(false);
     setMobileTab(tab);
     if (tab === 'tree') updatePanels({ treeOpen: true });
-    if (tab === 'info') updatePanels({ infoOpen: true, notesOpen: true, analysisOpen: true, graphOpen: true, statsOpen: true });
-    if (tab === 'tree' || tab === 'info') {
+    if (tab === 'info') updatePanels({ infoOpen: true, notesOpen: true });
+    if (tab === 'analysis') {
+      updatePanels({ analysisOpen: true, graphOpen: true, statsOpen: true });
+    }
+    if (tab === 'tree' || tab === 'info' || tab === 'analysis') {
       setLastRightTab(tab);
     }
   };
@@ -3860,8 +3835,8 @@ export const Layout: React.FC = () => {
   }, [activeBranchChildIds, currentNode, rootNode.properties, treeVersion]);
   const desktopBottomControlsHeight =
     !isMobile && settings.showBoardControls && bottomBarOpen ? 'var(--ui-bar-height)' : '0px';
-  const mobileBottomControlsHeight =
-    isMobile && settings.showBoardControls && bottomBarOpen && mobileTab === 'board' ? 'var(--ui-bar-height)' : '0px';
+  // 手機對局／導航列改為棋盤欄內聯元件，固定底欄只留分頁，不再預留底部控制列高度
+  const mobileBottomControlsHeight = '0px';
 
   useEffect(() => {
     const root = document.documentElement;
@@ -4629,6 +4604,13 @@ export const Layout: React.FC = () => {
               engineError={engineError}
               isMobile={isMobile}
               analysisCommandBarVisible={showBoardAnalysisCommandBar}
+              moveCaption={
+                isMobile
+                  ? (resolveUiLanguage(settings.appLocale) === 'en'
+                      ? `Move ${currentMoveNumber}`
+                      : `第 ${currentMoveNumber} 手`)
+                  : null
+              }
             />
           )}
 
@@ -4710,34 +4692,39 @@ export const Layout: React.FC = () => {
                 />}
               </div>
             )}
-            {showMobileMatchStrip && (() => {
-              const recordedResult = currentNode.endState || readRecordedResult(rootNode.properties?.RE?.[0]) || null;
-              return (
-                <MobileMatchStrip
-                  currentPlayer={currentPlayer}
-                  blackName={blackName}
-                  whiteName={whiteName}
-                  blackRank={blackRank}
-                  whiteRank={whiteRank}
-                  capturedBlack={capturedBlack}
-                  capturedWhite={capturedWhite}
-                  boardSize={boardSize}
-                  komi={komi}
-                  handicap={handicap}
-                  appLocale={settings.appLocale}
-                  isAiPlaying={isAiPlaying}
-                  aiColor={aiColor}
-                  aiStrategy={settings.aiStrategy}
-                  aiRankKyu={settings.aiRankKyu}
-                  moveCount={currentNode.gameState.moveHistory.length}
-                  isGameEnded={Boolean(recordedResult)}
-                  onUndo={handleUndo}
-                  onResign={handleResign}
-                  onStartNewGame={() => void openNewGameWithGuard()}
-                  onChangeKomi={(nextKomi) => useGameStore.getState().setKomi(nextKomi)}
-                />
-              );
-            })()}
+            {showMobileBoardChrome && (
+              <BoardActionBar
+                appLocale={settings.appLocale}
+                scoringMode={scoringMode}
+                isEditMode={isEditMode}
+                isAnalysisMode={isAnalysisMode}
+                analysisSummaryOpen={analysisSummaryOpen}
+                analysisControls={modeControls}
+                canUndo={getPlayerUndoSteps(useGameStore.getState()) > 0 || Boolean(currentNode.parent)}
+                canResign={!Boolean(currentNode.endState || readRecordedResult(rootNode.properties?.RE?.[0]))}
+                engineOpponent={isAiPlaying ? aiColor : null}
+                onPass={passTurn}
+                onResign={handleResign}
+                onToggleScore={toggleScoringMode}
+                onToggleAnalysisSummary={() => {
+                  setAnalysisSummaryOpen((open) => {
+                    const next = !open;
+                    if (next && !useGameStore.getState().isAnalysisMode) {
+                      useGameStore.getState().toggleAnalysisMode();
+                    }
+                    return next;
+                  });
+                }}
+                onToggleEdit={toggleEditMode}
+                onAiMove={requestAiMove}
+                onUndo={handleUndo}
+                onStartNewGame={() => void openNewGameWithGuard()}
+                onRotateBoard={rotateBoard}
+                updateControls={updateControls}
+                scoreDisabled={isEditMode || isInsertMode || isSelectingRegionOfInterest}
+                editDisabled={scoringMode}
+              />
+            )}
             <div
               // Only a tab panel on mobile: on desktop there is no tab bar, so the role
               // and the aria-labelledby would point at tabs that are not rendered.
@@ -4784,32 +4771,39 @@ export const Layout: React.FC = () => {
               />
             </div>
 
-            {/* 手機版：分析資料與候選變化緊貼在棋盤下方 */}
-            {isMobile && !isEditMode && !scoringMode && (
-              <MobileAnalysisDock
-                appLocale={settings.appLocale}
-                isAnalysisMode={isAnalysisMode}
-                toggleAnalysisMode={toggleAnalysisMode}
-                onAiMove={requestAiMove}
-                analysisControls={modeControls}
-                updateControls={updateControls}
-                winRate={winRate ?? null}
-                scoreLead={scoreLead ?? null}
-                pointsLost={pointsLost}
-                rootVisits={currentNode.analysis?.rootVisits ?? analysisData?.rootVisits ?? null}
-                engineDot={engineDot}
-                engineStatus={engineStatus}
-                engineError={engineError}
-                pinnedCandidateKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
-                onPinCandidate={setCandidateHoverMove}
-                moveNumber={currentNode.gameState.moveHistory.length}
-                canNavigateBack={historyNavigation.back}
-                canNavigateForward={historyNavigation.forward}
-                onNavigateStart={navigateStart}
-                onNavigateBack={navigateBack}
-                onNavigateForward={navigateForward}
-                onNavigateEnd={navigateEnd}
-              />
+            {/* 手機版：對局狀態列 + 可開關分析摘要（取代常駐 Dock／底部重複控制列） */}
+            {showMobileBoardChrome && (
+              <>
+                <BoardStatusBar
+                  appLocale={settings.appLocale}
+                  currentPlayer={currentPlayer}
+                  blackName={blackName}
+                  whiteName={whiteName}
+                  capturedBlack={capturedBlack}
+                  capturedWhite={capturedWhite}
+                  currentMoveNumber={currentMoveNumber}
+                  totalMovesInCurrentLine={totalMovesInCurrentLine}
+                  canNavigateBack={historyNavigation.back}
+                  canNavigateForward={historyNavigation.forward}
+                  onNavigateBack={navigateBack}
+                  onNavigateForward={navigateForward}
+                  onNavigateStart={navigateStart}
+                  onNavigateEnd={navigateEnd}
+                />
+                <AnalysisSummaryBar
+                  appLocale={settings.appLocale}
+                  open={analysisSummaryOpen}
+                  isAnalysisMode={isAnalysisMode}
+                  winRate={winRate ?? null}
+                  scoreLead={scoreLead ?? null}
+                  rootVisits={currentNode.analysis?.rootVisits ?? analysisData?.rootVisits ?? null}
+                  engineDot={engineDot}
+                  engineStatus={engineStatus}
+                  engineError={engineError}
+                  pinnedCandidateKey={activeReportHoverMove ? `${activeReportHoverMove.x},${activeReportHoverMove.y}` : null}
+                  onPinCandidate={setCandidateHoverMove}
+                />
+              </>
             )}
           </div>
 
@@ -4881,65 +4875,12 @@ export const Layout: React.FC = () => {
 
         {isMobile && !focusMode && (
           <div className="fixed bottom-0 left-0 right-0 z-[44] flex flex-col pointer-events-none">
-            <div className="mobile-bottom-dock pointer-events-auto bg-[var(--ui-bar)] border-t border-[var(--ui-border)] divide-y divide-[var(--ui-border)]">
-              {settings.showBoardControls && bottomBarOpen && mobileTab === 'board' && (
-                <div className="[&>div]:border-t-0 [&>div]:bg-transparent">
-                  <BottomControlBar
-                    passTurn={passTurn}
-                    navigateBack={navigateBack}
-                    navigateForward={navigateForward}
-                    canNavigateBack={historyNavigation.back}
-                    canNavigateForward={historyNavigation.forward}
-                    navigateToMove={navigateToMove}
-                    navigateStart={navigateStart}
-                    navigateEnd={navigateEnd}
-                    branchInfo={branchInfo}
-                    switchBranch={switchBranch}
-                    switchToBranchIndex={switchToBranchIndex}
-                    findMistake={findMistake}
-                    canFindPreviousMistake={mistakeNavigation.previous}
-                    canFindNextMistake={mistakeNavigation.next}
-                    rotateBoard={rotateBoard}
-                    currentPlayer={currentPlayer}
-                    currentMoveNumber={currentMoveNumber}
-                    totalMovesInCurrentLine={totalMovesInCurrentLine}
-                    boardSize={boardSize}
-                    handicap={handicap}
-                    blackName={blackName}
-                    whiteName={whiteName}
-                    blackRank={blackRank}
-                    whiteRank={whiteRank}
-                    capturedBlack={capturedBlack}
-                    capturedWhite={capturedWhite}
-                    isInsertMode={isInsertMode}
-                    passPolicyColor={passPolicyColor}
-                    passPv={passPv}
-                    jumpBack={jumpBack}
-                    jumpForward={jumpForward}
-                    isMobile={true}
-                    onUndo={handleUndo}
-                    onAiMove={requestAiMove}
-                    engineOpponent={isAiPlaying ? aiColor : null}
-                    onPlayFromHere={handlePlayFromHere}
-                    onResign={handleResign}
-                    unsavedChanges={currentGameDirty}
-                    autoSaveStatus={autoSaveStatus}
-                    isEditMode={isEditMode}
-                    scoringMode={scoringMode}
-                    onToggleEdit={toggleEditMode}
-                    onToggleScore={toggleScoringMode}
-                    editDisabled={scoringMode}
-                    scoreDisabled={isEditMode || isInsertMode || isSelectingRegionOfInterest}
-                    editShortcut={layoutShortcutLabels['toggle-edit-mode']}
-                    scoreShortcut={layoutShortcutLabels['toggle-scoring']}
-                  />
-                </div>
-              )}
+            <div className="mobile-bottom-dock pointer-events-auto bg-[var(--ui-bar)] border-t border-[var(--ui-border)]">
               <MobileTabBar
                 activeTab={mobileTab}
                 onTabChange={handleMobileTabChange}
                 commentBadge={noteCount}
-                hasControlBarAbove={settings.showBoardControls && bottomBarOpen && mobileTab === 'board'}
+                hasControlBarAbove={false}
                 appLocale={settings.appLocale}
               />
             </div>

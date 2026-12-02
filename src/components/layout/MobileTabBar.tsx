@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   FaBook,
+  FaBrain,
   FaInfoCircle,
   FaProjectDiagram,
   FaThLarge,
@@ -35,19 +36,6 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
   const ui = getUiText(appLocale);
   const [pointerFocusedTab, setPointerFocusedTab] = React.useState<MobileTab | null>(null);
 
-  /**
-   * Arrow keys move between tabs, Home and End jump to the ends.
-   *
-   * A `role="tablist"` is expected to be one stop in the tab order, with the
-   * arrows moving inside it -- so the roving `tabIndex` below and this handler
-   * are two halves of one pattern, and neither works alone. Without them all
-   * four tabs sat in the tab sequence and the arrows did nothing, which is the
-   * shape of a group of buttons wearing tab roles.
-   *
-   * Selection follows focus, which the practices allow when switching is cheap
-   * and every panel is already mounted. Ported from web-xiangqi's
-   * `handleTablistKeyDown`; the two should stay the same.
-   */
   const handleTabListKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLElement>) => {
     const { key } = event;
     if (key !== 'ArrowRight' && key !== 'ArrowLeft' && key !== 'Home' && key !== 'End') return;
@@ -62,32 +50,17 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
         ? tabButtons.length - 1
         : (from + (key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length;
     event.preventDefault();
-    tabButtons[next].focus();
-    tabButtons[next].click();
+    tabButtons[next]!.focus();
+    tabButtons[next]!.click();
   }, []);
-  const tabs: TabConfig[] = [
-    {
-      id: 'board',
-      label: ui.tabs.board,
-      icon: <FaThLarge size={20} />,
-    },
-    {
-      id: 'tree',
-      label: ui.tabs.tree,
-      icon: <FaProjectDiagram size={20} />,
-    },
-    {
-      id: 'info',
-      label: ui.tabs.review,
-      icon: <FaInfoCircle size={20} />,
-    },
-  ];
 
-  tabs.push({
-    id: 'library',
-    label: ui.tabs.library,
-    icon: <FaBook size={20} />,
-  });
+  const tabs: TabConfig[] = [
+    { id: 'board', label: ui.tabs.board, icon: <FaThLarge size={18} /> },
+    { id: 'info', label: ui.tabs.info, icon: <FaInfoCircle size={18} /> },
+    { id: 'tree', label: ui.tabs.tree, icon: <FaProjectDiagram size={18} /> },
+    { id: 'analysis', label: ui.tabs.analysis, icon: <FaBrain size={18} /> },
+    { id: 'library', label: ui.tabs.library, icon: <FaBook size={18} /> },
+  ];
 
   const columns = tabs.length;
 
@@ -95,12 +68,10 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
     <nav
       className={[
         'w-full mobile-tabbar transition-colors',
-        hasControlBarAbove ? 'bg-transparent' : 'ui-bar border-t border-[var(--ui-border)]'
+        hasControlBarAbove ? 'bg-transparent' : 'ui-bar border-t border-[var(--ui-border)]',
       ].filter(Boolean).join(' ')}
       aria-label="Main sections"
     >
-      {/* The tablist sits inside the nav: on the nav itself the role replaced
-          the navigation landmark, so the tab bar was in no landmark at all. */}
       <div
         className="grid mobile-tabbar-grid"
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
@@ -111,12 +82,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const badge = tab.id === 'info' && commentBadge != null && commentBadge > 0 ? commentBadge : null;
-          // aria-label replaces everything inside the button, so the badge was
-          // reaching nobody who could not see it. It also carries the real
-          // count rather than the "9+" the 16px circle has room to print.
-          const label = badge == null
-            ? tab.label
-            : ui.tabs.notesCount(badge);
+          const label = badge == null ? tab.label : ui.tabs.notesCount(badge);
           return (
             <button
               key={tab.id}
@@ -124,13 +90,13 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
               onPointerDown={() => setPointerFocusedTab(tab.id)}
               onPointerCancel={() => setPointerFocusedTab(null)}
               onKeyDown={() => setPointerFocusedTab(null)}
-              onBlur={() => setPointerFocusedTab((focusedTab) => focusedTab === tab.id ? null : focusedTab)}
+              onBlur={() => setPointerFocusedTab((focusedTab) => (focusedTab === tab.id ? null : focusedTab))}
               onClick={(event) => {
                 setPointerFocusedTab(event.detail === 0 ? null : tab.id);
                 onTabChange(tab.id);
               }}
               className={[
-                'py-2.5 sm:py-3 px-2 flex flex-col items-center justify-center gap-1 sm:gap-1.5 text-[13px] sm:text-sm font-medium leading-tight transition-all touch-manipulation',
+                'py-2 sm:py-2.5 px-1 flex flex-col items-center justify-center gap-0.5 sm:gap-1 text-[11px] sm:text-xs font-medium leading-tight transition-all touch-manipulation',
                 isActive
                   ? 'text-[var(--ui-accent)] border-t-2 border-[var(--ui-accent)]'
                   : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] border-t-2 border-transparent',
