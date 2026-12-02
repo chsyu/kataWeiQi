@@ -1,5 +1,6 @@
 import type { KataGoBackendPreference } from '../types';
 import { isSmallKataGoModel } from '../engine/katago/modelDefaults';
+import type { UiLanguage } from './uiText';
 
 export type EngineStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -12,6 +13,7 @@ export interface EngineActivityPresentationArgs {
   isAnalysisMode: boolean;
   modelUrl?: string | null;
   modelName?: string | null;
+  lang?: UiLanguage;
 }
 
 export interface EngineActivityPresentation {
@@ -22,14 +24,20 @@ export interface EngineActivityPresentation {
 export function getEngineActivityPresentation(
   args: EngineActivityPresentationArgs,
 ): EngineActivityPresentation {
-  if (args.error) return { state: 'error', label: 'Engine error' };
-  if (args.status === 'loading') return { state: 'loading', label: ENGINE_LOADING_LABEL };
-  if (args.isAiThinking) return { state: 'running', label: 'AI thinking…' };
-  if (args.isGameAnalysisRunning || args.isContinuousAnalysis) {
-    return { state: 'running', label: 'Analyzing…' };
+  const zh = args.lang === 'zh-TW';
+  if (args.error) return { state: 'error', label: zh ? '引擎錯誤' : 'Engine error' };
+  if (args.status === 'loading') {
+    return { state: 'loading', label: zh ? ENGINE_LOADING_LABEL_ZH : ENGINE_LOADING_LABEL };
   }
-  if (args.isAnalysisMode) return { state: 'ready', label: 'Analysis mode' };
-  return { state: 'ready', label: isSmallKataGoModel(args.modelUrl, args.modelName) ? 'Test model ready' : 'KataGo ready' };
+  if (args.isAiThinking) return { state: 'running', label: zh ? 'AI 思考中…' : 'AI thinking…' };
+  if (args.isGameAnalysisRunning || args.isContinuousAnalysis) {
+    return { state: 'running', label: zh ? '分析中…' : 'Analyzing…' };
+  }
+  if (args.isAnalysisMode) return { state: 'ready', label: zh ? '分析模式' : 'Analysis mode' };
+  if (isSmallKataGoModel(args.modelUrl, args.modelName)) {
+    return { state: 'ready', label: zh ? '測試模型就緒' : 'Test model ready' };
+  }
+  return { state: 'ready', label: zh ? 'KataGo 就緒' : 'KataGo ready' };
 }
 
 /**
@@ -44,6 +52,7 @@ export function getEngineActivityPresentation(
  * gameStore.
  */
 export const ENGINE_LOADING_LABEL = 'Loading model';
+export const ENGINE_LOADING_LABEL_ZH = '載入模型中';
 
 export interface EngineStatusSummaryArgs {
   status: EngineStatus;
@@ -54,6 +63,7 @@ export interface EngineStatusSummaryArgs {
   modelUrl?: string | null;
   /** Why the engine is not on the requested backend, from the worker. */
   backendNote?: string | null;
+  lang?: UiLanguage;
 }
 
 export interface EngineStatusSummary {
@@ -131,60 +141,82 @@ function getEngineBackendReason(args: {
   activeBackend?: string | null;
   isFallback: boolean;
   backendNote?: string | null;
+  lang?: UiLanguage;
 }): string {
+  const zh = args.lang === 'zh-TW';
   if (args.error) {
     return args.isFallback
-      ? `${args.requestedBackendLabel} failed; ${args.activeBackendLabel} is the active fallback.`
-      : `${args.activeBackendLabel} failed to start.`;
+      ? (zh
+        ? `${args.requestedBackendLabel} 失敗；目前改用 ${args.activeBackendLabel}。`
+        : `${args.requestedBackendLabel} failed; ${args.activeBackendLabel} is the active fallback.`)
+      : (zh
+        ? `${args.activeBackendLabel} 啟動失敗。`
+        : `${args.activeBackendLabel} failed to start.`);
   }
 
   if (args.status === 'loading') {
-    return `Loading ${args.activeBackendLabel} analysis.`;
+    return zh
+      ? `正在載入 ${args.activeBackendLabel} 分析。`
+      : `Loading ${args.activeBackendLabel} analysis.`;
   }
 
   if (args.isFallback) {
     return args.backendNote
       ? `${args.backendNote}.`
-      : `${args.requestedBackendLabel} was requested; ${args.activeBackendLabel} is running.`;
+      : (zh
+        ? `已請求 ${args.requestedBackendLabel}；目前執行 ${args.activeBackendLabel}。`
+        : `${args.requestedBackendLabel} was requested; ${args.activeBackendLabel} is running.`);
   }
 
   const normalized = args.activeBackend?.trim().toLowerCase();
   if (normalized === 'webgpu' || normalized === 'webgpu-gc') {
-    return 'Browser GPU acceleration is active.';
+    return zh ? '瀏覽器 GPU 加速已啟用。' : 'Browser GPU acceleration is active.';
   }
   if (normalized === 'wasm') {
-    return 'Compatible CPU analysis path; slower than WebGPU but broadly supported.';
+    return zh
+      ? '相容的 CPU 分析路徑；比 WebGPU 慢，但支援範圍較廣。'
+      : 'Compatible CPU analysis path; slower than WebGPU but broadly supported.';
   }
   if (normalized === 'cpu') {
-    return 'Plain CPU analysis path selected for maximum compatibility.';
+    return zh
+      ? '已選擇純 CPU 分析路徑以追求最大相容性。'
+      : 'Plain CPU analysis path selected for maximum compatibility.';
   }
   if (!normalized) {
-    return 'Analysis engine will start when analysis runs.';
+    return zh ? '開始分析時會啟動分析引擎。' : 'Analysis engine will start when analysis runs.';
   }
-  return `${args.activeBackendLabel} analysis path is active.`;
+  return zh
+    ? `目前使用 ${args.activeBackendLabel} 分析路徑。`
+    : `${args.activeBackendLabel} analysis path is active.`;
 }
 
 export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineStatusSummary {
+  const zh = args.lang === 'zh-TW';
   const hasLoadedBackend = !!args.activeBackend?.trim();
   const hasConfiguredModel = !!args.modelLabel?.trim();
   const reportsReadyWhileIdle = args.status === 'idle' && (hasLoadedBackend || hasConfiguredModel);
   const stateLabel = args.error
-    ? 'Error'
+    ? (zh ? '錯誤' : 'Error')
     : args.status === 'loading'
-      ? 'Loading'
+      ? (zh ? '載入中' : 'Loading')
       : args.status === 'ready' || reportsReadyWhileIdle
-        ? 'Ready'
-        : 'Idle';
+        ? (zh ? '就緒' : 'Ready')
+        : (zh ? '待命' : 'Idle');
   const activeBackend = args.activeBackend ?? args.requestedBackend;
   const activeBackendLabel = formatEngineBackendLabel(activeBackend);
   const requestedBackendLabel = formatEngineBackendLabel(args.requestedBackend);
   const isFallback = !!args.activeBackend && args.activeBackend !== args.requestedBackend;
-  const stateDisplay = isFallback ? `${stateLabel} fallback` : stateLabel;
+  const stateDisplay = isFallback
+    ? (zh ? `${stateLabel}（備援）` : `${stateLabel} fallback`)
+    : stateLabel;
   // Model names are long developer detail (often a training-run hash); the
   // compact label stays at state · backend and the title carries the model.
   const parts = [stateDisplay, activeBackendLabel];
-  const modelSource = getEngineModelSource(args.modelUrl);
-  const isReady = stateLabel === 'Ready';
+  const modelSourceRaw = getEngineModelSource(args.modelUrl);
+  const modelSource = zh
+    ? ({ Bundled: '內建', Uploaded: '已上傳', Remote: '遠端', Local: '本機', Unknown: '未知' } as Record<string, string>)[modelSourceRaw] ?? modelSourceRaw
+    : modelSourceRaw;
+  const isReady = stateLabel === 'Ready' || stateLabel === '就緒';
   const reasonLabel = getEngineBackendReason({
     status: args.status,
     error: args.error,
@@ -193,18 +225,35 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
     activeBackend: args.activeBackend,
     isFallback,
     backendNote: args.backendNote,
+    lang: args.lang,
   });
-  const titleLines = [
-    `State: ${stateLabel}`,
-    reportsReadyWhileIdle ? 'Activity: Idle' : '',
-    `Backend: ${activeBackendLabel}`,
-    isFallback ? `Requested: ${requestedBackendLabel}` : '',
-    args.modelLabel ? `Model: ${args.modelLabel}` : '',
-    isSmallKataGoModel(args.modelUrl, args.modelLabel) ? 'Lightweight test model. Choose stronger weights in Settings → AI for serious review.' : '',
-    `Source: ${modelSource}`,
-    reasonLabel ? `Reason: ${reasonLabel}` : '',
-    args.error ? `Error: ${args.error}` : '',
-  ].filter(Boolean);
+  const titleLines = zh
+    ? [
+        `狀態：${stateLabel}`,
+        reportsReadyWhileIdle ? '活動：待命' : '',
+        `後端：${activeBackendLabel}`,
+        isFallback ? `請求：${requestedBackendLabel}` : '',
+        args.modelLabel ? `模型：${args.modelLabel}` : '',
+        isSmallKataGoModel(args.modelUrl, args.modelLabel)
+          ? '目前為輕量測試模型。正式覆盤請到設定 → AI 選擇更強權重。'
+          : '',
+        `來源：${modelSource}`,
+        reasonLabel ? `原因：${reasonLabel}` : '',
+        args.error ? `錯誤：${args.error}` : '',
+      ]
+    : [
+        `State: ${stateLabel}`,
+        reportsReadyWhileIdle ? 'Activity: Idle' : '',
+        `Backend: ${activeBackendLabel}`,
+        isFallback ? `Requested: ${requestedBackendLabel}` : '',
+        args.modelLabel ? `Model: ${args.modelLabel}` : '',
+        isSmallKataGoModel(args.modelUrl, args.modelLabel)
+          ? 'Lightweight test model. Choose stronger weights in Settings → AI for serious review.'
+          : '',
+        `Source: ${modelSource}`,
+        reasonLabel ? `Reason: ${reasonLabel}` : '',
+        args.error ? `Error: ${args.error}` : '',
+      ];
 
   return {
     stateLabel,
@@ -214,7 +263,7 @@ export function getEngineStatusSummary(args: EngineStatusSummaryArgs): EngineSta
     isFallback,
     reasonLabel,
     compactLabel: parts.join(' · '),
-    title: titleLines.join('\n'),
+    title: titleLines.filter(Boolean).join('\n'),
     dotClass: args.error
       ? 'bg-red-500'
       : args.status === 'loading'

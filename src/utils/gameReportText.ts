@@ -22,6 +22,22 @@ export type GameReportText = {
   allPlayers: string;
   phase: Record<GameReportPhaseFilter, { label: string; compact: string }>;
   histogramHint: string;
+  partialAnalysis: string;
+  analysisComplete: string;
+  reviewRunning: string;
+  noMovesToReview: string;
+  runFastReview: string;
+  reRunFastReview: string;
+  stopAnalysis: (type: string, progress: string) => string;
+  fastReviewUpdating: (progress: string) => string;
+  partialAnalysisDetail: (analyzed: number, total: number, reviewScope: string) => string;
+  analysisCompleteDetail: string;
+  noMovesDetail: string;
+  printSavePdf: string;
+  preparingPrint: string;
+  done: string;
+  fastReviewScope: string;
+  phaseReviewScope: (phase: string) => string;
 };
 
 const ZH: GameReportText = {
@@ -49,6 +65,23 @@ const ZH: GameReportText = {
     endgame: { label: '終盤', compact: '終盤' },
   },
   histogramHint: '點擊色條可篩選該目損區間',
+  partialAnalysis: '部分分析',
+  analysisComplete: '分析完成',
+  reviewRunning: '覆盤進行中',
+  noMovesToReview: '尚無可覆盤著手',
+  runFastReview: '執行快速覆盤',
+  reRunFastReview: '重新快速覆盤',
+  stopAnalysis: (type, progress) => `停止${type}${progress}`,
+  fastReviewUpdating: (progress) => `快速覆盤正在更新報告${progress}。`,
+  partialAnalysisDetail: (analyzed, total, reviewScope) =>
+    `${analyzed}/${total} 手已有報告等級的連續分析。請執行${reviewScope}以補齊缺口。`,
+  analysisCompleteDetail: '此篩選範圍的每一手都有連續分析，報告已完整。',
+  noMovesDetail: '請先載入或對弈出含著手的棋譜，再執行報告覆盤。',
+  printSavePdf: '列印／儲存 PDF',
+  preparingPrint: '準備列印中…',
+  done: '完成',
+  fastReviewScope: '快速覆盤',
+  phaseReviewScope: (phase) => `${phase}覆盤`,
 };
 
 const EN: GameReportText = {
@@ -76,6 +109,23 @@ const EN: GameReportText = {
     endgame: { label: 'Endgame', compact: 'Endgame' },
   },
   histogramHint: 'Tap a bar to filter that loss bucket',
+  partialAnalysis: 'Partial analysis',
+  analysisComplete: 'Analysis complete',
+  reviewRunning: 'Review running',
+  noMovesToReview: 'No moves to review',
+  runFastReview: 'Run fast review',
+  reRunFastReview: 'Re-run fast review',
+  stopAnalysis: (type, progress) => `Stop ${type}${progress}`,
+  fastReviewUpdating: (progress) => `Fast review is updating the report${progress}.`,
+  partialAnalysisDetail: (analyzed, total, reviewScope) =>
+    `${analyzed}/${total} moves have report-grade consecutive analysis. Run ${reviewScope} to fill the gaps.`,
+  analysisCompleteDetail: 'Every move in this filter has consecutive analysis, so the report is complete.',
+  noMovesDetail: 'Load or play a game with moves before running a report review.',
+  printSavePdf: 'Print / Save PDF',
+  preparingPrint: 'Preparing print...',
+  done: 'Done',
+  fastReviewScope: 'fast review',
+  phaseReviewScope: (phase) => `${phase} review`,
 };
 
 export function getGameReportText(appLocale?: AppLocaleId): GameReportText {

@@ -1,4 +1,5 @@
 import { ENGINE_MAX_VISITS } from '../engine/katago/limits';
+import type { UiLanguage } from './uiText';
 
 export const ANALYSIS_VISIT_PRESETS = [16, 250, 1000, 5000] as const;
 export const ANALYSIS_MIN_VISITS = 16;
@@ -55,18 +56,32 @@ export function formatVisitCount(visits: number): string {
   return `${Math.round(thousands)}k`;
 }
 
-export function visitPresetLabel(visits: number, defaultVisits?: number): string {
-  if (defaultVisits !== undefined && visits === clampAnalysisVisits(defaultVisits)) return 'Default';
-  if (visits <= 16) return 'Fast';
-  if (visits <= 250) return 'Balanced';
-  if (visits <= 1000) return 'Deep';
-  return 'Thorough';
+export function visitPresetLabel(
+  visits: number,
+  defaultVisits?: number,
+  lang: UiLanguage = 'en',
+): string {
+  const zh = lang === 'zh-TW';
+  if (defaultVisits !== undefined && visits === clampAnalysisVisits(defaultVisits)) {
+    return zh ? '預設' : 'Default';
+  }
+  if (visits <= 16) return zh ? '快速' : 'Fast';
+  if (visits <= 250) return zh ? '均衡' : 'Balanced';
+  if (visits <= 1000) return zh ? '深入' : 'Deep';
+  return zh ? '徹底' : 'Thorough';
 }
 
-export function visitPresetDescription(visits: number): string {
+export function visitPresetDescription(visits: number, lang: UiLanguage = 'en'): string {
   const clamped = clampAnalysisVisits(visits);
-  if (clamped <= 16) return 'Quick shape checks with minimal waiting.';
-  if (clamped <= 250) return 'Everyday review depth for steady feedback.';
-  if (clamped <= 1000) return 'Deeper reading for fights and close choices.';
-  return 'Maximum confidence; slower on large positions.';
+  const zh = lang === 'zh-TW';
+  if (clamped <= 16) {
+    return zh ? '快速形狀檢查，等待時間最短。' : 'Quick shape checks with minimal waiting.';
+  }
+  if (clamped <= 250) {
+    return zh ? '日常覆盤深度，回饋穩定。' : 'Everyday review depth for steady feedback.';
+  }
+  if (clamped <= 1000) {
+    return zh ? '對戰鬥與關鍵選擇做更深閱讀。' : 'Deeper reading for fights and close choices.';
+  }
+  return zh ? '最高信心；大局面會較慢。' : 'Maximum confidence; slower on large positions.';
 }

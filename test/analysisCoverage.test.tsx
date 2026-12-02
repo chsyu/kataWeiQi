@@ -58,7 +58,8 @@ describe('analysis coverage summary', () => {
 
     expect(html).toContain('data-analysis-coverage="true"');
     expect(html).toContain('data-analysis-coverage-tone="partial"');
-    expect(html).toContain('Analyzed');
+    // Default app locale is zh-TW, so the visible label is localized.
+    expect(html).toContain('已分析手數');
     expect(html).toContain('1/2');
     expect(html).toContain('Partial');
     expect(html).toContain('Analysis coverage for the current line: 1/2 positions.');

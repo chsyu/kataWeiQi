@@ -1725,6 +1725,8 @@ export const Layout: React.FC = () => {
     [engineModelName, settings.katagoModelUrl]
   );
 
+  const uiLang = resolveUiLanguage(settings.appLocale);
+  const isEnUi = uiLang === 'en';
   const engineSummary = useMemo(() => getEngineStatusSummary({
     status: engineStatus,
     error: engineError,
@@ -1733,7 +1735,8 @@ export const Layout: React.FC = () => {
     backendNote: engineBackendNote,
     modelLabel: engineModelLabel,
     modelUrl: settings.katagoModelUrl,
-  }), [engineBackend, engineBackendNote, engineError, engineModelLabel, engineStatus, settings.katagoBackend, settings.katagoModelUrl]);
+    lang: uiLang,
+  }), [engineBackend, engineBackendNote, engineError, engineModelLabel, engineStatus, settings.katagoBackend, settings.katagoModelUrl, uiLang]);
   const engineDot = engineSummary.dotClass;
   const engineMeta = engineSummary.compactLabel;
   const engineMetaTitle = engineSummary.title;
@@ -1746,28 +1749,31 @@ export const Layout: React.FC = () => {
     isAnalysisMode,
     modelUrl: settings.katagoModelUrl,
     modelName: engineModelName,
+    lang: uiLang,
   });
 
   const statusText = engineError
-    ? `Engine error: ${engineError}`
+    ? (isEnUi ? `Engine error: ${engineError}` : `引擎錯誤：${engineError}`)
     : isSelfplayToEnd
-      ? 'Selfplay to end… (Esc to stop)'
+      ? (isEnUi ? 'Selfplay to end… (Esc to stop)' : '自我對弈至終局…（Esc 停止）')
       : isSelectingRegionOfInterest
-        ? 'Select region of interest (drag on board, Esc cancels)'
+        ? (isEnUi ? 'Select region of interest (drag on board, Esc cancels)' : '框選分析區域（拖曳棋盤，Esc 取消）')
         : scoringMode
-          ? 'Scoring mode'
+          ? (isEnUi ? 'Scoring mode' : '點目模式')
         : notification?.message
           ? notification.message
           : isInsertMode
-            ? 'Insert mode (I to finish)'
+            ? (isEnUi ? 'Insert mode (I to finish)' : '插入模式（按 I 結束）')
             : isAiThinking
-              ? 'AI thinking…'
+              ? (isEnUi ? 'AI thinking…' : 'AI 思考中…')
               : isGameAnalysisRunning
-              ? `Analyzing game (${gameAnalysisType ?? '…'})… ${gameAnalysisDone}/${gameAnalysisTotal}`
+              ? (isEnUi
+                ? `Analyzing game (${gameAnalysisType ?? '…'})… ${gameAnalysisDone}/${gameAnalysisTotal}`
+                : `正在分析對局（${gameAnalysisType ?? '…'}）… ${gameAnalysisDone}/${gameAnalysisTotal}`)
               : isContinuousAnalysis
-                ? 'Pondering… (Space)'
+                ? (isEnUi ? 'Pondering… (Space)' : '持續思考中…（空白鍵）')
                 : isAnalysisMode
-                  ? 'Analysis mode on (Tab toggles)'
+                  ? (isEnUi ? 'Analysis mode on (Tab toggles)' : '分析模式開啟（Tab 切換）')
                   // Nothing notable is happening: stay empty rather than echo the
                   // engine badge's own "Ready" next to it. Consumers skip the row
                   // when this is blank.

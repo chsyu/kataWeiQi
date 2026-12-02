@@ -31,6 +31,7 @@ import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '../../u
 import { getResizeObserverConstructor } from '../../utils/resizeObserver';
 import { resolveUiLanguage } from '../../utils/uiText';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
+import { useGameStore } from '../../store/gameStore';
 
 type EngineState = 'ready' | 'running' | 'loading' | 'error';
 
@@ -1534,11 +1535,13 @@ const EnginePopover: React.FC<{
   onVisitsChange: (visits: number) => void;
   onClearCache: () => void;
 }> = ({ rect, engineState, backend, model, modelSource, modelUrl, onChooseModel, cacheSize, visits, visitsDisabled, onVisitsChange, onClearCache }) => {
+  const appLocale = useGameStore((state) => state.settings.appLocale);
+  const isZh = resolveUiLanguage(appLocale) === 'zh-TW';
   const states: Record<EngineState, [string, string]> = {
-    ready: ['Ready', 'var(--green)'],
-    running: ['Analyzing', 'var(--live)'],
-    loading: ['Loading', 'var(--live)'],
-    error: ['Error', 'var(--red)'],
+    ready: [isZh ? '就緒' : 'Ready', 'var(--green)'],
+    running: [isZh ? '分析中' : 'Analyzing', 'var(--live)'],
+    loading: [isZh ? '載入中' : 'Loading', 'var(--live)'],
+    error: [isZh ? '錯誤' : 'Error', 'var(--red)'],
   };
   const [label, color] = states[engineState];
   const left = Math.max(8, Math.min(rect.left, window.innerWidth - 300 - 8));
@@ -1549,23 +1552,23 @@ const EnginePopover: React.FC<{
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="false"
-      aria-label="Engine details"
+      aria-label={isZh ? '引擎詳情' : 'Engine details'}
       tabIndex={-1}
       data-dashboard-popover="true"
     >
-      <div className="pop-head"><div className="pop-eyebrow">Engine</div><div className="pop-title">KataGo · in-browser</div></div>
+      <div className="pop-head"><div className="pop-eyebrow">{isZh ? '引擎' : 'Engine'}</div><div className="pop-title">KataGo · {isZh ? '瀏覽器內' : 'in-browser'}</div></div>
       <div className="engine-detail">
         <AnalysisModelNotice modelUrl={modelUrl} modelName={model} onChooseModel={onChooseModel} />
         <dl className="ed-grid">
-          <div><dt>State</dt><dd style={{ color }}>{label}</dd></div>
-          <div><dt>Backend</dt><dd>{formatEngineBackendLabel(backend)}</dd></div>
-          <div><dt>Model</dt><dd>{model || '—'}</dd></div>
-          <div><dt>Source</dt><dd>{modelSource}</dd></div>
+          <div><dt>{isZh ? '狀態' : 'State'}</dt><dd style={{ color }}>{label}</dd></div>
+          <div><dt>{isZh ? '後端' : 'Backend'}</dt><dd>{formatEngineBackendLabel(backend)}</dd></div>
+          <div><dt>{isZh ? '模型' : 'Model'}</dt><dd>{model || '—'}</dd></div>
+          <div><dt>{isZh ? '來源' : 'Source'}</dt><dd>{modelSource}</dd></div>
         </dl>
         <div className="ed-row ed-row-depth" data-analysis-live-visit-presets="true">
           <div className="ed-depth-heading">
-            <span>Analysis depth</span>
-            <span>{clampAnalysisVisits(visits)} visits</span>
+            <span>{isZh ? '分析深度' : 'Analysis depth'}</span>
+            <span>{clampAnalysisVisits(visits)} {isZh ? '次計算' : 'visits'}</span>
           </div>
           <div className="depth-presets">
             {ANALYSIS_VISIT_PRESETS.map((preset) => (
@@ -1577,16 +1580,20 @@ const EnginePopover: React.FC<{
                 disabled={visitsDisabled}
                 aria-pressed={clampAnalysisVisits(visits) === preset}
                 data-analysis-live-depth-option={preset}
-                title={visitsDisabled ? 'Stop game analysis before changing live visits' : `Set live analysis to ${preset} visits`}
+                title={
+                  visitsDisabled
+                    ? (isZh ? '請先停止整局分析再調整深度' : 'Stop game analysis before changing live visits')
+                    : (isZh ? `將即時分析設為 ${preset} 次計算` : `Set live analysis to ${preset} visits`)
+                }
               >
                 <span className="dp-v">{preset}</span>
-                <span className="dp-l">{visitPresetLabel(preset)}</span>
+                <span className="dp-l">{visitPresetLabel(preset, undefined, isZh ? 'zh-TW' : 'en')}</span>
               </button>
             ))}
           </div>
         </div>
         <div className="ed-row">
-          <span style={{ color: 'var(--faint)', fontSize: 12 }}>Cached positions</span>
+          <span style={{ color: 'var(--faint)', fontSize: 12 }}>{isZh ? '快取局面' : 'Cached positions'}</span>
           {/* The count is the only text here, so without a label the button
               announced as just a number -- and it throws away every cached
               evaluation. */}

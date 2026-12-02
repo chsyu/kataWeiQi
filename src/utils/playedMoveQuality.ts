@@ -3,6 +3,7 @@ import { formatBoardMoveLabel } from '../lib/gtp';
 import { NO_VALUE, summarizePointsLost, type PointsLostSummary } from './analysisSummary';
 import { getActiveChild, type ActiveBranchMap } from './branchNavigation';
 import { computeNodePointsLost } from './nodeAnalysis';
+import type { UiLanguage } from './uiText';
 
 export interface PlayedMoveQuality {
   moveLabel: string;
@@ -31,7 +32,8 @@ function findBestCandidate(candidates: CandidateMove[]): CandidateMove | null {
 
 export function getPlayedMoveQuality(
   node: GameNode,
-  pointsLostOverride?: number | null
+  pointsLostOverride?: number | null,
+  lang: UiLanguage = 'en',
 ): PlayedMoveQuality | null {
   const move = node.move;
   const parent = node.parent;
@@ -45,21 +47,25 @@ export function getPlayedMoveQuality(
 
   if (!candidate && typeof pointsLost !== 'number') return null;
 
+  const zh = lang === 'zh-TW';
   const rank = candidate ? candidateRank(candidate, candidates) : null;
   const boardSize = node.gameState.board.length;
   const moveLabel = formatBoardMoveLabel(move, boardSize);
   const side = playerLabel(move.player);
-  const rankLabel = rank ? `#${rank}` : 'Unranked';
-  const summary = summarizePointsLost(pointsLost);
-  const valueLabel = summary.label === NO_VALUE && rank === 1 ? 'Best' : summary.label;
-  const tone = valueLabel === 'Best' ? 'success' : summary.tone;
+  const rankLabel = rank ? `#${rank}` : (zh ? '未排名' : 'Unranked');
+  const summary = summarizePointsLost(pointsLost, lang);
+  const bestWord = zh ? '最佳' : 'Best';
+  const valueLabel = summary.label === NO_VALUE && rank === 1 ? bestWord : summary.label;
+  const tone = valueLabel === bestWord ? 'success' : summary.tone;
   const bestCandidate = findBestCandidate(candidates);
   const bestLabel = bestCandidate ? formatBoardMoveLabel(bestCandidate, boardSize) : null;
 
   const titleParts = [`${side} ${moveLabel}`];
-  if (rank) titleParts.push(`engine candidate ${rankLabel}`);
+  if (rank) titleParts.push(zh ? `引擎候選 ${rankLabel}` : `engine candidate ${rankLabel}`);
   if (summary.label !== NO_VALUE) titleParts.push(summary.label.toLowerCase());
-  if (bestLabel && bestLabel !== moveLabel) titleParts.push(`best was ${bestLabel}`);
+  if (bestLabel && bestLabel !== moveLabel) {
+    titleParts.push(zh ? `最佳為 ${bestLabel}` : `best was ${bestLabel}`);
+  }
 
   return {
     moveLabel,
@@ -75,8 +81,9 @@ export function getPlayedMoveQuality(
 
 export function getNextMoveQuality(
   node: GameNode,
-  activeBranches: ActiveBranchMap = {}
+  activeBranches: ActiveBranchMap = {},
+  lang: UiLanguage = 'en',
 ): PlayedMoveQuality | null {
   const nextNode = getActiveChild(node, activeBranches);
-  return nextNode ? getPlayedMoveQuality(nextNode) : null;
+  return nextNode ? getPlayedMoveQuality(nextNode, undefined, lang) : null;
 }

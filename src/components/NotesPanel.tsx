@@ -8,6 +8,7 @@ import { parseNoteBlocks, parseNoteInlinePreview, type NoteInlineSegment, type N
 import { mediaQueryMatches } from '../utils/mediaQuery';
 import { getVisualKeyboardInset, getVisualViewport } from '../utils/visualViewport';
 import { getMoveInsight, getMoveInsightCoach } from '../utils/moveInsight';
+import { localizeMoveInsightDisplay } from '../utils/moveInsightLocale';
 import { getNoteEditorKeyAction } from '../utils/noteEditorKeys';
 import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { getNoteDraftRescue, getNoteEditorSyncDecision } from '../utils/noteEditorState';
@@ -18,7 +19,7 @@ import { appendNoteBlock, formatShapeCoachNoteBlock } from '../utils/shapeCoachN
 import { formatBoardNoteBlock } from '../utils/boardTextDiagram';
 import { getCurrentLineMoveNumber, isGameNodeStep } from '../utils/branchNavigation';
 import { describeHumanProfile } from '../utils/humanProfileLabel';
-import { ENGINE_LOADING_LABEL } from '../utils/engineStatusSummary';
+import { ENGINE_LOADING_LABEL, ENGINE_LOADING_LABEL_ZH } from '../utils/engineStatusSummary';
 import { formatBoardMoveLabel } from '../lib/gtp';
 import { resolveUiLanguage } from '../utils/uiText';
 
@@ -272,6 +273,7 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
     noteFontScale,
     humanSlProfile,
     analysisExperience,
+    appLocale,
     updateSettings,
   } = useGameStore(
     (state) => ({
@@ -287,10 +289,13 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
       noteFontScale: state.settings.noteFontScale,
       humanSlProfile: state.settings.humanSlProfile,
       analysisExperience: state.settings.analysisExperience,
+      appLocale: state.settings.appLocale,
       updateSettings: state.updateSettings,
     }),
     shallow
   );
+  const uiLang = resolveUiLanguage(appLocale);
+  const isEn = uiLang === 'en';
   const fontScale = clampNoteFontScale(noteFontScale ?? 1);
   const adjustNoteFontScale = (delta: number) => {
     updateSettings({ noteFontScale: clampNoteFontScale(fontScale + delta) });
@@ -302,6 +307,12 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
   const parentBoard = currentNode.parent?.gameState.board ?? null;
   const moveInsight = useMemo(() => getMoveInsight(move, boardSize, parentBoard), [boardSize, move, parentBoard]);
   const moveInsightCoach = useMemo(() => (moveInsight ? getMoveInsightCoach(moveInsight) : null), [moveInsight]);
+  const localizedShapeCoach = useMemo(
+    () => (moveInsight && moveInsightCoach
+      ? localizeMoveInsightDisplay(moveInsight, moveInsightCoach, uiLang)
+      : null),
+    [moveInsight, moveInsightCoach, uiLang],
+  );
   const showProDetails = detailed && analysisExperience === 'pro';
   const shapeCoachNoteBlock = useMemo(
     () => (moveInsight && moveInsightCoach ? formatShapeCoachNoteBlock(moveInsight, moveInsightCoach) : ''),
@@ -578,15 +589,25 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
   const touchOnly = useMemo(() => mediaQueryMatches(TOUCH_ONLY_MEDIA), []);
 
   const analysisStatusText = useMemo(() => {
-    if (!isAnalysisMode) return touchOnly ? 'Analysis off' : 'Analysis off (Tab to enable)';
-    if (engineStatus === 'error') return engineError ? `Engine error: ${engineError}` : 'Engine error';
+    if (!isAnalysisMode) {
+      return touchOnly
+        ? (isEn ? 'Analysis off' : '分析已關閉')
+        : (isEn ? 'Analysis off (Tab to enable)' : '分析已關閉（按 Tab 開啟）');
+    }
+    if (engineStatus === 'error') {
+      return engineError
+        ? (isEn ? `Engine error: ${engineError}` : `引擎錯誤：${engineError}`)
+        : (isEn ? 'Engine error' : '引擎錯誤');
+    }
     // Turning analysis on before the engine is up left this saying "Analyzing
     // move..." while a ~30MB model was still downloading and compiling —
     // nothing was being analyzed, and the wait reads as a stall. Say what the
     // header pill says, from the same constant, rather than a third wording.
-    if (engineStatus === 'loading') return `${ENGINE_LOADING_LABEL}…`;
-    return 'Analyzing move...';
-  }, [engineError, engineStatus, isAnalysisMode, touchOnly]);
+    if (engineStatus === 'loading') {
+      return `${isEn ? ENGINE_LOADING_LABEL : ENGINE_LOADING_LABEL_ZH}…`;
+    }
+    return isEn ? 'Analyzing move...' : '正在分析此手…';
+  }, [engineError, engineStatus, isAnalysisMode, isEn, touchOnly]);
 
   const infoText = (() => {
     if (!showInfoBlock) return '';
@@ -655,39 +676,41 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
         </div>
       )}
 
-      {showShapeCoach && moveInsight && moveInsightCoach && (
+      {showShapeCoach && moveInsight && moveInsightCoach && localizedShapeCoach && (
         <div
           className={[
             showInfoBlock ? 'border-t border-[var(--ui-border)]' : '',
             showNotesBlock ? 'border-b border-[var(--ui-border)]' : '',
-            'px-2 py-2 text-xs',
+            'px-2 py-2 text-sm',
           ].join(' ')}
           data-shape-coach={moveInsight.tone}
         >
           <div className="mb-1.5 flex min-w-0 items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Shape coach</div>
-              <div className="truncate font-semibold text-[var(--ui-text)]">{moveInsight.label}</div>
+              <div className="text-xs font-semibold tracking-wide ui-text-faint">
+                {isEn ? 'Shape coach' : '形狀教練'}
+              </div>
+              <div className="truncate text-base font-semibold text-[var(--ui-text)]">{localizedShapeCoach.label}</div>
             </div>
-            <span className="shrink-0 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-1.5 py-0.5 text-[0.625rem] font-semibold capitalize text-[var(--ui-accent)]">
-              {moveInsight.tone}
+            <span className="shrink-0 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-1.5 py-0.5 text-xs font-semibold capitalize text-[var(--ui-accent)]">
+              {localizedShapeCoach.toneLabel}
             </span>
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid gap-1.5 leading-relaxed">
             <div>
-              <span className="font-semibold text-[var(--ui-text)]">Beginner: </span>
-              <span className="ui-text-muted">{moveInsightCoach.beginner}</span>
+              <span className="font-semibold text-[var(--ui-text)]">{isEn ? 'Beginner: ' : '初學：'}</span>
+              <span className="ui-text-muted">{localizedShapeCoach.coach.beginner}</span>
             </div>
             {showProDetails && (
               <div>
-                <span className="font-semibold text-[var(--ui-text)]">Pro: </span>
-                <span className="ui-text-muted">{moveInsightCoach.pro}</span>
+                <span className="font-semibold text-[var(--ui-text)]">{isEn ? 'Pro: ' : '進階：'}</span>
+                <span className="ui-text-muted">{localizedShapeCoach.coach.pro}</span>
               </div>
             )}
           </div>
           <div className="mt-2 flex flex-wrap gap-1">
-            {moveInsightCoach.checks.map((check) => (
-              <span key={check} className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-1.5 py-0.5 text-[0.625rem] ui-text-faint">
+            {localizedShapeCoach.coach.checks.map((check) => (
+              <span key={check} className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-1.5 py-0.5 text-xs ui-text-faint">
                 {check}
               </span>
             ))}
@@ -698,13 +721,27 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
               className="panel-action-button"
               onClick={addShapeCoachToNote}
               disabled={hasShapeCoachNoteBlock}
-              title={hasShapeCoachNoteBlock ? 'Shape Coach is already in this note' : 'Add Shape Coach to note'}
-              aria-label={hasShapeCoachNoteBlock
-                ? `In note: ${moveInsight.label} Shape Coach is already in this note`
-                : `Add to note: ${moveInsight.label} Shape Coach`}
+              title={
+                hasShapeCoachNoteBlock
+                  ? (isEn ? 'Shape Coach is already in this note' : '形狀教練已在筆記中')
+                  : (isEn ? 'Add Shape Coach to note' : '加入形狀教練到筆記')
+              }
+              aria-label={
+                hasShapeCoachNoteBlock
+                  ? (isEn
+                    ? `In note: ${localizedShapeCoach.label} Shape Coach is already in this note`
+                    : `已在筆記：${localizedShapeCoach.label} 形狀教練已加入`)
+                  : (isEn
+                    ? `Add to note: ${localizedShapeCoach.label} Shape Coach`
+                    : `加入筆記：${localizedShapeCoach.label} 形狀教練`)
+              }
             >
               <FaStickyNote size={11} aria-hidden="true" />
-              <span>{hasShapeCoachNoteBlock ? 'In note' : 'Add to note'}</span>
+              <span>
+                {hasShapeCoachNoteBlock
+                  ? (isEn ? 'In note' : '已在筆記')
+                  : (isEn ? 'Add to note' : '加入筆記')}
+              </span>
             </button>
             {moveInsight.learnMoreUrl ? (
               <a
@@ -712,9 +749,9 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
                 target="_blank"
                 rel="noopener noreferrer"
                 className="panel-action-button font-semibold text-[var(--ui-accent)]"
-                aria-label={`Learn more about ${moveInsight.label}`}
+                aria-label={isEn ? `Learn more about ${localizedShapeCoach.label}` : `深入了解 ${localizedShapeCoach.label}`}
               >
-                Learn more
+                {isEn ? 'Learn more' : '深入了解'}
               </a>
             ) : null}
           </div>
@@ -730,7 +767,12 @@ export const NotesPanel: React.FC<NotesPanelProps> = ({ showInfo, detailed, show
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <div className="text-xs font-semibold ui-text-faint" title="Saved as an SGF comment (C property) with the game">Note</div>
+              <div
+                className="text-sm font-semibold ui-text-faint"
+                title={isEn ? 'Saved as an SGF comment (C property) with the game' : '會以 SGF 註解（C 屬性）隨棋譜儲存'}
+              >
+                {isEn ? 'Note' : '筆記'}
+              </div>
               {/* Nothing to size until there is text: the steppers only stood
                   next to an empty placeholder. */}
               {(noteHasContent || isEditingNote) && (

@@ -50,13 +50,13 @@ describe('AnalysisCommandBar', () => {
     const html = renderToStaticMarkup(<AnalysisCommandBar {...baseProps} />);
 
     expect(html).toContain('data-analysis-engine-status="ready"');
-    expect(html).toContain('Engine status: Ready · WebGPU');
+    expect(html).toContain('Engine status: 就緒 · WebGPU');
     expect(html).toContain('analysis-command-bar__status--ready');
     expect(html).toContain('analysis-command-bar__status--header-duplicate');
     expect(html).toContain('analysis-command-bar__status-state');
     expect(html).toContain('analysis-command-bar__status-detail');
-    expect(html).toContain('Ready · WebGPU');
-    expect(html).toContain('Source: Bundled');
+    expect(html).toContain('就緒 · WebGPU');
+    expect(html).toContain('來源：內建');
     expect(html).toContain('data-analysis-live-depth="true"');
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain('aria-expanded="false"');
@@ -65,7 +65,7 @@ describe('AnalysisCommandBar', () => {
     // popover itself (see modalAccessibility).
     expect(html).not.toMatch(/aria-controls=/);
     expect(html).toContain('aria-label="Turn live analysis off"');
-    expect(html).toContain('aria-label="Run a fast review of the game"');
+    expect(html).toContain('aria-label="執行整局快速覆盤"');
     // Toggles: visible chip text is the accessible name, aria-pressed the state.
     expect(html).toContain('title="Show or hide top move hints"');
     expect(html).toContain('title="Show move heatmap"');
@@ -75,16 +75,16 @@ describe('AnalysisCommandBar', () => {
     // off the bar; they are engine vocabulary.
     expect(html).not.toContain('aria-label="Hint: Delta');
     expect(html).not.toContain('aria-label="Map: Prob.');
-    expect(html).toContain('Depth: Thorough');
+    expect(html).toContain('深度: 徹底');
     // Value chips in Pro: the name opens with the text printed on the chip.
     // Server rendering reads the store's initial snapshot, so Pro is passed
     // as the override prop the component keeps for exactly this.
     const pro = renderToStaticMarkup(<AnalysisCommandBar {...baseProps} analysisExperienceOverride="pro" />);
     expect(pro).toContain('aria-label="Hint: Delta \u2014 cycle top move hint label"');
     expect(pro).toContain('aria-label="Map: Prob. \u2014 cycle move heatmap metric"');
-    expect(pro).toContain('aria-label="Depth: 5k \u2014 5000 visits"');
-    expect(pro).toContain('Depth: 5k');
-    expect(html).toContain('aria-label="Open the full game report"');
+    expect(pro).toContain('aria-label="深度：5k — 5000 次計算"');
+    expect(pro).toContain('深度: 5k');
+    expect(html).toContain('aria-label="開啟完整表現報告"');
     expect(html).toContain('data-analysis-metrics-overflow="none"');
     expect(html).toContain('data-analysis-actions-overflow="none"');
   });
@@ -102,7 +102,7 @@ describe('AnalysisCommandBar', () => {
     // Node analysis mutates in place, so the summary has to be keyed on
     // treeVersion as well as the node. Matched loosely because the same memo
     // also depends on whether a drill is withholding the answer.
-    expect(source).toMatch(/\}, \[currentNode,[^\]]*treeVersion\]\);/);
+    expect(source).toMatch(/\}, \[currentNode,[^\]]*treeVersion,[^\]]*uiLang\]\);/);
     expect(styles).toContain('.analysis-command-bar__actions.has-overflow-left.has-overflow-right');
     expect(styles).toContain('.analysis-command-bar__metrics.has-overflow-left.has-overflow-right');
     expect(styles).toContain('overscroll-behavior-x: contain;');
@@ -121,14 +121,14 @@ describe('AnalysisCommandBar', () => {
     const html = renderToStaticMarkup(<AnalysisCommandBar {...baseProps} />);
     const styles = readFileSync('src/index.css', 'utf8');
 
-    expect(html).toContain('analysis-command-bar__label-full">Black win');
-    expect(html).toContain('analysis-command-bar__label-compact">B win');
-    expect(html).toContain('analysis-command-bar__label-full">Score lead');
-    expect(html).toContain('analysis-command-bar__label-compact">Score');
-    expect(html).toContain('analysis-command-bar__label-full">Move quality');
-    expect(html).toContain('analysis-command-bar__label-compact">Quality');
-    expect(html).toContain('analysis-command-bar__label-full">Fast review');
-    expect(html).toContain('analysis-command-bar__label-compact">Review');
+    expect(html).toContain('analysis-command-bar__label-full">黑勝率');
+    expect(html).toContain('analysis-command-bar__label-compact">黑勝');
+    expect(html).toContain('analysis-command-bar__label-full">目差');
+    expect(html).toContain('analysis-command-bar__label-compact">目差');
+    expect(html).toContain('analysis-command-bar__label-full">著手評價');
+    expect(html).toContain('analysis-command-bar__label-compact">評價');
+    expect(html).toContain('analysis-command-bar__label-full">快速覆盤');
+    expect(html).toContain('analysis-command-bar__label-compact">覆盤');
     expect(styles).toContain('.analysis-command-bar__metric:nth-child(-n + 2)');
     // Narrow floor, content-sized lane: a fixed basis ellipsised readouts like
     // "50.9%" and "B+10.5" inside the (scrollable) metric strip.
@@ -226,7 +226,7 @@ describe('AnalysisCommandBar', () => {
     expect(html).toContain('analysis-command-bar__status--error');
     expect(html).toContain('analysis-command-bar__status--fallback');
     expect(html).not.toContain('analysis-command-bar__status--header-duplicate');
-    expect(html).toContain('Error fallback · CPU (WASM)');
+    expect(html).toContain('錯誤（備援） · CPU (WASM)');
     expect(html).toContain('Copy engine error details');
   });
 

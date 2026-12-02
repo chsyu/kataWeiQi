@@ -2,6 +2,7 @@ import type { AnalysisResult, CandidateMove, GameNode } from '../types';
 import { formatAnalysisScoreLead, formatAnalysisWinRate } from './analysisSummary';
 import { formatBoardMoveLabel } from '../lib/gtp';
 import { formatVisitCount } from './visitPresets';
+import type { UiLanguage } from './uiText';
 
 export interface BestMoveSummary {
   moveLabel: string;
@@ -39,35 +40,55 @@ export function formatPolicyPrior(prior: number | null | undefined): string | nu
   return `${pct.toFixed(places)}%`;
 }
 
-export function getBestMoveSummary(analysis: AnalysisResult | null | undefined, boardSize: number): BestMoveSummary | null {
+export function getBestMoveSummary(
+  analysis: AnalysisResult | null | undefined,
+  boardSize: number,
+  lang: UiLanguage = 'en',
+): BestMoveSummary | null {
   const best = bestCandidate(analysis?.moves ?? []);
   if (!best) return null;
 
+  const zh = lang === 'zh-TW';
   const move = best.candidate;
   const moveLabel = formatBoardMoveLabel(move, boardSize);
   const policyPrior = formatPolicyPrior(move.prior);
-  const visitsLabel = `${formatVisitCount(move.visits)} visits`;
+  const visitsLabel = zh
+    ? `${formatVisitCount(move.visits)} 次計算`
+    : `${formatVisitCount(move.visits)} visits`;
   const rankLabel = best.rank === 1 ? null : `#${best.rank}`;
-  const detailLabel = [rankLabel, policyPrior ? `${policyPrior} policy` : visitsLabel].filter(Boolean).join(' · ');
+  const detailLabel = [
+    rankLabel,
+    policyPrior ? (zh ? `${policyPrior} 策略` : `${policyPrior} policy`) : visitsLabel,
+  ].filter(Boolean).join(' · ');
 
-  const titleParts = [
-    `Best move ${moveLabel}`,
-    rankLabel ? `candidate ${rankLabel}` : null,
-    visitsLabel,
-    policyPrior ? `${policyPrior} policy prior` : null,
-    `score ${formatAnalysisScoreLead(move.scoreLead)}`,
-    `black win ${formatAnalysisWinRate(move.winRate)}`,
-  ].filter(Boolean);
+  const titleParts = zh
+    ? [
+        `最佳著手 ${moveLabel}`,
+        rankLabel ? `候選 ${rankLabel}` : null,
+        visitsLabel,
+        policyPrior ? `${policyPrior} 策略先驗` : null,
+        `目差 ${formatAnalysisScoreLead(move.scoreLead)}`,
+        `黑勝率 ${formatAnalysisWinRate(move.winRate)}`,
+      ]
+    : [
+        `Best move ${moveLabel}`,
+        rankLabel ? `candidate ${rankLabel}` : null,
+        visitsLabel,
+        policyPrior ? `${policyPrior} policy prior` : null,
+        `score ${formatAnalysisScoreLead(move.scoreLead)}`,
+        `black win ${formatAnalysisWinRate(move.winRate)}`,
+      ];
 
   return {
     moveLabel,
     detailLabel,
-    title: titleParts.join(' - '),
+    title: titleParts.filter(Boolean).join(' - '),
   };
 }
 
 export function getCurrentNodeBestMoveSummary(
-  node: Pick<GameNode, 'analysis' | 'gameState'>
+  node: Pick<GameNode, 'analysis' | 'gameState'>,
+  lang: UiLanguage = 'en',
 ): BestMoveSummary | null {
-  return getBestMoveSummary(node.analysis, node.gameState.board.length);
+  return getBestMoveSummary(node.analysis, node.gameState.board.length, lang);
 }

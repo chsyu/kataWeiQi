@@ -16,7 +16,8 @@ describe('GameReportModal empty state', () => {
     expect(html).toContain('min-h-[12rem]');
     expect(html).toContain('sm:min-h-[14rem]');
     expect(html).not.toContain('sm:min-h-[20rem]');
-    expect(html).toContain('Play a game on the board or open an SGF with moves.');
+    expect(html).toContain('請先在棋盤對弈或開啟含著手的 SGF，並完成分析後再查看表現報告。');
+    expect(html).not.toContain('列印／儲存 PDF');
     expect(html).not.toContain('Print / Save PDF');
     expect(html).not.toContain('aria-label="Report analysis coverage"');
   });

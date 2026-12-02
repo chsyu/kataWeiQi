@@ -19,6 +19,7 @@ import { isComposingKeyEvent } from '../utils/keyboardComposition';
 import { parseDecimalDraft, parseIntegerDraft } from '../utils/numberDraft';
 import { GAME_DRAFT_COMMITTED_EVENT } from '../utils/gameDrafts';
 import { useGameDraftLifecycle } from '../hooks/useGameDraftLifecycle';
+import { resolveUiLanguage, type UiLanguage } from '../utils/uiText';
 
 type GameInfoField = {
   key: string;
@@ -27,23 +28,29 @@ type GameInfoField = {
   className?: string;
 };
 
-const playerFields: GameInfoField[] = [
-  { key: 'PB', label: 'Black', placeholder: 'Black player' },
-  { key: 'BR', label: 'Rank', placeholder: 'Rank' },
-  { key: 'PW', label: 'White', placeholder: 'White player' },
-  { key: 'WR', label: 'Rank', placeholder: 'Rank' },
-];
+function playerFieldsFor(lang: UiLanguage): GameInfoField[] {
+  const zh = lang === 'zh-TW';
+  return [
+    { key: 'PB', label: zh ? '黑' : 'Black', placeholder: zh ? '黑方棋手' : 'Black player' },
+    { key: 'BR', label: zh ? '段位' : 'Rank', placeholder: zh ? '段位' : 'Rank' },
+    { key: 'PW', label: zh ? '白' : 'White', placeholder: zh ? '白方棋手' : 'White player' },
+    { key: 'WR', label: zh ? '段位' : 'Rank', placeholder: zh ? '段位' : 'Rank' },
+  ];
+}
 
-const detailFields: GameInfoField[] = [
-  { key: 'GN', label: 'Game', placeholder: 'Game name', className: 'sm:col-span-2' },
-  { key: 'EV', label: 'Event', placeholder: 'Event', className: 'sm:col-span-2' },
-  { key: 'RO', label: 'Round', placeholder: 'Final, Round 3' },
-  { key: 'DT', label: 'Date', placeholder: 'YYYY-MM-DD' },
-  { key: 'PC', label: 'Place', placeholder: 'Location' },
-  { key: 'RE', label: 'Result', placeholder: 'B+R, W+2.5' },
-  { key: 'TM', label: 'Time', placeholder: 'Main time' },
-  { key: 'OT', label: 'Overtime', placeholder: '5x30 byo-yomi' },
-];
+function detailFieldsFor(lang: UiLanguage): GameInfoField[] {
+  const zh = lang === 'zh-TW';
+  return [
+    { key: 'GN', label: zh ? '對局' : 'Game', placeholder: zh ? '對局名稱' : 'Game name', className: 'sm:col-span-2' },
+    { key: 'EV', label: zh ? '賽事' : 'Event', placeholder: zh ? '賽事' : 'Event', className: 'sm:col-span-2' },
+    { key: 'RO', label: zh ? '輪次' : 'Round', placeholder: zh ? '決賽、第 3 輪' : 'Final, Round 3' },
+    { key: 'DT', label: zh ? '日期' : 'Date', placeholder: 'YYYY-MM-DD' },
+    { key: 'PC', label: zh ? '地點' : 'Place', placeholder: zh ? '地點' : 'Location' },
+    { key: 'RE', label: zh ? '結果' : 'Result', placeholder: 'B+R, W+2.5' },
+    { key: 'TM', label: zh ? '用時' : 'Time', placeholder: zh ? '基本時限' : 'Main time' },
+    { key: 'OT', label: zh ? '讀秒' : 'Overtime', placeholder: zh ? '5x30 讀秒' : '5x30 byo-yomi' },
+  ];
+}
 
 const inputClass =
   'min-h-11 w-full ui-input border rounded px-2 py-1.5 text-xs text-[var(--ui-text)] focus:border-[var(--ui-accent)] outline-none desktop-shell:min-h-0';
@@ -121,7 +128,7 @@ const GameInfoTextField: React.FC<{
 
 const GameInfoPanelContent: React.FC = () => {
   const rulesHelpId = React.useId();
-  const { rootNode, komi, gameRules, setKomi, setHandicap, setRootProperty, updateSettings, treeVersion } = useGameStore(
+  const { rootNode, komi, gameRules, setKomi, setHandicap, setRootProperty, updateSettings, treeVersion, appLocale } = useGameStore(
     (state) => ({
       rootNode: state.rootNode,
       komi: state.komi,
@@ -131,10 +138,15 @@ const GameInfoPanelContent: React.FC = () => {
       setRootProperty: state.setRootProperty,
       updateSettings: state.updateSettings,
       treeVersion: state.treeVersion,
+      appLocale: state.settings.appLocale,
     }),
     shallow
   );
   void treeVersion;
+  const uiLang = resolveUiLanguage(appLocale);
+  const isEn = uiLang === 'en';
+  const playerFields = playerFieldsFor(uiLang);
+  const detailFields = detailFieldsFor(uiLang);
 
   const rootProps = rootNode.properties ?? {};
   const gameRootId = rootNode.id;
@@ -150,16 +162,16 @@ const GameInfoPanelContent: React.FC = () => {
   const pendingKomiRef = React.useRef<string | null>(null);
   const pendingHandicapRef = React.useRef<string | null>(null);
   const [isEditingInfo, setIsEditingInfo] = React.useState(false);
-  const title = formatGameInfoTitle(rootProps);
+  const title = formatGameInfoTitle(rootProps, uiLang);
   const blackName = readRootInfoValue(rootProps, 'PB');
   const blackRank = readRootInfoValue(rootProps, 'BR');
   const whiteName = readRootInfoValue(rootProps, 'PW');
   const whiteRank = readRootInfoValue(rootProps, 'WR');
-  const visibleDetails = getVisibleGameInfoDetails(rootProps);
-  const sourceLink = getFirstGameInfoLink(rootProps);
+  const visibleDetails = getVisibleGameInfoDetails(rootProps, uiLang);
+  const sourceLink = getFirstGameInfoLink(rootProps, uiLang);
   const hasMetadata = hasGameInfoMetadata(rootProps);
-  const blackDisplay = formatGameInfoPlayer(blackName, blackRank, 'Black');
-  const whiteDisplay = formatGameInfoPlayer(whiteName, whiteRank, 'White');
+  const blackDisplay = formatGameInfoPlayer(blackName, blackRank, isEn ? 'Black' : '黑');
+  const whiteDisplay = formatGameInfoPlayer(whiteName, whiteRank, isEn ? 'White' : '白');
 
   React.useEffect(() => {
     if (!isEditingKomi) setKomiInput(String(komi));
@@ -258,7 +270,7 @@ const GameInfoPanelContent: React.FC = () => {
           data-game-info-source-link="true"
         >
           <FaExternalLinkAlt size={11} aria-hidden="true" />
-          Source
+          {isEn ? 'Source' : '來源'}
         </a>
       ) : null}
       <button
@@ -275,7 +287,7 @@ const GameInfoPanelContent: React.FC = () => {
         data-game-info-edit-toggle="true"
       >
         {isEditingInfo ? <FaCheck size={11} aria-hidden="true" /> : <FaEdit size={11} aria-hidden="true" />}
-        {isEditingInfo ? 'Done' : 'Edit'}
+        {isEditingInfo ? (isEn ? 'Done' : '完成') : (isEn ? 'Edit' : '編輯')}
       </button>
     </div>
   );
@@ -297,7 +309,9 @@ const GameInfoPanelContent: React.FC = () => {
           <div className="truncate text-sm font-semibold text-[var(--ui-text)]" title={title}>{title}</div>
           {/* Only worth a line when it explains an empty-looking card — otherwise
               the players and details are right below. */}
-          {hasMetadata ? null : <div className="mt-1 text-[0.6875rem] ui-text-faint">No metadata yet</div>}
+          {hasMetadata ? null : (
+            <div className="mt-1 text-xs ui-text-faint">{isEn ? 'No metadata yet' : '尚無對局資訊'}</div>
+          )}
         </div>
         {renderPanelActions(true)}
       </div>
@@ -306,32 +320,32 @@ const GameInfoPanelContent: React.FC = () => {
         <div className="flex min-w-0 items-center gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-panel)] px-2 py-1.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-neutral-900 ring-1 ring-white/20" aria-hidden="true" />
           <div className="min-w-0">
-            <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Black</div>
-            <div className="truncate text-xs text-[var(--ui-text)]" title={blackDisplay}>{blackDisplay}</div>
+            <div className="text-xs font-semibold tracking-wide ui-text-faint">{isEn ? 'Black' : '黑'}</div>
+            <div className="truncate text-sm text-[var(--ui-text)]" title={blackDisplay}>{blackDisplay}</div>
           </div>
         </div>
         <div className="flex min-w-0 items-center gap-2 rounded border border-[var(--ui-border)] bg-[var(--ui-panel)] px-2 py-1.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-white ring-1 ring-black/30" aria-hidden="true" />
           <div className="min-w-0">
-            <div className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">White</div>
-            <div className="truncate text-xs text-[var(--ui-text)]" title={whiteDisplay}>{whiteDisplay}</div>
+            <div className="text-xs font-semibold tracking-wide ui-text-faint">{isEn ? 'White' : '白'}</div>
+            <div className="truncate text-sm text-[var(--ui-text)]" title={whiteDisplay}>{whiteDisplay}</div>
           </div>
         </div>
       </div>
 
       <dl className="grid grid-cols-2 gap-2">
         <div className="min-w-0">
-          <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Komi</dt>
-          <dd className="truncate text-xs text-[var(--ui-text)]">{formatKomiLabel(komi)}</dd>
+          <dt className="text-xs font-semibold tracking-wide ui-text-faint">{isEn ? 'Komi' : '貼目'}</dt>
+          <dd className="truncate text-sm text-[var(--ui-text)]">{formatKomiLabel(komi)}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Rules</dt>
-          <dd className="truncate text-xs text-[var(--ui-text)]">{formatRulesLabel(gameRules)}</dd>
+          <dt className="text-xs font-semibold tracking-wide ui-text-faint">{isEn ? 'Rules' : '規則'}</dt>
+          <dd className="truncate text-sm text-[var(--ui-text)]">{formatRulesLabel(gameRules)}</dd>
         </div>
         {handicap > 0 ? (
           <div className="min-w-0">
-            <dt className="text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">Handicap</dt>
-            <dd className="truncate text-xs text-[var(--ui-text)]">{handicap}</dd>
+            <dt className="text-xs font-semibold tracking-wide ui-text-faint">{isEn ? 'Handicap' : '讓子'}</dt>
+            <dd className="truncate text-sm text-[var(--ui-text)]">{handicap}</dd>
           </div>
         ) : null}
       </dl>
@@ -360,8 +374,8 @@ const GameInfoPanelContent: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {detailFields.map(renderField)}
         <label className="min-w-0 space-y-1">
-          <span className="block text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
-            Komi
+          <span className="block text-xs font-semibold tracking-wide ui-text-faint">
+            {isEn ? 'Komi' : '貼目'}
           </span>
           <input
             value={komiInput}
@@ -376,8 +390,8 @@ const GameInfoPanelContent: React.FC = () => {
           />
         </label>
         <label className="min-w-0 space-y-1">
-          <span className="block text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
-            Handicap
+          <span className="block text-xs font-semibold tracking-wide ui-text-faint">
+            {isEn ? 'Handicap' : '讓子'}
           </span>
           <input
             value={handicapInput}
@@ -394,11 +408,11 @@ const GameInfoPanelContent: React.FC = () => {
           />
         </label>
         <label className="min-w-0 space-y-1">
-          <span className="block text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint">
-            Rules
+          <span className="block text-xs font-semibold tracking-wide ui-text-faint">
+            {isEn ? 'Rules' : '規則'}
           </span>
           <select
-            aria-label="Rules"
+            aria-label={isEn ? 'Rules' : '規則'}
             aria-describedby={rulesHelpId}
             value={gameRules}
             onChange={(e) => updateSettings({ gameRules: e.target.value as GameSettings['gameRules'] })}
@@ -423,8 +437,10 @@ const GameInfoPanelContent: React.FC = () => {
             labelled and the game title is the next line. Edit mode keeps one
             because "Editing…" is state the reader has to see. */}
         <div className="min-w-0">
-          <div className="truncate text-xs font-semibold text-[var(--ui-text)]">Editing game info</div>
-          <div className="text-[0.625rem] ui-text-faint">SGF root metadata</div>
+          <div className="truncate text-sm font-semibold text-[var(--ui-text)]">
+            {isEn ? 'Editing game info' : '編輯對局資訊'}
+          </div>
+          <div className="text-xs ui-text-faint">{isEn ? 'SGF root metadata' : 'SGF 根節點資訊'}</div>
         </div>
         {renderPanelActions()}
       </div>

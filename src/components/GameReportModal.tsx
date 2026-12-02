@@ -241,7 +241,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
   const boardSize = normalizeBoardSize(currentNode.gameState.board.length, DEFAULT_BOARD_SIZE);
   const sectionClass =
     'rounded-xl border ui-surface p-4 shadow-[0_10px_30px_rgba(0,0,0,0.35)] print-surface';
-  const sectionTitleClass = 'text-[0.6875rem] font-semibold uppercase tracking-[0.2em] ui-text-faint';
+  const sectionTitleClass = 'text-sm font-semibold tracking-wide ui-text-faint';
   const labelClass = 'text-[var(--ui-text-muted)]';
   const valueClass = 'text-[var(--ui-text)]';
   const mutedClass = 'text-[var(--ui-text-muted)]';
@@ -614,32 +614,35 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
   const coverage = totalMoves > 0 ? analyzedMoves / totalMoves : 0;
   const hasReviewTargets = totalMoves > 0;
   const hasFullCoverage = hasReviewTargets && coverage >= 0.999;
-  const phaseLabel = getPhaseLabel(phaseFilter);
+  const phaseLabel = reportText.phase[phaseFilter]?.label ?? getPhaseLabel(phaseFilter);
   const reviewMoveRange = useMemo(() => getPhaseAnalysisMoveRange(boardSize, phaseFilter), [boardSize, phaseFilter]);
-  const reviewScopeLabel = phaseFilter === 'all' ? 'fast review' : `${phaseLabel.toLowerCase()} review`;
+  const reviewScopeLabel = phaseFilter === 'all'
+    ? reportText.fastReviewScope
+    : reportText.phaseReviewScope(phaseLabel);
   // Keep naming the action even with nothing to review: the button is disabled in
   // that state and the status banner already says "No moves to review" and why, so
   // relabelling both button instances repeated that line three times on one screen.
+  const reviewProgress = gameAnalysisTotal > 0 ? ` (${gameAnalysisDone}/${gameAnalysisTotal})` : '';
   const reviewButtonLabel = isGameAnalysisRunning
-    ? `Stop ${gameAnalysisType ?? 'analysis'}${gameAnalysisTotal > 0 ? ` (${gameAnalysisDone}/${gameAnalysisTotal})` : ''}`
+    ? reportText.stopAnalysis(gameAnalysisType ?? (reportText.fastReviewScope), reviewProgress)
     : hasFullCoverage
-      ? `Re-run ${reviewScopeLabel}`
-      : `Run ${reviewScopeLabel}`;
+      ? (phaseFilter === 'all' ? reportText.reRunFastReview : reportText.phaseReviewScope(phaseLabel))
+      : (phaseFilter === 'all' ? reportText.runFastReview : reportText.phaseReviewScope(phaseLabel));
   const coveragePercent = totalMoves > 0 ? Math.round(coverage * 100) : 0;
   const analysisStatusTitle = isGameAnalysisRunning
-    ? 'Review running'
+    ? reportText.reviewRunning
     : hasFullCoverage
-      ? 'Analysis complete'
+      ? reportText.analysisComplete
       : hasReviewTargets
-        ? 'Partial analysis'
-        : 'No moves to review';
+        ? reportText.partialAnalysis
+        : reportText.noMovesToReview;
   const analysisStatusDetail = isGameAnalysisRunning
-    ? `Fast review is updating the report${gameAnalysisTotal > 0 ? ` (${gameAnalysisDone}/${gameAnalysisTotal})` : ''}.`
+    ? reportText.fastReviewUpdating(reviewProgress)
     : hasFullCoverage
-      ? 'Every move in this filter has consecutive analysis, so the report is complete.'
+      ? reportText.analysisCompleteDetail
       : hasReviewTargets
-        ? `${analyzedMoves}/${totalMoves} moves have report-grade consecutive analysis. Run ${reviewScopeLabel} to fill the gaps.`
-        : 'Load or play a game with moves before running a report review.';
+        ? reportText.partialAnalysisDetail(analyzedMoves, totalMoves, reviewScopeLabel)
+        : reportText.noMovesDetail;
   const playerFilterLabel = playerFilter === 'all' ? 'All players' : playerNames[playerFilter];
   const statsPlayers: Array<Player> = playerFilter === 'all' ? ['black', 'white'] : [playerFilter];
   const filteredReportEntries = useMemo(() => {
@@ -1161,7 +1164,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className={sectionTitleClass}>{analysisStatusTitle}</div>
-                <div className="mt-1 text-sm text-[var(--ui-text-muted)]">{analysisStatusDetail}</div>
+                <div className="mt-1 text-base leading-relaxed text-[var(--ui-text-muted)]">{analysisStatusDetail}</div>
               </div>
               <button
                 type="button"
@@ -2268,8 +2271,8 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
                 disabled={isPreparingPdf}
               >
                 {isPreparingPdf
-                  ? 'Preparing print...'
-                  : 'Print / Save PDF'}
+                  ? reportText.preparingPrint
+                  : reportText.printSavePdf}
               </button>
             )}
           </div>
@@ -2278,7 +2281,7 @@ export const GameReportModal: React.FC<GameReportModalProps> = ({ onClose, setRe
             onClick={onClose}
             className="min-h-11 px-4 py-2 ui-accent-bg hover:brightness-110 rounded-lg font-semibold"
           >
-            Done
+            {reportText.done}
           </button>
         </div>
       </div>

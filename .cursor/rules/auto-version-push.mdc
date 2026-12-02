@@ -1,0 +1,14 @@
+---
+description: 完成實作後自動升版、commit 並 push
+alwaysApply: true
+---
+
+# 完成修改後自動升版與推送
+
+當一輪使用者要求的功能／修正已實作完成時，結束前必須自動：
+
+1. 升 `package.json` 的 `version`（patch／minor／major 依變更性質）
+2. `git commit` 相關變更（含升版；訊息用繁中）
+3. `git push` 到目前追蹤分支
+
+僅在使用者明確要求不要 commit／push／升版時略過。

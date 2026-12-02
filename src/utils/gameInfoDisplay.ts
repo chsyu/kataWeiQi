@@ -1,5 +1,6 @@
 import type { GameRules } from '../types';
 import { rulesLabel } from './goRules';
+import type { UiLanguage } from './uiText';
 
 export type SgfRootProperties = Record<string, string[] | undefined>;
 
@@ -24,7 +25,7 @@ export type GameInfoLink = {
  * round and a byo-yomi setting its owner could not see -- and `OT` sat right
  * beside a `TM` that was on screen, which is how it was noticed.
  */
-const detailFieldLabels: Array<{ key: GameInfoDetail['key']; label: string }> = [
+const detailFieldLabelsEn: Array<{ key: GameInfoDetail['key']; label: string }> = [
   { key: 'EV', label: 'Event' },
   { key: 'RO', label: 'Round' },
   { key: 'DT', label: 'Date' },
@@ -32,6 +33,16 @@ const detailFieldLabels: Array<{ key: GameInfoDetail['key']; label: string }> = 
   { key: 'RE', label: 'Result' },
   { key: 'TM', label: 'Time' },
   { key: 'OT', label: 'Overtime' },
+];
+
+const detailFieldLabelsZh: Array<{ key: GameInfoDetail['key']; label: string }> = [
+  { key: 'EV', label: '賽事' },
+  { key: 'RO', label: '輪次' },
+  { key: 'DT', label: '日期' },
+  { key: 'PC', label: '地點' },
+  { key: 'RE', label: '結果' },
+  { key: 'TM', label: '用時' },
+  { key: 'OT', label: '讀秒' },
 ];
 
 const HTTP_URL_RE = /https?:\/\/[^\s<>"']+/i;
@@ -46,15 +57,25 @@ export const formatGameInfoPlayer = (name: string, rank: string, fallback: strin
   return displayRank ? `${displayName} (${displayRank})` : displayName;
 };
 
-export const formatGameInfoTitle = (rootProps: SgfRootProperties): string => {
+export const formatGameInfoTitle = (
+  rootProps: SgfRootProperties,
+  lang: UiLanguage = 'en',
+): string => {
+  const zh = lang === 'zh-TW';
   const gameName = readRootInfoValue(rootProps, 'GN');
   if (gameName) return gameName;
 
   const blackName = readRootInfoValue(rootProps, 'PB');
   const whiteName = readRootInfoValue(rootProps, 'PW');
-  if (blackName || whiteName) return `${blackName || 'Black'} vs ${whiteName || 'White'}`;
+  if (blackName || whiteName) {
+    const blackFallback = zh ? '黑' : 'Black';
+    const whiteFallback = zh ? '白' : 'White';
+    return zh
+      ? `${blackName || blackFallback} 對 ${whiteName || whiteFallback}`
+      : `${blackName || blackFallback} vs ${whiteName || whiteFallback}`;
+  }
 
-  return readRootInfoValue(rootProps, 'EV') || 'Untitled game';
+  return readRootInfoValue(rootProps, 'EV') || (zh ? '未命名對局' : 'Untitled game');
 };
 
 export const formatRulesLabel = (rules: GameRules): string => rulesLabel(rules);
@@ -62,14 +83,22 @@ export const formatRulesLabel = (rules: GameRules): string => rulesLabel(rules);
 export const formatKomiLabel = (komi: number): string =>
   Number.isFinite(komi) ? String(Number(komi.toFixed(2))) : '6.5';
 
-export const getVisibleGameInfoDetails = (rootProps: SgfRootProperties): GameInfoDetail[] =>
-  detailFieldLabels.flatMap(({ key, label }) => {
+export const getVisibleGameInfoDetails = (
+  rootProps: SgfRootProperties,
+  lang: UiLanguage = 'en',
+): GameInfoDetail[] => {
+  const labels = lang === 'zh-TW' ? detailFieldLabelsZh : detailFieldLabelsEn;
+  return labels.flatMap(({ key, label }) => {
     const value = readRootInfoValue(rootProps, key);
     return value ? [{ key, label, value }] : [];
   });
+};
 
-export const getFirstGameInfoLink = (rootProps: SgfRootProperties): GameInfoLink | null => {
-  for (const detail of getVisibleGameInfoDetails(rootProps)) {
+export const getFirstGameInfoLink = (
+  rootProps: SgfRootProperties,
+  lang: UiLanguage = 'en',
+): GameInfoLink | null => {
+  for (const detail of getVisibleGameInfoDetails(rootProps, lang)) {
     const match = detail.value.match(HTTP_URL_RE);
     const rawHref = match?.[0]?.replace(TRAILING_URL_PUNCTUATION_RE, '');
     if (!rawHref) continue;

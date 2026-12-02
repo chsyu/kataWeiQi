@@ -49,6 +49,7 @@ import { setTimedNotification } from '../utils/timedNotification';
 import { getCurrentLineNodes } from '../utils/branchNavigation';
 import { isReportReadyAnalysis, summarizeAnalysisCoverage } from '../utils/analysisCoverage';
 import { getFastReviewButtonState } from '../utils/fastReviewButtonState';
+import { resolveUiLanguage } from '../utils/uiText';
 
 interface AnalysisCommandBarProps {
   mode: UiMode;
@@ -165,6 +166,9 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   const policyHeatmapMetric = useGameStore((state) => state.settings.analysisPolicyMetric);
   const katagoVisits = useGameStore((state) => state.settings.katagoVisits);
   const analysisExperience = useGameStore((state) => state.settings.analysisExperience);
+  const appLocale = useGameStore((state) => state.settings.appLocale);
+  const uiLang = resolveUiLanguage(appLocale);
+  const isEn = uiLang === 'en';
   // Coach keeps this bar to what a move costs; the metric cyclers and the
   // visit count are engine vocabulary and wait for Pro.
   const isPro = (analysisExperienceOverride ?? analysisExperience) === 'pro';
@@ -201,7 +205,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   const { scrollRef: metricsRef, scrollEdges: metricScrollEdges } = useHorizontalScrollEdges(shouldShow);
   const { scrollRef: actionsRef, scrollEdges: actionScrollEdges } = useHorizontalScrollEdges(shouldShow);
 
-  const pointsSummary = summarizePointsLost(pointsLost);
+  const pointsSummary = summarizePointsLost(pointsLost, uiLang);
   const gameProgress = isGameAnalysisRunning && gameAnalysisTotal > 0
     ? summarizeGameAnalysisProgress({
         done: gameAnalysisDone,
@@ -215,13 +219,19 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   // disabling the one Fast review entry point on tablets and phones.
   const analysisCoverage = summarizeAnalysisCoverage(getCurrentLineNodes(currentNode, activeBranchChildIds), {
     isAnalyzed: (node) => isReportReadyAnalysis(node.analysis),
+    lang: uiLang,
   });
   const fastReviewButton = getFastReviewButtonState({
     isGameAnalysisRunning,
     gameProgress,
     analysisCoverage,
+    readyLabel: isEn ? 'Fast review' : '快速覆盤',
+    readyTitle: isEn ? 'Run a fast review of the game' : '執行整局快速覆盤',
+    lang: uiLang,
   });
-  const liveButtonLabel = isAnalysisMode ? 'Live on' : 'Analyze';
+  const liveButtonLabel = isAnalysisMode
+    ? (isEn ? 'Live on' : '即時中')
+    : (isEn ? 'Analyze' : '分析');
   const engineSummary = React.useMemo(() => getEngineStatusSummary({
     status: engineStatus,
     error: engineError,
@@ -229,9 +239,10 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
     activeBackend: engineBackend,
     modelLabel: engineModelLabel,
     modelUrl,
-  }), [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend]);
+    lang: uiLang,
+  }), [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend, uiLang]);
   const engineStatusTitle = [statusText, engineSummary.title].filter(Boolean).join('\n\n');
-  const phoneHeaderAlreadyShowsEngineState = engineSummary.stateLabel === 'Ready'
+  const phoneHeaderAlreadyShowsEngineState = (engineSummary.stateLabel === 'Ready' || engineSummary.stateLabel === '就緒')
     && !engineError
     && !engineSummary.isFallback;
   const engineStatusClass = [
@@ -292,41 +303,41 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
   const swingToggleLabel = analysisControls.analysisShowSwing
     ? 'Hide what this move changed'
     : 'Show what this move changed, in place of the territory wash';
-  const gameReportLabel = 'Open the full game report';
+  const gameReportLabel = isEn ? 'Open the full game report' : '開啟完整表現報告';
   const playedMoveQuality = React.useMemo(
-    () => getPlayedMoveQuality(currentNode, pointsLost),
-    [currentNode, pointsLost]
+    () => getPlayedMoveQuality(currentNode, pointsLost, uiLang),
+    [currentNode, pointsLost, uiLang]
   );
   const nextMoveQuality = React.useMemo(
-    () => getNextMoveQuality(currentNode, activeBranchChildIds),
-    [activeBranchChildIds, currentNode]
+    () => getNextMoveQuality(currentNode, activeBranchChildIds, uiLang),
+    [activeBranchChildIds, currentNode, uiLang]
   );
   const bestMoveSummary = React.useMemo(() => {
     // Node analysis mutates in place; treeVersion bumps whenever it changes.
     void treeVersion;
     // A drill asking about this position is asking for this exact move.
     if (drillHidesAnswer) return null;
-    return getCurrentNodeBestMoveSummary(currentNode);
-  }, [currentNode, drillHidesAnswer, treeVersion]);
+    return getCurrentNodeBestMoveSummary(currentNode, uiLang);
+  }, [currentNode, drillHidesAnswer, treeVersion, uiLang]);
   const displayedMoveQuality = playedMoveQuality ?? nextMoveQuality;
   const moveQualityKind = playedMoveQuality ? 'played' : nextMoveQuality ? 'next' : 'quality';
   const moveQualityTone = displayedMoveQuality?.tone ?? pointsSummary.tone;
   const moveQualityValue = displayedMoveQuality?.valueLabel ?? pointsSummary.label;
   const moveQualityLabel = displayedMoveQuality
-    ? `${moveQualityKind === 'next' ? 'Next ' : ''}${displayedMoveQuality.detailLabel}`
-    : 'Move quality';
+    ? `${moveQualityKind === 'next' ? (isEn ? 'Next ' : '下一手 ') : ''}${displayedMoveQuality.detailLabel}`
+    : (isEn ? 'Move quality' : '著手評價');
   const fastReviewCompactLabel = fastReviewButton.state === 'ready'
-    ? 'Review'
+    ? (isEn ? 'Review' : '覆盤')
     : fastReviewButton.label;
   const moveQualityTitle = displayedMoveQuality
-    ? `${moveQualityKind === 'next' ? 'Next move: ' : ''}${displayedMoveQuality.title}`
-    : 'Move quality';
+    ? `${moveQualityKind === 'next' ? (isEn ? 'Next move: ' : '下一手：') : ''}${displayedMoveQuality.title}`
+    : (isEn ? 'Move quality' : '著手評價');
   const liveVisits = clampAnalysisVisits(katagoVisits);
-  const liveVisitLabel = visitPresetLabel(liveVisits);
+  const liveVisitLabel = visitPresetLabel(liveVisits, undefined, uiLang);
   const liveVisitCountLabel = formatVisitCount(liveVisits);
   const depthHintValue = depthHintVisits ?? liveVisits;
-  const depthHintLabel = visitPresetLabel(depthHintValue);
-  const depthHintDescription = visitPresetDescription(depthHintValue);
+  const depthHintLabel = visitPresetLabel(depthHintValue, undefined, uiLang);
+  const depthHintDescription = visitPresetDescription(depthHintValue, uiLang);
   const liveVisitPresets = React.useMemo(
     () => mergeVisitPresets(ANALYSIS_VISIT_PRESETS, liveVisits),
     [liveVisits]
@@ -480,15 +491,19 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
               role="radio"
               aria-checked={active}
               className={['analysis-command-bar__depth-option', active ? 'active' : ''].join(' ')}
-              aria-label={`${formatVisitCount(preset)} visits, ${visitPresetLabel(preset)}. ${visitPresetDescription(preset)}`}
-              title={visitPresetDescription(preset)}
+              aria-label={
+                isEn
+                  ? `${formatVisitCount(preset)} visits, ${visitPresetLabel(preset, undefined, uiLang)}. ${visitPresetDescription(preset, uiLang)}`
+                  : `${formatVisitCount(preset)} 次計算，${visitPresetLabel(preset, undefined, uiLang)}。${visitPresetDescription(preset, uiLang)}`
+              }
+              title={visitPresetDescription(preset, uiLang)}
               onMouseEnter={() => setDepthHintVisits(preset)}
               onFocus={() => setDepthHintVisits(preset)}
               onClick={() => applyLiveVisits(preset)}
               data-analysis-live-depth-option={preset}
             >
               <span className="analysis-command-bar__depth-option-value">{formatVisitCount(preset)}</span>
-              <span className="analysis-command-bar__depth-option-label">{visitPresetLabel(preset)}</span>
+              <span className="analysis-command-bar__depth-option-label">{visitPresetLabel(preset, undefined, uiLang)}</span>
             </button>
           );
         })}
@@ -556,7 +571,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
         <span className="analysis-command-bar__status-text">
           <span className="analysis-command-bar__status-state">{engineSummary.stateLabel}</span>
           <span className="analysis-command-bar__status-detail" aria-hidden="true">
-            {engineSummary.isFallback ? ' fallback' : ''}{' · '}{engineSummary.activeBackendLabel}
+            {engineSummary.isFallback ? (isEn ? ' fallback' : '（備援）') : ''}{' · '}{engineSummary.activeBackendLabel}
           </span>
         </span>
         {engineError && (
@@ -591,8 +606,8 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
             {formatAnalysisWinRate(winRate)}
           </span>
           <span className="analysis-command-bar__label">
-            <span className="analysis-command-bar__label-full">Black win</span>
-            <span className="analysis-command-bar__label-compact">B win</span>
+            <span className="analysis-command-bar__label-full">{isEn ? 'Black win' : '黑勝率'}</span>
+            <span className="analysis-command-bar__label-compact">{isEn ? 'B win' : '黑勝'}</span>
           </span>
         </div>
         <div className="analysis-command-bar__metric">
@@ -600,8 +615,8 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
             {formatAnalysisScoreLead(scoreLead)}
           </span>
           <span className="analysis-command-bar__label">
-            <span className="analysis-command-bar__label-full">Score lead</span>
-            <span className="analysis-command-bar__label-compact">Score</span>
+            <span className="analysis-command-bar__label-full">{isEn ? 'Score lead' : '目差'}</span>
+            <span className="analysis-command-bar__label-compact">{isEn ? 'Score' : '目差'}</span>
           </span>
         </div>
         <div
@@ -614,7 +629,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           </span>
           <span className="analysis-command-bar__label">
             <span className="analysis-command-bar__label-full">{moveQualityLabel}</span>
-            <span className="analysis-command-bar__label-compact">Quality</span>
+            <span className="analysis-command-bar__label-compact">{isEn ? 'Quality' : '評價'}</span>
           </span>
         </div>
         {bestMoveSummary && (
@@ -686,10 +701,10 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
               ? 'Stop game analysis before changing live depth'
               : `Live analysis depth: ${liveVisits} visits (${liveVisitLabel}).`
           }
-          aria-label={`Depth: ${liveVisitCountLabel} — ${liveVisits} visits`}
+          aria-label={isEn ? `Depth: ${liveVisitCountLabel} — ${liveVisits} visits` : `深度：${liveVisitCountLabel} — ${liveVisits} 次計算`}
         >
           <FaSearch size={12} aria-hidden="true" />
-          <span>Depth: {isPro ? liveVisitCountLabel : liveVisitLabel}</span>
+          <span>{isEn ? 'Depth' : '深度'}: {isPro ? liveVisitCountLabel : liveVisitLabel}</span>
           {isPro && (
           <span
             className="analysis-command-bar__depth-meter"
@@ -718,7 +733,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           title={topMovesToggleTitle}
         >
           <FaLayerGroup size={12} aria-hidden="true" />
-          <span>Top moves</span>
+          <span>{isEn ? 'Top moves' : '推薦選點'}</span>
         </button>
         {isPro && (
         <button
@@ -741,7 +756,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           title={heatmapToggleLabel}
         >
           <FaThLarge size={12} aria-hidden="true" />
-          <span>Heatmap</span>
+          <span>{isEn ? 'Heatmap' : '策略熱圖'}</span>
         </button>
         {isPro && (
         <button
@@ -767,7 +782,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           title={territoryToggleLabel}
         >
           <FaMap size={12} aria-hidden="true" />
-          <span>Territory</span>
+          <span>{isEn ? 'Territory' : '領地'}</span>
         </button>
         <button
           type="button"
@@ -788,7 +803,7 @@ export const AnalysisCommandBar: React.FC<AnalysisCommandBarProps> = ({
           aria-label={gameReportLabel}
         >
           <FaFileAlt size={12} aria-hidden="true" />
-          <span>Report</span>
+          <span>{isEn ? 'Report' : '報告'}</span>
         </button>
         <button
           type="button"

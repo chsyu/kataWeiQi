@@ -229,7 +229,7 @@ export const AnalysisCoverageReadout: React.FC<AnalysisCoverageReadoutProps> = (
       <div className={['font-mono text-base', analysisCoverageValueClass(summary.tone)].join(' ')}>
         {summary.valueLabel}
       </div>
-      <div className="mt-0.5 text-[0.75rem] font-semibold uppercase leading-tight tracking-wide ui-text-faint">
+      <div className="mt-0.5 text-sm font-semibold leading-tight tracking-wide ui-text-faint">
         {summary.stateLabel}
       </div>
     </div>
@@ -271,7 +271,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   const trainerTheme = useGameStore((state) => state.settings.trainerTheme);
   const trainerEvalThresholds = useGameStore((state) => state.settings.trainerEvalThresholds);
   const appLocale = useGameStore((state) => state.settings.appLocale);
-  const isEn = resolveUiLanguage(appLocale) === 'en';
+  const uiLang = resolveUiLanguage(appLocale);
+  const isEn = uiLang === 'en';
   const katagoVisits = useGameStore((state) => state.settings.katagoVisits);
   const analysisExperience = useGameStore((state) => state.settings.analysisExperience);
   const isAnalysisMode = useGameStore((state) => state.isAnalysisMode);
@@ -290,7 +291,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     activeBackend: engineBackend,
     modelLabel: engineModelLabel,
     modelUrl,
-  }), [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend]);
+    lang: uiLang,
+  }), [engineBackend, engineError, engineModelLabel, engineStatus, modelUrl, requestedBackend, uiLang]);
   const activeBackend = engineBackend ?? requestedBackend;
   const qualityLegendItems = React.useMemo(() => {
     const colors = getKaTrainEvalColors(trainerTheme);
@@ -305,23 +307,27 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       `${thresholds[4]}-${thresholds[3]}`,
       `0-${thresholds[4]}`,
     ];
-    return ['Blunder', 'Mistake', 'Inaccuracy', 'Slight loss', 'Good', 'Best'].map((label, index) => ({
+    const labels = isEn
+      ? ['Blunder', 'Mistake', 'Inaccuracy', 'Slight loss', 'Good', 'Best']
+      : ['大惡手', '惡手', '緩手', '微損', '好手', '最佳'];
+    return labels.map((label, index) => ({
       label,
-      range: `${ranges[index]} pt`,
+      range: isEn ? `${ranges[index]} pt` : `${ranges[index]} 目`,
       color: evalColorToCss(colors[index] ?? colors[colors.length - 1]!),
     }));
-  }, [trainerEvalThresholds, trainerTheme]);
+  }, [isEn, trainerEvalThresholds, trainerTheme]);
   const liveVisits = React.useMemo(() => clampAnalysisVisits(katagoVisits), [katagoVisits]);
   const liveVisitPresets = React.useMemo(
     () => mergeVisitPresets(ANALYSIS_VISIT_PRESETS, liveVisits),
     [liveVisits]
   );
   const scoreLeadLabel = formatAnalysisScoreLead(scoreLead);
-  const pointsSummary = summarizePointsLost(pointsLost);
+  const pointsSummary = summarizePointsLost(pointsLost, uiLang);
   const currentLineNodes = getCurrentLineNodes(currentNode, activeBranchChildIds);
-  const analysisCoverage = summarizeAnalysisCoverage(currentLineNodes);
+  const analysisCoverage = summarizeAnalysisCoverage(currentLineNodes, { lang: uiLang });
   const reportReadyCoverage = summarizeAnalysisCoverage(currentLineNodes, {
     isAnalyzed: (node) => isReportReadyAnalysis(node.analysis),
+    lang: uiLang,
   });
   const fastMctsButton = getFastMctsPanelButtonState({
     isGameAnalysisRunning,
@@ -329,6 +335,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     gameAnalysisDone,
     gameAnalysisTotal,
     analysisCoverage: reportReadyCoverage,
+    lang: uiLang,
   });
   React.useEffect(() => {
     setEngineErrorCopied(false);
@@ -339,15 +346,15 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     void treeVersion;
     // A drill asking about this position is asking for this exact move.
     if (drillHidesAnswer) return null;
-    return getCurrentNodeBestMoveSummary(currentNode);
-  }, [currentNode, drillHidesAnswer, treeVersion]);
+    return getCurrentNodeBestMoveSummary(currentNode, uiLang);
+  }, [currentNode, drillHidesAnswer, treeVersion, uiLang]);
   const playedMoveQuality = React.useMemo(
-    () => getPlayedMoveQuality(currentNode, pointsLost),
-    [currentNode, pointsLost]
+    () => getPlayedMoveQuality(currentNode, pointsLost, uiLang),
+    [currentNode, pointsLost, uiLang]
   );
   const nextMoveQuality = React.useMemo(
-    () => getNextMoveQuality(currentNode, activeBranchChildIds),
-    [activeBranchChildIds, currentNode]
+    () => getNextMoveQuality(currentNode, activeBranchChildIds, uiLang),
+    [activeBranchChildIds, currentNode, uiLang]
   );
   const applyLiveVisits = React.useCallback((visits: number) => {
     const nextVisits = clampAnalysisVisits(visits);
@@ -465,11 +472,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     </button>
   );
   const qualityLegend = legendOpen ? <AnalysisQualityLegend items={qualityLegendItems} /> : null;
-  const readoutLabelClass = compact ? 'text-xs ui-text-faint' : 'text-[0.6875rem] ui-text-faint';
+  const readoutLabelClass = compact ? 'text-sm ui-text-faint' : 'text-xs ui-text-faint';
   const readoutValueClass = compact ? 'font-mono text-base' : 'font-mono text-sm';
   const readoutMetaClass = compact
-    ? 'mt-0.5 truncate text-[0.75rem] font-semibold uppercase tracking-wide ui-text-faint'
-    : 'mt-0.5 truncate text-[0.625rem] font-semibold uppercase tracking-wide ui-text-faint';
+    ? 'mt-0.5 truncate text-sm font-semibold tracking-wide ui-text-faint'
+    : 'mt-0.5 truncate text-xs font-semibold tracking-wide ui-text-faint';
   // Report / Analyze / cache live in the toolbar on desktop; only the compact
   // (toolbar-less) layout needs these inline actions, so skip them otherwise to
   // avoid duplicating the same controls within a single view.
@@ -491,12 +498,12 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
         title={bestMoveSummary.title}
         data-analysis-panel-best-move="true"
       >
-        <div className={labelClassName}>Best</div>
+        <div className={labelClassName}>{isEn ? 'Best' : '最佳'}</div>
         <div className={['truncate text-[var(--ui-accent)]', readoutValueClass].join(' ')}>
           {bestMoveSummary.moveLabel}
         </div>
         <div className={readoutMetaClass}>
-          {isPro ? bestMoveSummary.detailLabel : "Engine's pick"}
+          {isPro ? bestMoveSummary.detailLabel : (isEn ? "Engine's pick" : '引擎首選')}
         </div>
       </div>
     ) : null;
@@ -508,12 +515,18 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       return (
         <div
           className={className}
-          title={qualityKind === 'next' ? `Next move: ${displayedMoveQuality.title}` : displayedMoveQuality.title}
+          title={
+            qualityKind === 'next'
+              ? (isEn ? `Next move: ${displayedMoveQuality.title}` : `下一手：${displayedMoveQuality.title}`)
+              : displayedMoveQuality.title
+          }
           data-analysis-move-quality={qualityKind}
           data-analysis-played-move={qualityKind === 'played' ? 'true' : undefined}
           data-analysis-next-move={qualityKind === 'next' ? 'true' : undefined}
         >
-          <div className={labelClassName}>{qualityKind === 'next' ? 'Next' : 'Played'}</div>
+          <div className={labelClassName}>
+            {qualityKind === 'next' ? (isEn ? 'Next' : '下一手') : (isEn ? 'Played' : '實戰')}
+          </div>
           <div className={['truncate', readoutValueClass, toneClass].join(' ')}>
             {displayedMoveQuality.playerLabel} {displayedMoveQuality.moveLabel}
           </div>
@@ -545,7 +558,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
    */
   const renderMoveReadout = (className: string, labelClassName = readoutLabelClass) => (
     <div className={className}>
-      <div className={labelClassName}>Move</div>
+      <div className={labelClassName}>{isEn ? 'Move' : '手數'}</div>
       <div className={[readoutValueClass, 'text-[var(--ui-text)]'].join(' ')}>{currentMoveNumber}</div>
     </div>
   );
@@ -559,8 +572,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
       data-analysis-live-visit-presets="true"
     >
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <div className={[compact ? 'text-xs' : 'text-[0.6875rem]', 'font-semibold uppercase tracking-wide ui-text-faint'].join(' ')}>
-          Analysis depth
+        <div className={[compact ? 'text-sm' : 'text-xs', 'font-semibold tracking-wide ui-text-faint'].join(' ')}>
+          {isEn ? 'Analysis depth' : '分析深度'}
         </div>
       </div>
       <div className={['grid gap-1.5', compact ? 'grid-cols-4' : 'grid-cols-2'].join(' ')}>
@@ -580,11 +593,15 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
               onClick={() => applyLiveVisits(preset)}
               disabled={isGameAnalysisRunning}
               aria-pressed={active}
-              title={isGameAnalysisRunning ? 'Stop game analysis before changing live visits' : `Set live analysis to ${preset} visits`}
+              title={
+                isGameAnalysisRunning
+                  ? (isEn ? 'Stop game analysis before changing live visits' : '請先停止整局分析再調整深度')
+                  : (isEn ? `Set live analysis to ${preset} visits` : `將即時分析設為 ${preset} 次計算`)
+              }
             >
               <span className={['block font-mono', compact ? 'text-sm' : 'text-xs'].join(' ')}>{preset}</span>
-              <span className={['block font-semibold uppercase tracking-wide', compact ? 'text-[0.6875rem]' : 'text-[0.625rem]'].join(' ')}>
-                {visitPresetLabel(preset)}
+              <span className={['block font-semibold tracking-wide', compact ? 'text-sm' : 'text-xs'].join(' ')}>
+                {visitPresetLabel(preset, undefined, uiLang)}
               </span>
             </button>
           );
@@ -816,17 +833,17 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
           </div>
         ) : (
           <div className="grid gap-1" style={readoutGridStyle}>
-            {renderMoveReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
-            {renderBestMoveReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
-            {renderMoveQualityReadout('min-w-0 px-2 py-1', 'text-[0.6875rem] ui-text-faint')}
+            {renderMoveReadout('min-w-0 px-2 py-1', 'text-xs ui-text-faint')}
+            {renderBestMoveReadout('min-w-0 px-2 py-1', 'text-xs ui-text-faint')}
+            {renderMoveQualityReadout('min-w-0 px-2 py-1', 'text-xs ui-text-faint')}
             <div className="px-2 py-1">
-              <div className="text-[0.6875rem] ui-text-faint">Black win</div>
+              <div className="text-xs ui-text-faint">{isEn ? 'Black win' : '黑勝率'}</div>
               <div className="font-mono text-sm text-[var(--ui-success)]">
                 {typeof winRate === 'number' ? `${(winRate * 100).toFixed(1)}%` : NO_VALUE}
               </div>
             </div>
             <div className="px-2 py-1">
-              <div className="text-[0.6875rem] ui-text-faint">Score</div>
+              <div className="text-xs ui-text-faint">{isEn ? 'Score' : '目差'}</div>
               <div className="font-mono text-sm text-[var(--ui-warning)]">
                 {scoreLeadLabel}
               </div>
@@ -834,7 +851,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             <AnalysisCoverageReadout
               summary={analysisCoverage}
               className="px-2 py-1"
-              labelClassName="text-[0.6875rem] ui-text-faint"
+              labelClassName="text-xs ui-text-faint"
             />
             {statsActions}
           </div>
