@@ -77,6 +77,7 @@ import {
 import {
     describeBrowserModelBudget,
     getBrowserModelBudget,
+    getDeviceClass,
     MIB,
 } from '../utils/browserModelBudget';
 import {
@@ -89,6 +90,10 @@ import {
     withBrowserLoadFlags,
     type OfficialNetworkCard,
 } from '../utils/katagoOfficialNetworks';
+import {
+    confirmLoadB18OnMobile,
+    prefersLightweightKataGoModel,
+} from '../utils/mobileModelPolicy';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { OBJECT_URL_UNAVAILABLE_MESSAGE, createObjectUrl, revokeObjectUrl } from '../utils/objectUrl';
 import { fetchBlobWithProgress } from '../utils/downloadProgress';
@@ -113,6 +118,7 @@ const BUILTIN_OFFICIAL_MODELS: OfficialNetworkCard[] = [
         label: 'Strong Browser (b18)',
         name: KATAGO_RECOMMENDED_MODEL_NAME,
         url: KATAGO_RECOMMENDED_MODEL_URL,
+        // Desktop: browser pick. Mobile clears this in withMobileRecommendPolicy().
         recommend: 'browser',
         uploaded: KATAGO_RECOMMENDED_MODEL_UPLOADED,
         size: KATAGO_RECOMMENDED_MODEL_SIZE,
@@ -302,8 +308,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     const [activeSettingsResult, setActiveSettingsResult] = React.useState(-1);
     const [officialModelsOpen, setOfficialModelsOpen] = React.useState(false);
     const modelBudget = React.useMemo(() => getBrowserModelBudget(), []);
+    const mobilePreferLight = React.useMemo(() => prefersLightweightKataGoModel(getDeviceClass()), []);
+    const withMobileRecommendPolicy = React.useCallback(
+        (models: OfficialNetworkCard[]): OfficialNetworkCard[] => {
+            if (!mobilePreferLight) return models;
+            return models.map((model) =>
+                model.name === KATAGO_RECOMMENDED_MODEL_NAME || model.recommend === 'browser'
+                    ? { ...model, recommend: undefined, badge: model.badge ?? 'Desktop' }
+                    : model,
+            );
+        },
+        [mobilePreferLight],
+    );
     const [officialModels, setOfficialModels] = React.useState<OfficialNetworkCard[]>(() =>
-        withBrowserLoadFlags(BUILTIN_OFFICIAL_MODELS, modelBudget.maxBytes),
+        withMobileRecommendPolicy(withBrowserLoadFlags(BUILTIN_OFFICIAL_MODELS, modelBudget.maxBytes)),
     );
     const [advancedEngineOpen, setAdvancedEngineOpen] = React.useState(false);
 
@@ -526,16 +544,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         void fetchStrongestOfficialNetwork(modelBudget.maxBytes).then((strongest) => {
             if (cancelled || !strongest) return;
             setOfficialModels(
-                withBrowserLoadFlags(
-                    mergeOfficialNetworkCatalog(BUILTIN_OFFICIAL_MODELS, strongest),
-                    modelBudget.maxBytes,
+                withMobileRecommendPolicy(
+                    withBrowserLoadFlags(
+                        mergeOfficialNetworkCatalog(BUILTIN_OFFICIAL_MODELS, strongest),
+                        modelBudget.maxBytes,
+                    ),
                 ),
             );
         });
         return () => {
             cancelled = true;
         };
-    }, [modelBudget.maxBytes]);
+    }, [modelBudget.maxBytes, withMobileRecommendPolicy]);
 
     React.useEffect(() => {
         setUploadedModelInfo(isUploadedModel ? getUploadedModelInfo() : null);
@@ -584,6 +604,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             detachUploadedModelSession();
         }
         updateSettings({ katagoModelUrl: url });
+    };
+
+    const trySelectRecommendedB18 = (): boolean => {
+        if (!confirmLoadB18OnMobile(isZh ? 'zh-TW' : 'en')) {
+            setDownloadError(
+                isZh
+                    ? '已取消載入強力 b18。此手機建議使用輕量測試模型以避免閃退。'
+                    : 'Cancelled Strong b18. This phone should use the lightweight test model to avoid crashes.',
+            );
+            return false;
+        }
+        return true;
     };
 
     const handleHumanModelUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -664,6 +696,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             setDownloadError(blocked);
             return;
         }
+        if (model.name === KATAGO_RECOMMENDED_MODEL_NAME && !trySelectRecommendedB18()) return;
 
         const url = resolveOfficialModelFetchUrl(model);
         setDownloadingUrl(model.url);
@@ -701,6 +734,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     const selectRecommendedB18Model = async () => {
         setDownloadError(null);
         setModelUploadError(null);
+        if (!trySelectRecommendedB18()) return;
         try {
             const probe = await fetch(RECOMMENDED_MODEL_LOCAL_URL, { method: 'HEAD' });
             if (probe.ok) {
@@ -2596,16 +2630,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 className={modelPillClass(isSmallModelSelected)}
                                                 aria-pressed={isSmallModelSelected}
                                                 onClick={() => selectBundledModel(SMALL_MODEL_URL)}
-                                                title={isZh ? '輕量測試權重，適合快速體驗' : 'Lightweight test weights for trying the app'}
+                                                title={
+                                                    mobilePreferLight
+                                                        ? (isZh ? '手機建議：輕量權重較不易閃退' : 'Phone recommendation: lightweight weights are more stable')
+                                                        : (isZh ? '輕量測試權重，適合快速體驗' : 'Lightweight test weights for trying the app')
+                                                }
                                             >
-                                                {isZh ? '輕量測試模型' : 'Small Model (test)'}
+                                                {mobilePreferLight
+                                                    ? (isZh ? '輕量測試模型（手機建議）' : 'Small Model (phone pick)')
+                                                    : (isZh ? '輕量測試模型' : 'Small Model (test)')}
                                             </button>
                                             <button
                                                 type="button"
                                                 className={modelPillClass(isRecommendedModelSelected)}
                                                 aria-pressed={isRecommendedModelSelected}
                                                 onClick={() => { void selectRecommendedB18Model(); }}
-                                                title={isZh ? `較強的 b18 瀏覽器權重（${KATAGO_RECOMMENDED_MODEL_SIZE}，本機路徑）` : `Stronger b18 browser weights (${KATAGO_RECOMMENDED_MODEL_SIZE}, same-origin)`}
+                                                title={
+                                                    mobilePreferLight
+                                                        ? (isZh ? `強力 b18（${KATAGO_RECOMMENDED_MODEL_SIZE}）在手機上可能閃退` : `Strong b18 (${KATAGO_RECOMMENDED_MODEL_SIZE}) may crash on phones`)
+                                                        : (isZh ? `較強的 b18 瀏覽器權重（${KATAGO_RECOMMENDED_MODEL_SIZE}，本機路徑）` : `Stronger b18 browser weights (${KATAGO_RECOMMENDED_MODEL_SIZE}, same-origin)`)
+                                                }
                                             >
                                                 {isZh ? `強力 b18（${KATAGO_RECOMMENDED_MODEL_SIZE}）` : `Strong b18 (${KATAGO_RECOMMENDED_MODEL_SIZE})`}
                                             </button>
@@ -2619,10 +2663,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             placeholder={SMALL_MODEL_URL}
                                         />
                                         <p className={subtextClass}>
-                                            {isZh ? (
-                                                <>一鍵推薦使用本機 <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>。官方最新網路（含 transformer）多半僅適合桌面原生 KataGo／KaTrain；瀏覽器因 CORS 無法直接抓遠端權重，請改「下載」後「選擇本機權重檔」。</>
+                                            {mobilePreferLight ? (
+                                                isZh ? (
+                                                    <>此裝置為手機／平板，已自動建議「輕量測試模型」。強力 b18 在 Safari／WebGPU 很容易記憶體不足閃退；若仍要切換會先跳出警告。</>
+                                                ) : (
+                                                    <>This phone/tablet automatically prefers the lightweight test model. Strong b18 often crashes Safari/WebGPU; switching to it will ask for confirmation.</>
+                                                )
+                                            ) : isZh ? (
+                                                <>桌機一鍵推薦可使用本機 <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>。官方最新網路（含 transformer）多半僅適合桌面原生 KataGo／KaTrain；瀏覽器因 CORS 無法直接抓遠端權重，請改「下載」後「選擇本機權重檔」。</>
                                             ) : (
-                                                <>One-click Strong b18 uses <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>. Official newest nets (often transformers) are for desktop KataGo / KaTrain; browsers cannot fetch remote weights for analysis (CORS) — Download, then Choose local weights.</>
+                                                <>On desktop, one-click Strong b18 uses <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>. Official newest nets (often transformers) are for desktop KataGo / KaTrain; browsers cannot fetch remote weights for analysis (CORS) — Download, then Choose local weights.</>
                                             )}
                                         </p>
                                         {downloadError ? (

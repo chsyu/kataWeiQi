@@ -28,14 +28,31 @@ export const KATAGO_LEGACY_REMOTE_B18_MODEL_SIZE = '~96 MB';
 export const KATAGO_SMALL_MODEL_PATH = 'models/katago-small.bin.gz';
 export const KATAGO_SMALL_MODEL_NAME = 'g170-b6c96-s175395328-d26788732';
 
+const modelBasename = (value: string): string => {
+  let name = value.trim().split(/[?#]/)[0]?.split('/').pop() ?? '';
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    /* Keep malformed names literal. */
+  }
+  return name.replace(/\.(?:bin|txt)(?:\.gz)?$/i, '');
+};
+
 /** Recognize the shipped test network by filename or its loaded model name. */
 export function isSmallKataGoModel(modelUrl?: string | null, modelName?: string | null): boolean {
   return [modelUrl, modelName].some((value) => {
     if (!value) return false;
-    let name = value.trim().split(/[?#]/)[0]?.split('/').pop() ?? '';
-    try { name = decodeURIComponent(name); } catch { /* Keep malformed names literal. */ }
-    name = name.replace(/\.(?:bin|txt)(?:\.gz)?$/, '');
+    const name = modelBasename(value);
     return name === 'katago-small' || name === KATAGO_SMALL_MODEL_NAME;
+  });
+}
+
+/** Same-origin / bundled strong b18 used by the「強力 b18」control. */
+export function isBundledRecommendedB18Model(modelUrl?: string | null, modelName?: string | null): boolean {
+  return [modelUrl, modelName].some((value) => {
+    if (!value) return false;
+    const name = modelBasename(value);
+    return name === KATAGO_RECOMMENDED_MODEL_NAME || name === 'b18c384nbt-uec';
   });
 }
 
