@@ -4,15 +4,15 @@ import type { PhotoBoardStone } from './photoBoard';
 /** 局部題圖貼到完整棋盤的哪個角落。 */
 export type BoardCornerPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
+/** 局部題一律貼到 19 路（確認功能用；不依題圖格數改 9／13）。 */
+export const PARTIAL_TARGET_FULL_SIZE: BoardSize = 19;
+
 /**
- * 依局部題圖格數選擇匯入用的標準棋盤：取「嚴格大於局部格數」的最小 9／13／19。
- * 例：7→9、9→13、11→13、13→19。
+ * 局部題匯入目標盤面：固定 19 路。
+ * （保留函式簽名以相容既有呼叫處）
  */
-export function targetFullBoardSizeFromPartial(partialSize: number): BoardSize {
-  if (!(partialSize > 0) || !Number.isFinite(partialSize)) return 19;
-  if (partialSize < 9) return 9;
-  if (partialSize < 13) return 13;
-  return 19;
+export function targetFullBoardSizeFromPartial(_partialSize: number): BoardSize {
+  return PARTIAL_TARGET_FULL_SIZE;
 }
 
 export const BOARD_CORNER_PLACEMENTS: BoardCornerPlacement[] = [

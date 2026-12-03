@@ -5,6 +5,7 @@ import {
   mapPartialStonesToFullBoard,
   placementOffset,
   regionFromPlacedStones,
+  PARTIAL_TARGET_FULL_SIZE,
   targetFullBoardSizeFromPartial,
 } from '../src/utils/partialBoardPlacement';
 import type { PhotoBoardStone } from '../src/utils/photoBoard';
@@ -16,11 +17,11 @@ const grid = (size: number, cells: Array<[number, number, 'black' | 'white']>): 
 };
 
 describe('partialBoardPlacement', () => {
-  it('picks the next larger standard board for partial import', () => {
-    expect(targetFullBoardSizeFromPartial(5)).toBe(9);
-    expect(targetFullBoardSizeFromPartial(7)).toBe(9);
-    expect(targetFullBoardSizeFromPartial(9)).toBe(13);
-    expect(targetFullBoardSizeFromPartial(11)).toBe(13);
+  it('always imports partial problems onto 19×19', () => {
+    expect(PARTIAL_TARGET_FULL_SIZE).toBe(19);
+    expect(targetFullBoardSizeFromPartial(5)).toBe(19);
+    expect(targetFullBoardSizeFromPartial(7)).toBe(19);
+    expect(targetFullBoardSizeFromPartial(9)).toBe(19);
     expect(targetFullBoardSizeFromPartial(13)).toBe(19);
     expect(targetFullBoardSizeFromPartial(19)).toBe(19);
   });
