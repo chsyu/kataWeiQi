@@ -954,9 +954,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       ? hoverProbe
       : null;
 
-  // Desktop play-mode empty-point dwell: after 2s, ask the store for score + PV.
-  // Disabled while analysis overlays own the board (選點／熱力圖 already answer
-  // the same question) and never armed for touch.
+  // Desktop empty-point dwell: after 2s on a legal empty intersection, ask the
+  // store for score + PV (candidate reuse or off-tree probe). Available in both
+  // play and analyze — one point, only after a deliberate hover. Touch never arms.
   useEffect(() => {
     if (hoverProbeTimerRef.current !== null) {
       window.clearTimeout(hoverProbeTimerRef.current);
@@ -975,8 +975,6 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     };
 
     if (
-      hasAnalysisOverlay ||
-      uiMode !== 'play' ||
       !hoverFromHoveringPointer ||
       !cursorPt ||
       isEditMode ||
@@ -1029,7 +1027,6 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     currentPlayer,
     cursorPt,
     drillAsking,
-    hasAnalysisOverlay,
     hoverFromHoveringPointer,
     hoverProbe,
     isEditMode,
@@ -1037,7 +1034,6 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     requestHoverProbe,
     scoringMode,
     settings.gameRules,
-    uiMode,
   ]);
 
   /**
