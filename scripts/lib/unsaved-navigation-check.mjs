@@ -73,7 +73,7 @@ export async function assertUnsavedNavigation(cdp, appUrl, outputDir, { width, h
     await navigate(cdp, appUrl, 15000, { acceptBeforeUnload: true });
     const navigationMs = performance.now() - startedLeave;
     assert.equal(await evaluate(cdp, 'window.unsavedNavigationMarker'), undefined, 'Accepted navigation must load a new document');
-    const restore = `[...document.querySelectorAll('[role="dialog"] button')].find(b=>b.textContent.trim()==='Restore Game')`;
+    const restore = `[...document.querySelectorAll('[role="dialog"] button')].find(b=>b.textContent.trim()==='恢復對局')`;
     await wait(`!!(${restore})`);
     assert.equal(await evaluate(cdp, `JSON.parse(localStorage.getItem('web-katrain:auto_saved_game:v1')).sgf`), saved.sgf,
       'Reload must preserve the complete SGF for recovery');

@@ -62,7 +62,7 @@ export async function assertNotePageExit(devtoolsPort, appUrl, runDir, screensho
         const snapshot = 'JSON.parse(localStorage.getItem("web-katrain:auto_saved_game:v1")??"null")?.sgf';
         const restore = async expected => {
           await wait('!!document.querySelector("#auto-save-recovery-title")');
-          await click(`[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Restore Game')`);
+          await click(`[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='恢復對局')`);
           await wait('!document.querySelector("#auto-save-recovery-title")');
           await attachStore();
           assert.equal(await evaluate(cdp, 'noteExitStore.getState().rootNode.note??""'), expected, 'Recovered note differs from the latest draft');

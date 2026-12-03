@@ -20,13 +20,13 @@ describe('AutoSaveRecoveryModal', () => {
     expect(html).toContain('aria-labelledby="auto-save-recovery-title"');
     expect(html).toContain('aria-describedby="auto-save-recovery-description"');
     expect(html).toContain('id="auto-save-recovery-description"');
-    expect(html).toContain('An unsaved game from');
-    expect(html).toContain('discard the auto-save and keep the game currently on the board');
-    expect(html).toContain('Discard Auto-Save');
-    expect(html).toContain('Restore Game');
+    expect(html).toContain('發現一個來自');
+    expect(html).toContain('放棄自動儲存並保留目前棋盤上的對局');
+    expect(html).toContain('放棄自動儲存');
+    expect(html).toContain('恢復對局');
     expect(html).not.toContain('aria-label="Close"');
     expect(readFileSync('src/components/AutoSaveRecoveryModal.tsx', 'utf8')).toContain('focusContainer: false');
-    expect(html).toMatch(/<button[^>]*autofocus=""[^>]*>Restore Game<\/button>/);
+    expect(html).toMatch(/<button[^>]*autofocus=""[^>]*>恢復對局<\/button>/);
     expect(html).toContain('autofocus=""');
   });
 });

@@ -16,7 +16,7 @@ export const AutoSaveRecoveryModal: React.FC<AutoSaveRecoveryModalProps> = ({
 }) => {
   // Shared minute-precision format: a recovery prompt needs the date, but not
   // the seconds a bare toLocaleString() was printing.
-  const savedAtLabel = formatLibraryTimestamp(snapshot.savedAt) || 'an earlier session';
+  const savedAtLabel = formatLibraryTimestamp(snapshot.savedAt) || '稍早的對局';
   const restoreButtonRef = React.useRef<HTMLButtonElement>(null);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>(true, {
     focusContainer: false,
@@ -36,19 +36,19 @@ export const AutoSaveRecoveryModal: React.FC<AutoSaveRecoveryModalProps> = ({
       >
         <div className="ui-bar border-b border-[var(--ui-border)] px-4 py-3">
           <h2 id="auto-save-recovery-title" className="text-base font-semibold text-[var(--ui-text)]">
-            Restore Auto-Saved Game
+            恢復自動儲存的對局
           </h2>
         </div>
         <div className="p-4 space-y-4">
           <p id="auto-save-recovery-description" className="text-sm text-[var(--ui-text-muted)]">
-            An unsaved game from {savedAtLabel} is available. Restore it, or discard the auto-save and keep the game currently on the board.
+            發現一個來自 {savedAtLabel} 未儲存的對局。您要恢復它，還是放棄自動儲存並保留目前棋盤上的對局？
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" className="panel-action-button danger" onClick={onDiscard}>
-              Discard Auto-Save
+              放棄自動儲存
             </button>
             <button ref={restoreButtonRef} type="button" className="panel-action-button active" onClick={onRestore} autoFocus>
-              Restore Game
+              恢復對局
             </button>
           </div>
         </div>

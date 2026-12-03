@@ -282,7 +282,7 @@ async function main({ coldStart }) {
     await wait(cdp, '!!document.querySelector("[data-board-snapshot=true]")');
     if (!coldStart) {
       await wait(cdp, '!!document.querySelector("#auto-save-recovery-title")');
-      await click(cdp, `[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Restore Game')`);
+      await click(cdp, `[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='恢復對局')`);
     }
     await wait(cdp, '!document.querySelector("[role=dialog]")&&!history.state?.webKatrainOverlay');
     const before = await evaluate(cdp, 'document.querySelector("[data-board-snapshot]").dataset.boardStones');

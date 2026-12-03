@@ -1397,11 +1397,11 @@ export const Layout: React.FC = () => {
       setLoadedLibraryFile(null);
       navigateEnd();
       setAutoSaveRecovery(null);
-      toast('Restored auto-saved game.', 'success');
+      toast('已恢復自動儲存的對局。', 'success');
     } catch {
       clearAutoSavedGame();
       setAutoSaveRecovery(null);
-      toast('Failed to restore auto-saved game.', 'error');
+      toast('無法恢復自動儲存的對局。', 'error');
     }
   }, [autoSaveRecovery, loadGame, navigateEnd, setLoadedLibraryFile, toast]);
 

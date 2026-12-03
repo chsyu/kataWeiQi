@@ -77,7 +77,7 @@ export async function assertGameInfoPageExit(devtoolsPort, appUrl, runDir, scree
         const snapshot = 'JSON.parse(localStorage.getItem("web-katrain:auto_saved_game:v1")??"null")?.sgf';
         const restore = async () => {
           await wait('!!document.querySelector("#auto-save-recovery-title")');
-          await click(`[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Restore Game')`);
+          await click(`[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='恢復對局')`);
           await wait('!document.querySelector("#auto-save-recovery-title")');
           await attachStore();
         };

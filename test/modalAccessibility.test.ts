@@ -67,8 +67,8 @@ describe('modal accessibility semantics', () => {
     expect(source).toContain('role="dialog"');
     expect(source).toContain('aria-modal="true"');
     expect(source).toContain('aria-labelledby="auto-save-recovery-title"');
-    expect(source).toContain('Discard Auto-Save');
-    expect(source).toContain('Restore Game');
+    expect(source).toContain('放棄自動儲存');
+    expect(source).toContain('恢復對局');
     expect(source).not.toContain('useEscapeToClose');
     expect(source).not.toContain('aria-label="Close"');
   });

@@ -94,7 +94,7 @@ async function main() {
     // A previous run's auto-save would otherwise sit over the app.
     await evaluate(cdp, `(() => {
       const b = Array.from(document.querySelectorAll('button'))
-        .find((x) => (x.textContent || '').includes('Discard Auto-Save'));
+        .find((x) => (x.textContent || '').includes('放棄自動儲存'));
       if (b) b.click();
       return true;
     })()`);

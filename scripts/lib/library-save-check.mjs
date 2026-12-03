@@ -361,7 +361,7 @@ export async function assertLibrarySaveRecovery(devtoolsPort, appUrl, runDir, sc
           await navigate(cdp, appUrl, 15000, { acceptBeforeUnload: true });
           await wait(`!!document.querySelector('${recoveryDialog}')`);
           assert.equal((await recovery())?.sgf, latestRecovery.sgf);
-          await clickElement(`[...document.querySelectorAll('${recoveryDialog} button')].find(e=>e.textContent.trim()==='Restore Game')`);
+          await clickElement(`[...document.querySelectorAll('${recoveryDialog} button')].find(e=>e.textContent.trim()==='恢復對局')`);
           await wait(`!document.querySelector('${recoveryDialog}')`);
           const restored = await boardSnapshot();
           for (const key of ['boardSize', 'boardStones', 'boardMoveCount', 'boardCurrentPlayer']) {
