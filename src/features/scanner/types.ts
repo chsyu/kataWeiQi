@@ -31,6 +31,11 @@ export interface BoardVisionResult {
   method: BoardVisionMethod;
   /** 通道 A 自動推得的貼角（center 表示無法由外框判斷） */
   detectedCorner?: PartialScanCorner;
+  /**
+   * 軸對齊四角（影像比例 0..1）。局部題應使用此角點，
+   * 勿套用全盤透視角以免格線嚴重歪斜。
+   */
+  corners?: import('../../utils/photoBoardCorners').CornerFractions | null;
 }
 
 export interface TsumegoVisionOptions {

@@ -17,3 +17,7 @@ export { recognizeTsumegoFromImageData, recognizeTsumegoFromImageUrl } from './t
 export { recognizeFullBoardFromImageData, recognizeFullBoardFromImageUrl } from './fullBoardVision';
 export { loadOpenCv, resetOpenCvLoadState, shouldSkipOpenCvOnThisDevice } from './opencvLoader';
 export { withTimeout } from './withTimeout';
+export {
+  buildPartialBoardFromStonePoints,
+  cornersFromAxisAlignedGrid,
+} from './partialGeometry';

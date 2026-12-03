@@ -55,6 +55,7 @@ import {
 import {
   recognizeFullBoardFromImageUrl,
   recognizeTsumegoFromImageUrl,
+  buildPartialBoardFromStonePoints,
   PLACEMENT_TO_PARTIAL_CORNER,
   partialCornerToPlacement,
   shouldSkipOpenCvOnThisDevice,
@@ -62,9 +63,6 @@ import {
   type PartialScanCorner,
   type ScanGuideMode,
 } from '../features/scanner';
-
-/** 雙通道單次嘗試上限，逾時立即回退 Moku，避免 iPhone 卡死 */
-const DUAL_CHANNEL_TIMEOUT_MS = 8000;
 import { CameraCaptureModal } from './CameraCaptureModal';
 import {
   PhotoBoardCalibrationView,
@@ -72,7 +70,11 @@ import {
 } from './PhotoBoardCalibrationView';
 
 const PARTIAL_TARGET_FULL_SIZE: BoardSize = 19;
-/** 雙通道自動定格最低信心；低於此則回退 Moku／手動四角 */
+/** 雙通道單次嘗試上限，逾時立即回退 Moku，避免 iPhone 卡死 */
+const DUAL_CHANNEL_TIMEOUT_MS = 8000;
+/** 局部幾何：有找到棋子即可採用（不再強求高信心後才放棄改走歪斜四角） */
+const PARTIAL_GEOMETRY_MIN_CONFIDENCE = 0.25;
+/** 全盤雙通道自動定格最低信心；低於此則回退 Moku／手動四角 */
 const DUAL_CHANNEL_MIN_CONFIDENCE = 0.35;
 
 type SizeSuggestion = {
@@ -423,7 +425,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               '局部題幾何辨識逾時',
             );
             if (isStale()) return;
-            if (vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE && vision.stones.some(Boolean)) {
+            if (vision.confidence >= PARTIAL_GEOMETRY_MIN_CONFIDENCE && vision.stones.some(Boolean)) {
               if (vision.boardSize !== boardSize && sizeSourceRef.current !== 'manual') {
                 setBoardSize(vision.boardSize as BoardSize);
                 setSizeSuggestion({ size: vision.boardSize as BoardSize, applied: true });
@@ -435,13 +437,18 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 setGuideCorner('center');
               }
               setStones(vision.stones);
-              // 校準層需要角點才能畫交叉點；無透視結果時給預設外框
-              ensureManualCorners();
+              // 使用軸對齊幾何角點，絕不用全盤透視四角
+              if (vision.corners && areCornersUsable(vision.corners)) {
+                setCornerFractions(vision.corners);
+              } else {
+                ensureManualCorners();
+              }
+              setHasMokuCache(false);
               setStep('stones');
               setAutoTraceStatus(
                 t(
-                  `幾何辨識完成（信心 ${Math.round(vision.confidence * 100)}%），請檢查棋子後匯入。若格線偏差可改用「對齊角點」。`,
-                  `Geometry recognition done (${Math.round(vision.confidence * 100)}% confidence). Review stones, or use Align corners if the grid is off.`,
+                  `局部幾何定格完成（信心 ${Math.round(vision.confidence * 100)}%），請檢查棋子後匯入。`,
+                  `Partial geometry locked (${Math.round(vision.confidence * 100)}% confidence). Review stones before importing.`,
                 ),
               );
               return;
@@ -507,62 +514,88 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           );
           if (isStale()) return;
           setMokuDownloadPercent(null);
+
+          // 局部題：只用 AI 棋子座標做幾何定格，丟棄全盤透視四角（否則格線會嚴重歪斜）
+          if (scanModeRef.current === 'partial') {
+            const thresh = stoneThresholdFromSensitivity(mokuSensitivity);
+            const points = [
+              ...mokuResult.rawBlackStones.map((p) => ({
+                x: p.x,
+                y: p.y,
+                color: 'black' as const,
+                score: p.score,
+              })),
+              ...mokuResult.rawWhiteStones.map((p) => ({
+                x: p.x,
+                y: p.y,
+                color: 'white' as const,
+                score: p.score,
+              })),
+            ];
+            const geo = buildPartialBoardFromStonePoints(points, {
+              // Moku 偵測點為 0..1 正規化座標
+              imageWidth: 1,
+              imageHeight: 1,
+              expectedBoardSize: boardSize,
+              minScore: thresh,
+              detectedCorner: autoGuessCorner ? undefined : PLACEMENT_TO_PARTIAL_CORNER[placementCorner],
+            });
+            if (geo.stones.some(Boolean) && geo.confidence >= PARTIAL_GEOMETRY_MIN_CONFIDENCE) {
+              if (geo.boardSize !== boardSize && sizeSourceRef.current !== 'manual') {
+                setBoardSize(geo.boardSize as BoardSize);
+                setSizeSuggestion({ size: geo.boardSize as BoardSize, applied: true });
+              } else if (geo.boardSize !== boardSize) {
+                setSizeSuggestion({ size: geo.boardSize as BoardSize, applied: false });
+              }
+              if (geo.detectedCorner && geo.detectedCorner !== 'center') {
+                setPlacementCorner(partialCornerToPlacement(geo.detectedCorner));
+                setGuideCorner(geo.detectedCorner);
+              }
+              setStones(geo.stones);
+              if (geo.corners && areCornersUsable(geo.corners)) {
+                setCornerFractions(geo.corners);
+              } else {
+                ensureManualCorners();
+              }
+              // 關閉 Moku 角點重映射，避免拖角／改靈敏度又套回歪斜透視
+              setHasMokuCache(false);
+              setStep('stones');
+              setAutoTraceStatus(
+                t(
+                  `已用棋子幾何定格局部題（${geo.stones.filter(Boolean).length} 子）。請檢查後匯入。`,
+                  `Partial board locked from stone geometry (${geo.stones.filter(Boolean).length} stones). Review before importing.`,
+                ),
+              );
+              return;
+            }
+            // 幾何仍失敗：給軸對齊預設框，不要套 Moku 歪角
+            setHasMokuCache(false);
+            ensureManualCorners();
+            setStones(mokuResult.stones);
+            setStep('stones');
+            setAutoTraceStatus(
+              t(
+                '局部題無法穩定定格，已改用預設外框。請手動對齊角點或改標棋子。',
+                'Could not lock partial grid; using a default frame. Align corners or mark stones manually.',
+              ),
+            );
+            return;
+          }
+
           setHasMokuCache(true);
           if (mokuResult.corners) {
             setCornerFractions(mokuResult.corners);
-            let nextStones = mokuResult.stones;
-            let statusExtra = '';
-
-            // 局部題圖：用同一批偵測在多種奇數格數上評分；高信心自動套用，低信心只提示。
-            if (scanModeRef.current === 'partial') {
-              const estimate = estimatePartialBoardSize(
-                mokuResult.corners,
-                mokuResult.rawBlackStones,
-                mokuResult.rawWhiteStones,
-                { stoneThreshold: stoneThresholdFromSensitivity(mokuSensitivity) },
-              );
-              if (estimate) {
-                const allowAutoApply =
-                  estimate.confidence === 'high' && sizeSourceRef.current !== 'manual';
-                if (allowAutoApply) {
-                  if (estimate.size !== boardSize) {
-                    setBoardSize(estimate.size);
-                    const remapped = refilterCachedMokuRecognition(estimate.size, {
-                      sensitivity: mokuSensitivity,
-                      overrideCorners: mokuResult.corners,
-                    });
-                    if (remapped) nextStones = remapped.stones;
-                  }
-                  setSizeSuggestion({ size: estimate.size, applied: true });
-                  statusExtra = t(
-                    `已自動套用題圖格數 ${estimate.size}×${estimate.size}。`,
-                    `Auto-applied problem grid ${estimate.size}×${estimate.size}.`,
-                  );
-                } else if (estimate.size !== boardSize) {
-                  setSizeSuggestion({ size: estimate.size, applied: false });
-                  statusExtra = t(
-                    `推測為 ${estimate.size}×${estimate.size}，可點「套用」或手動改題圖格數。`,
-                    `Estimated ${estimate.size}×${estimate.size}. Tap Apply or change the grid size.`,
-                  );
-                } else {
-                  setSizeSuggestion({ size: estimate.size, applied: true });
-                }
-              } else {
-                setSizeSuggestion(null);
-              }
-            } else {
-              setSizeSuggestion(null);
-            }
-
+            const nextStones = mokuResult.stones;
+            setSizeSuggestion(null);
             setStones(nextStones);
             // 自動辨識成功後直接進入「校準棋子」，與 kayago 相同不必先手動拉角。
             setStep('stones');
             setAutoTraceStatus(
               mokuResult.total > 0 || nextStones.some(Boolean)
                 ? t(
-                  `AI 已自動辨識棋盤與棋子，請檢查後再匯入。${statusExtra}`,
-                  `AI auto-detected the board and stones. Review before importing. ${statusExtra}`,
-                ).trim()
+                  'AI 已自動辨識棋盤與棋子，請檢查後再匯入。',
+                  'AI auto-detected the board and stones. Review before importing.',
+                )
                 : t(
                   '已自動偵測到棋盤範圍，但未辨識到棋子。可調高靈敏度或手動標記。',
                   'Board bounds detected, but no stones found. Try higher sensitivity or mark manually.',
@@ -657,7 +690,9 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   }, [autoTracePhoto, photoUrl]);
 
   // 拖曳角點或改靈敏度：用快取推論結果重映射，不必重跑 ONNX。
+  // 局部題改走幾何定格後 hasMokuCache=false；即使仍有快取也不要用全盤透視重映射。
   React.useEffect(() => {
+    if (scanMode === 'partial') return;
     if (suppressRemapRef.current || !hasMokuCache || !cornerFractions || !areCornersUsable(cornerFractions)) {
       return;
     }
@@ -666,7 +701,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       overrideCorners: cornerFractions,
     });
     if (remapped) setStones(remapped.stones);
-  }, [boardSize, cornerFractions, hasMokuCache, mokuSensitivity]);
+  }, [boardSize, cornerFractions, hasMokuCache, mokuSensitivity, scanMode]);
 
   const updateBoardSize = (next: BoardSize, source: 'auto' | 'manual' = 'manual') => {
     sizeSourceRef.current = source;

@@ -3,12 +3,8 @@
  * 策略參考 img2sgf：先找棋子圓形 → 間距直方圖反推網格 → 外框粗線判斷貼角。
  */
 
-import {
-  assignStonesToGrid,
-  inferGridFromStoneCenters,
-  type Point2D,
-} from './gridFit';
 import { sampleDiskMedianLuminance } from './imageData';
+import { buildPartialBoardFromStonePoints } from './partialGeometry';
 import type {
   BoardVisionResult,
   PartialScanCorner,
@@ -256,11 +252,6 @@ export function detectBorderCorner(
   return scores[0]?.corner ?? 'center';
 }
 
-function oddBoardSizeNear(n: number): number {
-  const clamped = Math.max(5, Math.min(19, Math.round(n)));
-  return clamped % 2 === 0 ? clamped + 1 : clamped;
-}
-
 /**
  * 從 ImageData 辨識局部死活題盤面。
  */
@@ -269,90 +260,16 @@ export function recognizeTsumegoFromImageData(
   opts: TsumegoVisionOptions = {},
 ): BoardVisionResult {
   const blobs = findStoneBlobs(image);
-  if (blobs.length < 2) {
-    return {
-      boardSize: opts.expectedBoardSize ?? 9,
-      stones: Array.from({ length: (opts.expectedBoardSize ?? 9) ** 2 }, () => null),
-      confidence: 0,
-      method: 'tsumego-geometry',
-      detectedCorner: opts.expectedCorner ?? detectBorderCorner(image),
-    };
-  }
-
-  const centers: Point2D[] = blobs.map((b) => ({ x: b.x, y: b.y }));
-  const grid = inferGridFromStoneCenters(centers, {
-    boardSize: opts.expectedBoardSize,
-    minPitch: Math.max(4, Math.min(image.width, image.height) / 40),
-  });
-
-  if (!grid) {
-    return {
-      boardSize: opts.expectedBoardSize ?? 9,
-      stones: Array.from({ length: (opts.expectedBoardSize ?? 9) ** 2 }, () => null),
-      confidence: 0.1,
-      method: 'tsumego-geometry',
-      detectedCorner: opts.expectedCorner ?? detectBorderCorner(image),
-    };
-  }
-
-  const boardSize = opts.expectedBoardSize
-    ? oddBoardSizeNear(opts.expectedBoardSize)
-    : oddBoardSizeNear(grid.boardSize);
-
-  // 將網格擴成完整 boardSize：以棋子包圍盒為中心外推
-  const minGx = Math.min(
-    ...blobs.map((b) => Math.round((b.x - grid.originX) / grid.pitchX)),
-  );
-  const maxGx = Math.max(
-    ...blobs.map((b) => Math.round((b.x - grid.originX) / grid.pitchX)),
-  );
-  const minGy = Math.min(
-    ...blobs.map((b) => Math.round((b.y - grid.originY) / grid.pitchY)),
-  );
-  const maxGy = Math.max(
-    ...blobs.map((b) => Math.round((b.y - grid.originY) / grid.pitchY)),
-  );
-  const spanX = maxGx - minGx;
-  const spanY = maxGy - minGy;
-  const padX = Math.max(0, boardSize - 1 - spanX);
-  const padY = Math.max(0, boardSize - 1 - spanY);
-  const startGx = minGx - Math.floor(padX / 2);
-  const startGy = minGy - Math.floor(padY / 2);
-  const originX = grid.originX + startGx * grid.pitchX;
-  const originY = grid.originY + startGy * grid.pitchY;
-
-  const colored = blobs.map((b) => ({ x: b.x, y: b.y, color: b.color }));
-  const stones = assignStonesToGrid(
-    colored,
-    originX,
-    originY,
-    grid.pitchX,
-    grid.pitchY,
-    boardSize,
-  );
-
-  const intersections: Point2D[] = [];
-  for (let gy = 0; gy < boardSize; gy++) {
-    for (let gx = 0; gx < boardSize; gx++) {
-      intersections.push({
-        x: originX + gx * grid.pitchX,
-        y: originY + gy * grid.pitchY,
-      });
-    }
-  }
-
-  const filled = stones.filter(Boolean).length;
-  const confidence = Math.min(1, 0.35 + filled / Math.max(3, blobs.length) * 0.5 + Math.min(blobs.length, 12) * 0.03);
   const detectedCorner = opts.expectedCorner ?? detectBorderCorner(image);
-
-  return {
-    boardSize,
-    stones,
-    intersections,
-    confidence,
-    method: 'tsumego-geometry',
-    detectedCorner,
-  };
+  return buildPartialBoardFromStonePoints(
+    blobs.map((b) => ({ x: b.x, y: b.y, color: b.color })),
+    {
+      imageWidth: image.width,
+      imageHeight: image.height,
+      expectedBoardSize: opts.expectedBoardSize,
+      detectedCorner,
+    },
+  );
 }
 
 export async function recognizeTsumegoFromImageUrl(
