@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearUploadedModelUrl,
   createUploadedModelUrl,
+  detachUploadedModelSession,
   formatUploadedModelSize,
   getModelFileNameFromUrl,
   getUploadedModelInfo,
@@ -11,6 +12,7 @@ import {
   restorePersistedUploadedModelUrl,
   sanitizeModelDisplayName,
   savePersistedUploadedModel,
+  syncUploadedModelUrl,
   validateModelUploadFile,
 } from '../src/utils/modelUpload';
 
@@ -51,10 +53,16 @@ describe('model upload helpers', () => {
 
   it('validates browser upload size before creating object URLs', () => {
     expect(validateModelUploadFile({ name: 'game.sgf', size: 12 })).toBe('Use a KataGo .bin.gz weights file.');
-    expect(validateModelUploadFile({ name: 'kata1.bin.gz', size: MAX_BROWSER_MODEL_UPLOAD_BYTES })).toBeNull();
-    expect(validateModelUploadFile({ name: 'kata1.bin.gz', size: MAX_BROWSER_MODEL_UPLOAD_BYTES + 1 })).toContain(
-      'too large for the browser engine'
-    );
+    expect(
+      validateModelUploadFile({ name: 'kata1.bin.gz', size: MAX_BROWSER_MODEL_UPLOAD_BYTES }, MAX_BROWSER_MODEL_UPLOAD_BYTES),
+    ).toBeNull();
+    expect(
+      validateModelUploadFile(
+        { name: 'kata1.bin.gz', size: MAX_BROWSER_MODEL_UPLOAD_BYTES + 1 },
+        MAX_BROWSER_MODEL_UPLOAD_BYTES,
+      ),
+    ).toContain('too large for this browser');
+    expect(validateModelUploadFile({ name: 'kata1.bin.gz', size: 300 * 1024 * 1024 }, 512 * 1024 * 1024)).toBeNull();
   });
 
   it('formats uploaded model sizes without hiding small files as 0 MB', () => {
@@ -86,6 +94,20 @@ describe('model upload helpers', () => {
 
     expect(clearUploadedModelUrl('/models/fallback.bin.gz')).toBe('/models/katago-small.bin.gz');
     expect(revokeObjectUrl).toHaveBeenCalledWith('blob:second');
+    expect(getUploadedModelInfo()).toBeNull();
+  });
+
+  it('detaches the session blob without wiping IndexedDB when switching to a path model', () => {
+    const createObjectUrl = vi.spyOn(URL, 'createObjectURL');
+    createObjectUrl.mockReturnValueOnce('blob:session');
+    const revokeObjectUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    createUploadedModelUrl(new Blob(['weights']), '/models/katago-small.bin.gz');
+    syncUploadedModelUrl('/models/b18c384nbt-uec.bin.gz');
+    expect(revokeObjectUrl).toHaveBeenCalledWith('blob:session');
+    expect(getUploadedModelInfo()).toBeNull();
+
+    detachUploadedModelSession();
     expect(getUploadedModelInfo()).toBeNull();
   });
 

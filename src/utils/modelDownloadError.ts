@@ -6,20 +6,20 @@
  * this COEP-isolated app comes back `TypeError: Failed to fetch`. GitHub
  * release assets are similarly unreadable from script for the same reason.
  *
- * Same-origin `/models/...` paths and `blob:` uploads work. Recovery is:
- * use the row's "Download" link (top-level navigation), then "Upload Weights".
+ * Same-origin `/models/...` paths and `blob:` local picks work. Recovery is:
+ * use the row's "Download" link (top-level navigation), then "Choose local weights".
  */
 export const MODEL_CORS_DOWNLOAD_HINT =
-  'Download blocked by the browser (CORS). Use "Download" to save the file yourself, then "Upload Weights".';
+  'Download blocked by the browser (CORS). Use "Download" to save the file yourself, then "Choose local weights".';
 
 export const MODEL_CORS_DOWNLOAD_HINT_ZH =
-  '瀏覽器因 CORS 無法直接抓取遠端權重。請先按「下載」存到本機，再按「上傳權重檔」。';
+  '瀏覽器因 CORS 無法直接抓取遠端權重。請先按「下載」存到本機，再按「選擇本機權重檔」。';
 
 export const MODEL_MISSING_LOCAL_HINT =
-  'Strong b18 weights are not on this device yet. Run a build fetch, or use Download then Upload Weights.';
+  'Strong b18 weights are not on this device yet. Run a build fetch, or use Download then Choose local weights.';
 
 export const MODEL_MISSING_LOCAL_HINT_ZH =
-  '本機尚未準備強力 b18 權重。請重新建置以下載，或按「下載」後再「上傳權重檔」。';
+  '本機尚未準備強力 b18 權重。請重新建置以下載，或按「下載」後再「選擇本機權重檔」。';
 
 export function describeModelDownloadError(error: unknown, lang: 'zh-TW' | 'en' = 'en'): string {
   const message = error instanceof Error ? error.message : String(error ?? 'Download failed.');

@@ -60,18 +60,30 @@ import { ShortcutSettingsPanel } from './ShortcutSettingsPanel';
 import {
     clearUploadedModelUrl,
     createUploadedModelUrl,
+    detachUploadedModelSession,
     formatUploadedModelSize,
     getModelFileNameFromUrl,
     getUploadedModelInfo,
     isUploadedModelUrl,
-    MAX_BROWSER_MODEL_UPLOAD_LABEL,
+    markUploadedModelSelected,
     MODEL_UPLOAD_ACCEPT,
+    peekPersistedUploadedModel,
     revokeUploadedModelUrl,
     savePersistedUploadedModel,
     syncUploadedModelUrl,
     type UploadedModelInfo,
     validateModelUploadFile,
 } from '../utils/modelUpload';
+import {
+    describeBrowserModelBudget,
+    getBrowserModelBudget,
+    MIB,
+} from '../utils/browserModelBudget';
+import {
+    fetchStrongestOfficialNetwork,
+    mergeOfficialNetworkCatalog,
+    type OfficialNetworkCard,
+} from '../utils/katagoOfficialNetworks';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { OBJECT_URL_UNAVAILABLE_MESSAGE, createObjectUrl, revokeObjectUrl } from '../utils/objectUrl';
 import { fetchBlobWithProgress } from '../utils/downloadProgress';
@@ -91,25 +103,18 @@ import {
 } from '../utils/backendAvailability';
 import { DraftNumberInput } from './DraftNumberInput';
 
-const OFFICIAL_MODELS: Array<{
-    label: string;
-    name: string;
-    url: string;
-    badge?: string;
-    uploaded: string;
-    size: string;
-    downloadAndLoad?: boolean;
-    browserLoadable?: boolean;
-}> = [
+const BUILTIN_OFFICIAL_MODELS: OfficialNetworkCard[] = [
     {
         label: 'Strong Browser (b18)',
         name: KATAGO_RECOMMENDED_MODEL_NAME,
         url: KATAGO_RECOMMENDED_MODEL_URL,
-        badge: 'Optional',
+        badge: 'Recommended',
         uploaded: KATAGO_RECOMMENDED_MODEL_UPLOADED,
         size: KATAGO_RECOMMENDED_MODEL_SIZE,
+        sizeBytes: 93 * MIB,
         downloadAndLoad: true,
         browserLoadable: true,
+        source: 'builtin',
     },
     {
         label: 'Training.org b18',
@@ -118,36 +123,44 @@ const OFFICIAL_MODELS: Array<{
         badge: 'Manual',
         uploaded: KATAGO_LEGACY_REMOTE_B18_MODEL_UPLOADED,
         size: KATAGO_LEGACY_REMOTE_B18_MODEL_SIZE,
-        // Remote host has no CORS; Download + Upload Weights only.
+        sizeBytes: 96 * MIB,
+        // Remote host has no CORS; Download then「選擇本機權重檔」only.
         downloadAndLoad: false,
         browserLoadable: true,
+        source: 'builtin',
     },
     {
-        label: 'Latest / Strongest (b40)',
+        label: 'Latest residual (b40)',
         name: 'kata1-zhizi-b40c768nbt-fdx6d',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-zhizi-b40c768nbt-fdx6d.bin.gz',
-        badge: 'Strongest',
+        badge: 'Desktop',
         uploaded: '2026-05-02',
         size: '~824 MB',
+        sizeBytes: 824 * MIB,
         browserLoadable: false,
+        source: 'builtin',
     },
     {
-        label: 'Strongest (b28)',
+        label: 'Strong residual (b28)',
         name: 'kata1-zhizi-b28c512nbt-muonfd2',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-zhizi-b28c512nbt-muonfd2.bin.gz',
         badge: 'b28',
         uploaded: '2026-03-22',
         size: '~259 MB',
+        sizeBytes: 259 * MIB,
         browserLoadable: false,
+        source: 'builtin',
     },
     {
-        label: 'Latest (b28)',
+        label: 'Latest residual (b28)',
         name: 'kata1-b28c512nbt-s12763923712-d5805955894',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b28c512nbt-s12763923712-d5805955894.bin.gz',
         badge: 'Latest b28',
         uploaded: '2026-03-28',
         size: '~259 MB',
+        sizeBytes: 259 * MIB,
         browserLoadable: false,
+        source: 'builtin',
     },
     {
         label: 'Adam (b28)',
@@ -156,7 +169,9 @@ const OFFICIAL_MODELS: Array<{
         badge: 'Adam',
         uploaded: '2025-10-12',
         size: '~280 MB',
+        sizeBytes: 280 * MIB,
         browserLoadable: false,
+        source: 'builtin',
     },
 ];
 
@@ -284,6 +299,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     );
     const [activeSettingsResult, setActiveSettingsResult] = React.useState(-1);
     const [officialModelsOpen, setOfficialModelsOpen] = React.useState(false);
+    const modelBudget = React.useMemo(() => getBrowserModelBudget(), []);
+    const [officialModels, setOfficialModels] = React.useState<OfficialNetworkCard[]>(() =>
+        BUILTIN_OFFICIAL_MODELS.map((model) => ({
+            ...model,
+            browserLoadable:
+                model.browserUnsupported === true
+                    ? false
+                    : model.sizeBytes == null
+                      ? model.browserLoadable !== false
+                      : model.sizeBytes <= modelBudget.maxBytes,
+        })),
+    );
     const [advancedEngineOpen, setAdvancedEngineOpen] = React.useState(false);
 
     // Set by a search result, cleared once the control has been revealed. The
@@ -497,6 +524,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     }, []);
 
     React.useEffect(() => {
+        let cancelled = false;
+        void fetchStrongestOfficialNetwork(modelBudget.maxBytes).then((strongest) => {
+            if (cancelled || !strongest) return;
+            setOfficialModels(
+                mergeOfficialNetworkCatalog(BUILTIN_OFFICIAL_MODELS, strongest).map((model) => ({
+                    ...model,
+                    browserLoadable:
+                        model.browserUnsupported === true
+                            ? false
+                            : model.sizeBytes == null
+                              ? model.browserLoadable !== false
+                              : model.sizeBytes <= modelBudget.maxBytes,
+                })),
+            );
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [modelBudget.maxBytes]);
+
+    React.useEffect(() => {
         setUploadedModelInfo(isUploadedModel ? getUploadedModelInfo() : null);
     }, [isUploadedModel, settings.katagoModelUrl]);
 
@@ -513,7 +561,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         const file = event.target.files?.[0];
         if (!file) return;
         setModelUploadError(null);
-        const error = validateModelUploadFile(file);
+        const error = validateModelUploadFile(file, modelBudget.maxBytes);
         if (error) {
             setModelUploadError(error);
             event.target.value = '';
@@ -524,12 +572,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             const persisted = await savePersistedUploadedModel(file);
             setUploadedModelInfo(getUploadedModelInfo());
             if (!persisted) {
-                setModelUploadError('Loaded for this session, but browser storage could not save the upload for reload.');
+                setModelUploadError(
+                    isZh
+                        ? '已載入本次工作階段，但瀏覽器本機儲存無法保留此權重（重新整理後需再選一次）。'
+                        : 'Loaded for this session, but browser storage could not keep this file for reload.',
+                );
             }
         } catch (uploadError) {
             setModelUploadError(uploadError instanceof Error ? uploadError.message : 'Could not load this model file.');
         }
         event.target.value = '';
+    };
+
+    const selectBundledModel = (url: string) => {
+        setModelUploadError(null);
+        setDownloadError(null);
+        if (isUploadedModelUrl(settings.katagoModelUrl)) {
+            detachUploadedModelSession();
+        }
+        updateSettings({ katagoModelUrl: url });
     };
 
     const handleHumanModelUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -600,11 +661,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             revokeUploadedModelUrl();
             const blob = await fetchBlobWithProgress(url, ({ percent }) => setDownloadProgress(percent));
             const downloadedFile = new File([blob], getModelFileNameFromUrl(url), { type: blob.type });
+            const sizeError = validateModelUploadFile(downloadedFile, modelBudget.maxBytes);
+            if (sizeError) {
+                setDownloadError(sizeError);
+                return;
+            }
             updateSettings({ katagoModelUrl: createUploadedModelUrl(downloadedFile, settings.katagoModelUrl) });
             const persisted = await savePersistedUploadedModel(downloadedFile);
             setUploadedModelInfo(getUploadedModelInfo());
             if (!persisted) {
-                setDownloadError('Loaded for this session, but browser storage could not save the download for reload.');
+                setDownloadError(
+                    isZh
+                        ? '已載入本次工作階段，但瀏覽器本機儲存無法保留此權重。'
+                        : 'Loaded for this session, but browser storage could not keep this download.',
+                );
             }
         } catch (error) {
             setDownloadError(describeModelDownloadError(error, isZh ? 'zh-TW' : 'en'));
@@ -615,29 +685,74 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     };
 
     /**
-     * Strong b18 must be same-origin (or an uploaded blob). Pointing the engine
-     * at media.katagotraining.org / other remote hosts only yields Failed to fetch.
+     * Strong b18 must be same-origin (or a previously saved browser blob).
+     * Remote CDN URLs only fail with Failed to fetch (CORS / COEP).
      */
     const selectRecommendedB18Model = async () => {
         setDownloadError(null);
+        setModelUploadError(null);
         try {
             const probe = await fetch(RECOMMENDED_MODEL_LOCAL_URL, { method: 'HEAD' });
             if (probe.ok) {
-                updateSettings({ katagoModelUrl: clearUploadedModelUrl(RECOMMENDED_MODEL_LOCAL_URL) });
+                selectBundledModel(RECOMMENDED_MODEL_LOCAL_URL);
                 return;
             }
         } catch {
-            // Fall through to the guided recovery path.
+            // Fall through: try IndexedDB, then file picker.
+        }
+
+        // IndexedDB may still hold a previous pick even after switching to small/b18
+        // (selected flag was cleared so reload would not override that choice).
+        const peeked = await peekPersistedUploadedModel();
+        if (peeked?.blob) {
+            try {
+                const file = new File([peeked.blob], peeked.name || 'local-weights.bin.gz', {
+                    type: peeked.type || 'application/octet-stream',
+                });
+                const url = createUploadedModelUrl(file, settings.katagoModelUrl);
+                await savePersistedUploadedModel(file);
+                markUploadedModelSelected();
+                updateSettings({ katagoModelUrl: url });
+                setUploadedModelInfo(getUploadedModelInfo());
+                setDownloadError(
+                    isZh
+                        ? `本機尚未內建強力 b18，已改用先前儲存在此瀏覽器的「${peeked.name}」。`
+                        : `Bundled Strong b18 is missing; restored "${peeked.name}" from this browser's storage.`,
+                );
+                return;
+            } catch {
+                // Fall through to the file picker.
+            }
         }
 
         setOfficialModelsOpen(true);
         setDownloadError(
             isZh
-                ? `本機尚未準備強力 b18（${KATAGO_RECOMMENDED_MODEL_SIZE}）。請執行建置下載，或按下方「下載」後再「上傳權重檔」。遠端網址無法直接給引擎分析使用（CORS）。`
-                : `Strong b18 (${KATAGO_RECOMMENDED_MODEL_SIZE}) is not available locally yet. Finish a build fetch, or use Download then Upload Weights. Remote URLs cannot be loaded by the engine (CORS).`,
+                ? `本機尚未準備強力 b18（${KATAGO_RECOMMENDED_MODEL_SIZE}）。請先「下載」權重，再按「選擇本機權重檔」載入（僅存於此瀏覽器的 IndexedDB，不會上傳到伺服器）。遠端網址因 CORS 無法直接分析。`
+                : `Strong b18 (${KATAGO_RECOMMENDED_MODEL_SIZE}) is not available locally. Download the weights, then use "Choose local weights" (stored in this browser's IndexedDB only — not uploaded to a server). Remote URLs cannot be fetched for analysis (CORS).`,
         );
         setPendingReveal('settings-katago-model-url');
+        window.setTimeout(() => modelUploadInputRef.current?.click(), 0);
     };
+
+    const isSmallModelSelected =
+        settings.katagoModelUrl === SMALL_MODEL_URL ||
+        settings.katagoModelUrl.endsWith(`/${KATAGO_SMALL_MODEL_PATH}`) ||
+        settings.katagoModelUrl.endsWith(KATAGO_SMALL_MODEL_PATH);
+    const isRecommendedModelSelected =
+        settings.katagoModelUrl === RECOMMENDED_MODEL_LOCAL_URL ||
+        settings.katagoModelUrl.endsWith(`/${KATAGO_RECOMMENDED_MODEL_PATH}`) ||
+        settings.katagoModelUrl.endsWith(KATAGO_RECOMMENDED_MODEL_PATH);
+    const modelPillClass = (active: boolean) =>
+        [
+            pillButtonClass,
+            active
+                ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] ring-1 ring-[var(--ui-accent)]'
+                : '',
+        ]
+            .filter(Boolean)
+            .join(' ');
+    const modelBudgetLabel = describeBrowserModelBudget(modelBudget, isZh ? 'zh-TW' : 'en');
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-3 sm:p-6 mobile-safe-inset mobile-safe-area-bottom">
@@ -2468,15 +2583,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         <div className="flex flex-wrap gap-2">
                                             <button
                                                 type="button"
-                                                className={pillButtonClass}
-                                                onClick={() => updateSettings({ katagoModelUrl: SMALL_MODEL_URL })}
+                                                className={modelPillClass(isSmallModelSelected)}
+                                                aria-pressed={isSmallModelSelected}
+                                                onClick={() => selectBundledModel(SMALL_MODEL_URL)}
                                                 title={isZh ? '輕量測試權重，適合快速體驗' : 'Lightweight test weights for trying the app'}
                                             >
                                                 {isZh ? '輕量測試模型' : 'Small Model (test)'}
                                             </button>
                                             <button
                                                 type="button"
-                                                className={pillButtonClass}
+                                                className={modelPillClass(isRecommendedModelSelected)}
+                                                aria-pressed={isRecommendedModelSelected}
                                                 onClick={() => { void selectRecommendedB18Model(); }}
                                                 title={isZh ? `較強的 b18 瀏覽器權重（${KATAGO_RECOMMENDED_MODEL_SIZE}，本機路徑）` : `Stronger b18 browser weights (${KATAGO_RECOMMENDED_MODEL_SIZE}, same-origin)`}
                                             >
@@ -2493,23 +2610,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         />
                                         <p className={subtextClass}>
                                             {isZh ? (
-                                                <>強力 b18 會使用本機 <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>。遠端權重（含 media.katagotraining.org）因 CORS 無法直接分析，請改「下載」後「上傳權重檔」。</>
+                                                <>一鍵推薦使用本機 <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>。官方最新網路（含 transformer）多半僅適合桌面原生 KataGo／KaTrain；瀏覽器因 CORS 無法直接抓遠端權重，請改「下載」後「選擇本機權重檔」。</>
                                             ) : (
-                                                <>Strong b18 uses the same-origin path <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>. Remote hosts (including media.katagotraining.org) cannot be fetched for analysis due to CORS — use Download, then Upload Weights.</>
+                                                <>One-click Strong b18 uses <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>. Official newest nets (often transformers) are for desktop KataGo / KaTrain; browsers cannot fetch remote weights for analysis (CORS) — Download, then Choose local weights.</>
                                             )}
                                         </p>
                                         {downloadError ? (
                                             <p className="text-xs text-[var(--ui-danger)] leading-relaxed">{downloadError}</p>
                                         ) : null}
                                         <div className="space-y-1">
-                                            <div className="text-xs text-[var(--ui-text-faint)]">{isZh ? '上傳權重檔（.bin.gz）' : 'Upload weights (.bin.gz)'}</div>
+                                            <div className="text-xs text-[var(--ui-text-faint)]">
+                                                {isZh ? '選擇本機權重檔（.bin.gz）' : 'Choose local weights (.bin.gz)'}
+                                            </div>
                                             <div className="flex flex-wrap gap-2">
                                                 <button
                                                     type="button"
-                                                    className={pillButtonClass}
+                                                    className={modelPillClass(isUploadedModel)}
+                                                    aria-pressed={isUploadedModel}
                                                     onClick={() => modelUploadInputRef.current?.click()}
                                                 >
-                                                    {isZh ? '上傳權重檔' : 'Upload Weights'}
+                                                    {isZh ? '選擇本機權重檔' : 'Choose local weights'}
                                                 </button>
                                                 {isUploadedModel ? (
                                                     <button
@@ -2517,7 +2637,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         className={pillButtonClass}
                                                         onClick={handleClearUpload}
                                                     >
-                                                        {isZh ? '清除已上傳模型' : 'Clear Upload'}
+                                                        {isZh ? '清除本機權重' : 'Clear local weights'}
                                                     </button>
                                                 ) : null}
                                             </div>
@@ -2533,14 +2653,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                     className="rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] px-3 py-2 text-xs text-[var(--ui-text)]"
                                                     data-katago-uploaded-model-summary="true"
                                                 >
-                                                    <div className="font-semibold">{isZh ? '目前使用瀏覽器上傳模型' : 'Active browser upload'}</div>
+                                                    <div className="font-semibold">
+                                                        {isZh ? '目前使用此瀏覽器本機權重' : 'Active local browser weights'}
+                                                    </div>
                                                     <div className="mt-1 min-w-0 truncate font-mono">
-                                                        {uploadedModelInfo?.name ?? (isZh ? '已上傳權重' : 'Uploaded weights')}
+                                                        {uploadedModelInfo?.name ?? (isZh ? '本機權重' : 'Local weights')}
                                                     </div>
                                                     <div className="mt-1 text-[var(--ui-text-muted)]">
                                                         {uploadedModelInfo
-                                                            ? `${formatUploadedModelSize(uploadedModelInfo.size)}${uploadedModelSavedLabel ? ` / ${isZh ? '已儲存' : 'saved'} ${uploadedModelSavedLabel}` : ''}`
-                                                            : (isZh ? '已儲存於此瀏覽器，重新整理後會自動還原。' : 'Saved in this browser and restored after reload.')}
+                                                            ? `${formatUploadedModelSize(uploadedModelInfo.size)}${uploadedModelSavedLabel ? ` / ${isZh ? '已存於此裝置' : 'saved on device'} ${uploadedModelSavedLabel}` : ''}`
+                                                            : (isZh ? '僅存於此瀏覽器的 IndexedDB，不會上傳到伺服器。' : 'Stored in this browser IndexedDB only — not uploaded to a server.')}
                                                     </div>
                                                 </div>
                                             ) : null}
@@ -2551,8 +2673,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             ) : null}
                                             <p className={subtextClass}>
                                                 {isZh
-                                                    ? `瀏覽器上傳限制壓縮權重檔小於 ${MAX_BROWSER_MODEL_UPLOAD_LABEL}；b28/b40 權重可能導致瀏覽器記憶體不足。`
-                                                    : `Browser uploads are limited to compressed weights under ${MAX_BROWSER_MODEL_UPLOAD_LABEL}; b28/b40 weights can exhaust browser memory.`}
+                                                    ? `${modelBudgetLabel}。壓縮檔超過預算時執行期記憶體更容易爆；大型 b28／b40／transformer 請用桌面版 KataGo。`
+                                                    : `${modelBudgetLabel}. Files over budget often OOM at runtime; large b28/b40/transformer nets need desktop KataGo.`}
                                             </p>
                                         </div>
                                         <div className="space-y-2">
@@ -2565,7 +2687,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             >
                                                 <span className="min-w-0 flex-1">
                                                     <span className="block text-sm font-medium text-[var(--ui-text)]">{isZh ? '官方模型下載清單' : 'Official model downloads'}</span>
-                                                    <span className="block text-xs text-[var(--ui-text-faint)]">{isZh ? `${OFFICIAL_MODELS.length} 個可選 KataGo 網路權重` : `${OFFICIAL_MODELS.length} optional KataGo networks`}</span>
+                                                    <span className="block text-xs text-[var(--ui-text-faint)]">{isZh ? `${officialModels.length} 個可選 KataGo 網路權重` : `${officialModels.length} optional KataGo networks`}</span>
                                                 </span>
                                                 <FaChevronDown
                                                     aria-hidden="true"
@@ -2575,7 +2697,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             {officialModelsOpen ? (
                                             <div id="settings-official-models" className="space-y-2">
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                {OFFICIAL_MODELS.map((model) => (
+                                                {officialModels.map((model) => (
                                                     <div
                                                         key={model.url}
                                                         className={modelCardClass}
@@ -2664,17 +2786,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                         );
                                                                     })()}
                                                                 </div>
+                                                            ) : model.browserUnsupported ? (
+                                                                <span className="text-[0.625rem] text-[var(--ui-danger)]">
+                                                                    {isZh ? '此架構瀏覽器引擎不支援（請用桌面版）' : 'Architecture unsupported in this browser engine'}
+                                                                </span>
                                                             ) : model.browserLoadable === false ? (
                                                                 <span className="text-[0.625rem] text-[var(--ui-danger)]">
-                                                                    {isZh ? '檔案過大，不適合瀏覽器上傳' : 'Too large for browser upload'}
+                                                                    {isZh ? `超過此裝置建議上限（${modelBudget.maxLabel}）` : `Over this device budget (${modelBudget.maxLabel})`}
                                                                 </span>
                                                             ) : null}
                                                             <button
                                                                 type="button"
                                                                 className={modelActionClass}
                                                                 onClick={() => handleCopyUrl(model.url)}
-                                                                // One of these per model, all reading "Copy URL" — name them
-                                                                // like the download progress bar above already does.
                                                                 aria-label={
                                                                     copiedUrl === model.url
                                                                         ? (isZh ? `已複製 ${model.name} 網址` : `Copied URL for ${model.name}`)
@@ -2692,8 +2816,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             ) : null}
                                             <p className={subtextClass}>
                                                 {isZh
-                                                    ? '請僅下載適合瀏覽器大小的權重，再於上方點擊「上傳權重檔」。瀏覽器上傳檔案儲存在 IndexedDB；大型 b28/b40 權重僅適用於原生桌面版 KataGo。'
-                                                    : 'Download only browser-sized weights, then use "Upload Weights" above. Saved browser uploads use IndexedDB; large b28/b40 weights are for native KataGo, not this browser engine.'}
+                                                    ? '清單會嘗試帶入 katagotraining.org 最新最強網路；若標示不支援／超過預算，請用桌面版。瀏覽器適合的權重請下載後按「選擇本機權重檔」（僅存 IndexedDB）。'
+                                                    : 'The list refreshes from katagotraining.org get_strongest when possible. Unsupported / over-budget nets need desktop KataGo. Browser-sized files: Download, then Choose local weights (IndexedDB only).'}
                                             </p>
                                             </div>
                                             ) : null}

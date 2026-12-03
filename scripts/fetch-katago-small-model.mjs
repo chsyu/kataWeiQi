@@ -67,9 +67,13 @@ async function main() {
     try {
       await downloadModel(RECOMMENDED_MODEL_URL, recommendedOutPath);
     } catch (err) {
-      // Strong b18 is optional at build time; Settings falls back to Download + Upload.
-      // Do not fail predev/prebuild when GitHub Releases is unreachable.
-      console.warn(`Recommended b18 download skipped: ${err instanceof Error ? err.message : String(err)}`);
+      const message = err instanceof Error ? err.message : String(err);
+      // CI / production builds must ship the one-click Strong b18. Local `predev`
+      // can continue with the small model and Settings restore/file-picker fallback.
+      if (process.env.CI === 'true' || process.env.REQUIRE_RECOMMENDED_MODEL === '1') {
+        throw new Error(`Required recommended b18 download failed: ${message}`);
+      }
+      console.warn(`Recommended b18 download skipped: ${message}`);
     }
   } else {
     console.log(`Model already present: ${path.relative(projectRoot, recommendedOutPath)}`);

@@ -26,14 +26,14 @@ describe('model download errors', () => {
 
   /**
    * Official model rows offer "Download" (top-level navigation) and the panel
-   * has "Upload Weights". Naming either is fine; naming a control that is not
-   * there is not.
+   * has "Choose local weights". Naming either is fine; naming a control that is
+   * not there is not.
    */
-  it('names download and upload controls that exist in settings', () => {
+  it('names download and local-weights controls that exist in settings', () => {
     expect(MODEL_CORS_DOWNLOAD_HINT).toContain('Download');
-    expect(MODEL_CORS_DOWNLOAD_HINT).toContain('Upload Weights');
+    expect(MODEL_CORS_DOWNLOAD_HINT).toContain('Choose local weights');
     expect(MODEL_CORS_DOWNLOAD_HINT_ZH).toContain('下載');
-    expect(MODEL_CORS_DOWNLOAD_HINT_ZH).toContain('上傳權重檔');
+    expect(MODEL_CORS_DOWNLOAD_HINT_ZH).toContain('選擇本機權重檔');
   });
 
   it('passes any other failure through unchanged', () => {

@@ -1,9 +1,12 @@
 import { getIndexedDB, readLocalStorage, removeLocalStorage, writeLocalStorage } from './storage';
 import { stripUnsafeFilenameControls } from './filename';
 import { createObjectUrlOrThrow, revokeObjectUrl } from './objectUrl';
+import { getBrowserModelBudget, MIB } from './browserModelBudget';
 
-export const MAX_BROWSER_MODEL_UPLOAD_BYTES = 128 * 1024 * 1024;
-export const MAX_BROWSER_MODEL_UPLOAD_LABEL = '128 MB';
+/** @deprecated Prefer getBrowserModelBudget().maxBytes — kept as the conservative mobile default. */
+export const MAX_BROWSER_MODEL_UPLOAD_BYTES = 256 * MIB;
+/** @deprecated Prefer getBrowserModelBudget().maxLabel */
+export const MAX_BROWSER_MODEL_UPLOAD_LABEL = '256 MB';
 
 export const MODEL_UPLOAD_ACCEPT = [
   '.bin',
@@ -87,18 +90,22 @@ export const isKataGoModelWeightsFile = (file: ModelFileLike): boolean => {
   return name.endsWith('.bin') || name.endsWith('.bin.gz') || name.endsWith('.gz');
 };
 
-export const modelUploadTooLargeMessage = (size: number): string =>
-  `This model is too large for the browser engine (${(size / (1024 * 1024)).toFixed(0)} MB). ` +
-  `Use the Strong b18 browser weights or another compressed model under ${MAX_BROWSER_MODEL_UPLOAD_LABEL}.`;
+export const modelUploadTooLargeMessage = (
+  size: number,
+  maxBytes: number = getBrowserModelBudget().maxBytes,
+  maxLabel: string = getBrowserModelBudget().maxLabel,
+): string =>
+  `This model is too large for this browser (${(size / MIB).toFixed(0)} MB compressed). ` +
+  `Suggested limit here is ${maxLabel}. Prefer the in-app Strong b18 weights, or use desktop KataGo / KaTrain for larger nets.`;
 
 export const formatUploadedModelSize = (size: number): string => {
   if (!Number.isFinite(size) || size <= 0) return 'Unknown size';
   if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) {
+  if (size < MIB) {
     const kb = size / 1024;
     return `${kb >= 10 ? kb.toFixed(0) : kb.toFixed(1)} KB`;
   }
-  const mb = size / (1024 * 1024);
+  const mb = size / MIB;
   return `${mb >= 10 ? mb.toFixed(0) : mb.toFixed(1)} MB`;
 };
 
@@ -111,12 +118,17 @@ const modelInfoFromBlob = (file: Blob & ModelFileLike): UploadedModelInfo => ({
 
 export const getUploadedModelInfo = (): UploadedModelInfo | null => uploadedModelInfo;
 
-export const validateModelUploadFile = (file: ModelFileLike): string | null => {
+export const validateModelUploadFile = (
+  file: ModelFileLike,
+  maxBytes: number = getBrowserModelBudget().maxBytes,
+): string | null => {
   if (!isKataGoModelWeightsFile(file)) {
     return 'Use a KataGo .bin.gz weights file.';
   }
   const size = typeof file.size === 'number' && Number.isFinite(file.size) ? file.size : 0;
-  if (size > MAX_BROWSER_MODEL_UPLOAD_BYTES) return modelUploadTooLargeMessage(size);
+  if (size > maxBytes) {
+    return modelUploadTooLargeMessage(size, maxBytes, `${Math.round(maxBytes / MIB)} MB`);
+  }
   return null;
 };
 
@@ -126,14 +138,28 @@ export const revokeUploadedModelUrl = (): void => {
   uploadedModelInfo = null;
 };
 
+/**
+ * Drop the session blob URL when switching to a same-origin / path model, but
+ * keep IndexedDB so「強力 b18」can restore the previous local pick in one click.
+ * Clears the "selected" flag so reload does not auto-override the new URL.
+ */
+export const detachUploadedModelSession = (): void => {
+  revokeUploadedModelUrl();
+  setUploadedModelSelected(false);
+};
+
 export const syncUploadedModelUrl = (currentModelUrl: string): void => {
   if (!isUploadedModelUrl(currentModelUrl)) {
     lastManualModelUrl = currentModelUrl;
   }
   if (uploadedModelUrl && currentModelUrl !== uploadedModelUrl) {
-    revokeUploadedModelUrl();
-    void deletePersistedUploadedModel();
+    detachUploadedModelSession();
   }
+};
+
+/** Mark the persisted upload as the active choice again (after restoring from IDB). */
+export const markUploadedModelSelected = (): void => {
+  setUploadedModelSelected(true);
 };
 
 export const createUploadedModelUrl = (blob: Blob, currentModelUrl: string): string => {
@@ -218,8 +244,7 @@ export const savePersistedUploadedModel = async (file: Blob & ModelFileLike): Pr
   }
 };
 
-export const loadPersistedUploadedModel = async (): Promise<PersistedUploadedModel | null> => {
-  if (!isPersistedUploadedModelSelected()) return null;
+const readPersistedUploadedModelFromDb = async (): Promise<PersistedUploadedModel | null> => {
   if (!getIndexedDB()) return null;
 
   let db: IDBDatabase | null = null;
@@ -229,10 +254,7 @@ export const loadPersistedUploadedModel = async (): Promise<PersistedUploadedMod
     const model = await requestToPromise<PersistedUploadedModel | undefined>(
       tx.objectStore(MODEL_STORE).get(CURRENT_MODEL_KEY)
     );
-    if (!model?.blob) {
-      setUploadedModelSelected(false);
-      return null;
-    }
+    if (!model?.blob) return null;
     return model;
   } catch {
     return null;
@@ -240,6 +262,20 @@ export const loadPersistedUploadedModel = async (): Promise<PersistedUploadedMod
     db?.close();
   }
 };
+
+export const loadPersistedUploadedModel = async (): Promise<PersistedUploadedModel | null> => {
+  if (!isPersistedUploadedModelSelected()) return null;
+  const model = await readPersistedUploadedModelFromDb();
+  if (!model) {
+    setUploadedModelSelected(false);
+    return null;
+  }
+  return model;
+};
+
+/** Peek at IndexedDB even when the upload is not the currently selected model. */
+export const peekPersistedUploadedModel = async (): Promise<PersistedUploadedModel | null> =>
+  readPersistedUploadedModelFromDb();
 
 export const restorePersistedUploadedModelUrl = async (currentModelUrl: string): Promise<RestoredUploadedModel | null> => {
   const model = await loadPersistedUploadedModel();

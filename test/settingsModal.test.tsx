@@ -240,7 +240,7 @@ describe('SettingsModal', () => {
     });
 
     expect(source).not.toContain('aria-label="Fast review visits"');
-    expect(source).toContain("isZh ? '上傳權重檔（.bin.gz）' : 'Upload weights (.bin.gz)'");
+    expect(source).toContain("isZh ? '選擇本機權重檔（.bin.gz）' : 'Choose local weights (.bin.gz)'");
     expect(source).toContain("isZh ? '官方模型下載清單' : 'Official model downloads'");
     expect(source).toContain('aria-expanded={officialModelsOpen}');
     // Declared only while open: the region is unmounted when collapsed, and a
@@ -275,7 +275,7 @@ describe('SettingsModal', () => {
     expect(source).toContain('onKeyDown={(event) => handleBackendOptionKeyDown(event, option.value)}');
     expect(source).toContain('getModelFileNameFromUrl(url)');
     expect(source).toContain('role="progressbar"');
-    expect(source).toContain('Active browser upload');
+    expect(source).toContain('Active local browser weights');
   });
 
   it('shares the themed switch with every other boolean control', () => {
