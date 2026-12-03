@@ -223,9 +223,12 @@ describe('DesktopDashboard', () => {
     for (const control of ['navigateForward', 'jumpForward', 'navigateEnd']) {
       expect(source).toMatch(new RegExp(`onClick=\\{${control}\\} disabled=\\{!canNavigateForward\\}`));
     }
-    expect(source).toMatch(/title=\{canNavigateBack \? \(isZh \? '悔棋' : 'Undo'\) : \(isZh \? '目前無手可悔' : 'No move to undo'\)\}[\s\S]{0,160}disabled=\{!canNavigateBack\}/);
-    expect(source).toContain('isGameInProgress ? (');
+    expect(source).toContain('className="pass-actions"');
+    expect(source).toMatch(/title=\{canNavigateBack \? \(isZh \? '悔棋' : 'Undo'\) : \(isZh \? '目前無手可悔' : 'No move to undo'\)\}[\s\S]{0,200}disabled=\{!canNavigateBack\}/);
     expect(source).toContain('data-dashboard-undo="true"');
     expect(source).toContain('data-dashboard-resign="true"');
+    expect(source).toContain('onOpenGameAnalysis');
+    expect(source).toContain('kata<b>圍棋</b>');
+    expect(source).not.toContain('Web <b>KaTrain</b>');
   });
 });

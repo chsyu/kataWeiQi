@@ -128,18 +128,21 @@ export const BoardActionBar: React.FC<Props> = ({
             data-board-action="undo"
           >
             <FaUndo size={12} />
-            <span className="hidden sm:inline">{isEn ? 'Undo' : '悔棋'}</span>
+            <span>{isEn ? 'Undo' : '悔棋'}</span>
           </button>
           <button
             type="button"
-            className={btn()}
+            className={[
+              btn(),
+              'border border-rose-500/40 text-rose-400 hover:bg-rose-500/15',
+            ].join(' ')}
             onClick={onResign}
             disabled={!canResign || scoringMode || isEditMode}
             title={isEn ? 'Resign' : '認輸'}
             data-board-action="resign"
           >
             <FaFlag size={12} />
-            <span className="hidden sm:inline">{isEn ? 'Resign' : '認輸'}</span>
+            <span>{isEn ? 'Resign' : '認輸'}</span>
           </button>
         </>
       ) : null}

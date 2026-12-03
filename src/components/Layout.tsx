@@ -4490,6 +4490,7 @@ export const Layout: React.FC = () => {
             stopGameAnalysis={stopGameAnalysis}
             onClearAnalysisCache={requestClearAnalysisCache}
             onOpenGameReport={() => setIsGameReportOpen(true)}
+            onOpenGameAnalysis={() => setIsGameAnalysisOpen(true)}
             onChooseModel={openModelSettings}
             navigateBack={navigateBack}
             navigateForward={insertGuarded(navigateForward)}

@@ -945,6 +945,17 @@
    column was paying 1px for an empty element. */
 .wk-dashboard .playactions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 
+/* 虛手旁的悔棋／認輸：對局中常駐且強制顯示文字 */
+.wk-dashboard .pass-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+.wk-dashboard .pass-actions .pass-action .tbtn-label {
+  display: inline;
+}
+
 /* The board column owns its own responsive budget: as the library and sidebar
    squeeze it, the toolbars shed labels and tighten paddings so the game strip
    and nav bar each stay a single row (titles keep every control discoverable);

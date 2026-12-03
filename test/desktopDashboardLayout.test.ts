@@ -66,7 +66,8 @@ describe('desktop dashboard layout', () => {
     const dashboardSource = readFileSync('src/components/dashboard/DesktopDashboard.tsx', 'utf8');
     const css = readFileSync('src/components/dashboard/dashboard.css', 'utf8');
 
-    expect(dashboardSource).toContain('<button type="button" className="tbtn danger" title={isZh ? \'認輸\' : \'Resign\'}');
+    expect(dashboardSource).toContain('className="tbtn danger pass-action"');
+    expect(dashboardSource).toContain("title={isZh ? '認輸' : 'Resign'}");
     expect(dashboardSource).not.toContain('#f0c4c4');
     expect(css).toContain(
       '.wk-dashboard .tbtn.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, var(--panel)); }'
@@ -323,9 +324,12 @@ describe('desktop dashboard layout', () => {
     // unconditional aria-controls left a dangling IDREF when it was closed.
     expect(analysisBlock).toContain("aria-controls={legendOpen ? 'dashboard-analysis-quality-legend' : undefined}");
     expect(analysisBlock).toContain("overlayBtn('analysisShowHints', isZh ? '選點' : 'Top moves', 'layers', settings.analysisShowPolicy)");
+    expect(analysisBlock).toContain("aria-label={isZh ? '開啟對局報告' : 'Open game report'}");
+    expect(analysisBlock).toContain("aria-label={isZh ? '開啟整局分析' : 'Open full game analysis'}");
     expect(analysisBlock).toContain("aria-label={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}");
     expect(analysisBlock).toContain('aria-label={dashboardFastMctsLabel}');
-    expect(analysisBlock).toContain("aria-label={isZh ? '開啟表現報告' : 'Open performance report'}");
+    expect(analysisBlock).toContain("{isZh ? '對局報告' : 'Report'}");
+    expect(analysisBlock).toContain("{isZh ? '整局分析' : 'Analyze'}");
   });
 
   it('keeps commandbar from duplicating sidebar win-rate and score-lead headlines', () => {

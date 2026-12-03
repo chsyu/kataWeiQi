@@ -131,6 +131,8 @@ export interface DesktopDashboardProps {
   stopGameAnalysis: () => void;
   onClearAnalysisCache: () => void;
   onOpenGameReport: () => void;
+  /** 開啟整局分析設定（與手機分析頁相同）。 */
+  onOpenGameAnalysis: () => void;
 
   // ---- navigation / play ----
   navigateBack: () => void;
@@ -282,7 +284,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     hasMoveTimes = false,
     libraryOpen, setLibraryOpen, libraryPanel, libraryWidth, sidebarOpen, setSidebarOpen, focusMode = false,
     isGameAnalysisRunning, gameAnalysisType, gameAnalysisDone, gameAnalysisTotal,
-    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport,
+    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport, onOpenGameAnalysis,
     navigateBack, navigateForward, canNavigateBack, canNavigateForward, navigateStart, navigateEnd, navigateToMove,
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, isGameInProgress, onPlayBest, engineOpponent, onPlayFromHere,
@@ -677,7 +679,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               no h1 at all, so heading-based navigation had nothing to land on.
               .brand-name sets font-size/weight explicitly and Preflight zeroes
               heading margins, so this renders identically. */}
-          <h1 className="brand-name">Web <b>KaTrain</b></h1>
+          <h1 className="brand-name">kata<b>圍棋</b></h1>
         </div>
         <div className="header-divider" />
         <div className="iconcluster" id="wk-file-actions">
@@ -989,6 +991,29 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           {/* Nav bar */}
           <div className="navbar" ref={navbarRef}>
             <button type="button" className="pass-btn" title={isZh ? '虛手 (P)' : 'Pass (P)'} onClick={passTurn}>{isZh ? '虛手' : 'Pass'}</button>
+            {isGameInProgress ? (
+              <div className="pass-actions" role="group" aria-label={isZh ? '對局操作' : 'Match actions'}>
+                <button
+                  type="button"
+                  className="tbtn pass-action"
+                  title={canNavigateBack ? (isZh ? '悔棋' : 'Undo') : (isZh ? '目前無手可悔' : 'No move to undo')}
+                  onClick={onUndo}
+                  disabled={!canNavigateBack}
+                  data-dashboard-undo="true"
+                >
+                  <Icon name="undo" size={14} /><span className="tbtn-label">{isZh ? '悔棋' : 'Undo'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="tbtn danger pass-action"
+                  title={isZh ? '認輸' : 'Resign'}
+                  onClick={onResign}
+                  data-dashboard-resign="true"
+                >
+                  <Icon name="flag" size={14} /><span className="tbtn-label">{isZh ? '認輸' : 'Resign'}</span>
+                </button>
+              </div>
+            ) : null}
             <div className="navgroup">
               <button type="button" className="navbtn navbtn-pair" title={canFindPreviousMistake ? 'Previous mistake' : 'No previous analyzed mistake'} aria-label="Previous mistake" onClick={() => findMistake(-1)} disabled={!canFindPreviousMistake}><Icon name="chevL" size={11} /><span className="mistake-dot" /></button>
             </div>
@@ -1129,13 +1154,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
               </div>
               {mode === 'play' ? (
                 <>
-                  {isGameInProgress ? (
-                    <button type="button" className="tbtn" title={canNavigateBack ? (isZh ? '悔棋' : 'Undo') : (isZh ? '目前無手可悔' : 'No move to undo')} onClick={onUndo} disabled={!canNavigateBack} data-dashboard-undo="true"><Icon name="undo" size={14} /><span className="tbtn-label">{isZh ? '悔棋' : 'Undo'}</span></button>
-                  ) : null}
                   <button type="button" className="tbtn" title={isZh ? 'AI 走一步' : 'AI move'} onClick={onAiMove}><Icon name="bot" size={14} /><span className="tbtn-label">{isZh ? 'AI 走一步' : 'AI move'}</span></button>
-                  {isGameInProgress ? (
-                    <button type="button" className="tbtn danger" title={isZh ? '認輸' : 'Resign'} onClick={onResign} data-dashboard-resign="true"><Icon name="flag" size={14} /><span className="tbtn-label">{isZh ? '認輸' : 'Resign'}</span></button>
-                  ) : null}
                 </>
               ) : (
                 <>
@@ -1405,6 +1424,26 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       <button
                         type="button"
                         className="pbtn"
+                        aria-label={isZh ? '開啟對局報告' : 'Open game report'}
+                        title={isZh ? '開啟對局報告' : 'Open game report'}
+                        onClick={onOpenGameReport}
+                        data-dashboard-game-report="true"
+                      >
+                        <Icon name="file" size={12} />{isZh ? '對局報告' : 'Report'}
+                      </button>
+                      <button
+                        type="button"
+                        className="pbtn"
+                        aria-label={isZh ? '開啟整局分析' : 'Open full game analysis'}
+                        title={isZh ? '開啟整局分析設定' : 'Open analysis options'}
+                        onClick={onOpenGameAnalysis}
+                        data-dashboard-game-analysis="true"
+                      >
+                        <Icon name="gauge" size={12} />{isZh ? '整局分析' : 'Analyze'}
+                      </button>
+                      <button
+                        type="button"
+                        className="pbtn"
                         aria-label={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}
                         title={isZh ? '執行快速曲線分析' : 'Run quick graph analysis'}
                         onClick={startQuickGameAnalysis}
@@ -1419,15 +1458,6 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                         onClick={() => (isGameAnalysisRunning ? stopGameAnalysis() : startFastGameAnalysis())}
                       >
                         <Icon name="gauge" size={12} />{isGameAnalysisRunning ? (isZh ? '停止' : 'Stop') : (isZh ? '快速覆盤' : 'Fast review')}
-                      </button>
-                      <button
-                        type="button"
-                        className="pbtn"
-                        aria-label={isZh ? '開啟表現報告' : 'Open performance report'}
-                        title={isZh ? '開啟表現報告' : 'Open performance report'}
-                        onClick={onOpenGameReport}
-                      >
-                        <Icon name="file" size={12} />{isZh ? '報告' : 'Report'}
                       </button>
                     </div>
                     <TenukiRow className="tenuki-row" />
