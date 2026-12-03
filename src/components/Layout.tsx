@@ -137,6 +137,7 @@ import { getSgfImportSizeError } from '../utils/sgfImportLimits';
 import { GAME_RECORD_ACCEPT, GAME_RECORD_EXTENSION, isGameRecordFile, readGameRecordFile } from '../utils/gameRecordImport';
 import { getPvAnimationProgress } from '../utils/pvAnimation';
 import { resolveCandidatePreview } from '../utils/candidatePreview';
+import { candidatePvNeedsExpansion, preferRicherCandidatePv } from '../utils/hoverProbe';
 import { commitPendingGameDrafts, GAME_DRAFT_COMMITTED_EVENT } from '../utils/gameDrafts';
 
 const settingsModalChunk = createWarmableLazy(() => import('./SettingsModal'), (module) => module.SettingsModal);
@@ -496,8 +497,12 @@ export const Layout: React.FC = () => {
   React.useLayoutEffect(() => { previewContextRef.current = previewContext; }, [previewContext]);
   const [hoveredSelection, setHoveredSelection] = useState<(Pick<CandidateMove, 'x' | 'y'> & { context: typeof previewContext }) | null>(null);
   const setHoveredMove = useCallback((move: CandidateMove | null) => {
-    // 選點／候選 hover 必須立刻接管 PV；若探針仍佔著 activeHoverMove，變化圖會消失。
-    if (move && useGameStore.getState().hoverProbe) useGameStore.getState().clearHoverProbe();
+    // 淺搜候選常只有 1 手 PV：立刻離樹補算後續，否則棋盤只會出現「1」。
+    if (move && move.x >= 0 && move.y >= 0 && candidatePvNeedsExpansion(move)) {
+      useGameStore.getState().requestHoverProbe(move.x, move.y);
+    } else if (move && useGameStore.getState().hoverProbe) {
+      useGameStore.getState().clearHoverProbe();
+    }
     setHoveredSelection(previous => {
       if (!move) return previous?.context === previewContext ? null : previous;
       return previous?.context === previewContext && previous.x === move.x && previous.y === move.y ? previous : { context: previewContext, x: move.x, y: move.y };
@@ -512,7 +517,11 @@ export const Layout: React.FC = () => {
   // Candidate events belong to the position that rendered their control. An
   // event queued before navigation cannot revive a preview in the next one.
   const setCandidateHoverMove = useCallback((move: CandidateMove | null) => {
-    if (move && useGameStore.getState().hoverProbe) useGameStore.getState().clearHoverProbe();
+    if (move && move.x >= 0 && move.y >= 0 && candidatePvNeedsExpansion(move)) {
+      useGameStore.getState().requestHoverProbe(move.x, move.y);
+    } else if (move && useGameStore.getState().hoverProbe) {
+      useGameStore.getState().clearHoverProbe();
+    }
     setReportHoverSelection(previous => {
       if (!move) return previous?.context === previewContext ? null : previous;
       return previous?.context === previewContext && previous.move === move ? previous : { context: previewContext, move };
@@ -1622,12 +1631,13 @@ export const Layout: React.FC = () => {
     hoverProbe?.nodeId === currentNode.id && hoverProbe.status === 'ready' && hoverProbe.move
       ? hoverProbe.move
       : null;
-  // 棋盤選點／右側候選列表優先於停留探針，否則探針會搶走原本的變化圖。
+  // 棋盤選點／右側候選列表優先；若探針為同座標補到更長 PV，合併進來畫後續變化。
   const boardHoverMove = resolveCandidatePreview(
     hoveredSelection?.context === previewContext ? hoveredSelection : null,
     candidates
   );
-  const activeHoverMove = activeReportHoverMove ?? boardHoverMove ?? hoverProbeMove;
+  const listOrBoardHover = activeReportHoverMove ?? boardHoverMove;
+  const activeHoverMove = preferRicherCandidatePv(listOrBoardHover, hoverProbeMove) ?? hoverProbeMove;
   // Candidate tiles follow the same ownership rule as the board canvases: a
   // temporary board tool gets a quiet targeting surface without switching the
   // user's analysis preference off.

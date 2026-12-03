@@ -27,6 +27,7 @@ import { createEmptyBoard, getHandicapPoints, getMaxHandicap, normalizeBoardSize
 import { makeAnalysisPositionKey, makeGameStateAnalysisPositionKey } from '../utils/analysisPositionKey';
 import { computeTenukiValue, opponentFollowUp, type TenukiAnalysisState } from '../utils/tenukiValue';
 import {
+  candidatePvNeedsExpansion,
   findHoverProbeCandidate,
   HOVER_PROBE_MAX_TIME_MS,
   HOVER_PROBE_VISITS,
@@ -2159,14 +2160,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = get();
     const node = state.currentNode;
     const existing = state.hoverProbe;
-    if (
-      existing &&
-      existing.nodeId === node.id &&
-      existing.x === x &&
-      existing.y === y &&
-      (existing.status === 'running' || existing.status === 'ready')
-    ) {
-      return;
+    if (existing && existing.nodeId === node.id && existing.x === x && existing.y === y) {
+      // 已在補算、或已有足夠長的 PV → 不用重跑
+      if (existing.status === 'running') return;
+      if (existing.status === 'ready' && !candidatePvNeedsExpansion(existing.move)) return;
     }
 
     const boardSize = getBoardSizeFromBoard(state.board);
@@ -2184,7 +2181,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       x,
       y
     );
-    if (cached) {
+    // 淺搜候選常只有 1 手 PV；這種情況不能走快路徑，否則棋盤只會出現「1」。
+    if (cached && !candidatePvNeedsExpansion(cached)) {
       hoverProbeToken++;
       analysisQueue.cancelGroup('hover-probe');
       set({
@@ -2247,7 +2245,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         x,
         y,
         status: 'running',
-        move: null,
+        // 先放短 PV 佔位，補算完成後換成完整後續變化
+        move: cached,
       },
     });
 

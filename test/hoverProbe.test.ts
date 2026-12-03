@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  candidatePvNeedsExpansion,
   findHoverProbeCandidate,
   formatHoverProbeLabel,
+  preferRicherCandidatePv,
   synthesizeHoverProbeMove,
 } from '../src/utils/hoverProbe';
 import type { CandidateMove } from '../src/types';
@@ -80,5 +82,14 @@ describe('hoverProbe', () => {
         currentPlayer: 'black',
       })
     ).toBe('-1.5');
+  });
+
+  it('treats one-move PV as needing expansion and prefers the richer line', () => {
+    const short = sampleMove({ pv: ['C3'] });
+    const long = sampleMove({ pv: ['C3', 'Q16', 'D4'] });
+    expect(candidatePvNeedsExpansion(short)).toBe(true);
+    expect(candidatePvNeedsExpansion(long)).toBe(false);
+    expect(preferRicherCandidatePv(short, long)?.pv).toEqual(['C3', 'Q16', 'D4']);
+    expect(preferRicherCandidatePv(long, short)?.pv).toEqual(['C3', 'Q16', 'D4']);
   });
 });

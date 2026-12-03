@@ -14,7 +14,36 @@ export const HOVER_PROBE_VISITS = 48;
 /** 冷門點探測的時間上限（毫秒）。 */
 export const HOVER_PROBE_MAX_TIME_MS = 1500;
 
+/** 少於此長度的 PV 無法顯示「後續變化」，需離樹補算。 */
+export const HOVER_PROBE_MIN_USEFUL_PV = 2;
+
 export type HoverProbeStatus = 'running' | 'ready' | 'error';
+
+/** 根節點候選常因淺搜只有 1 手 PV；這種資料不夠畫變化圖。 */
+export function candidatePvNeedsExpansion(move: Pick<CandidateMove, 'pv'> | null | undefined): boolean {
+  return (move?.pv?.length ?? 0) < HOVER_PROBE_MIN_USEFUL_PV;
+}
+
+/**
+ * 同一座標時採用較長的 PV（候選列表短 PV + 探針補算長 PV）。
+ */
+export function preferRicherCandidatePv(
+  preferred: CandidateMove | null,
+  enrich: CandidateMove | null
+): CandidateMove | null {
+  if (!preferred) return enrich;
+  if (!enrich) return preferred;
+  if (preferred.x !== enrich.x || preferred.y !== enrich.y) return preferred;
+  const preferredLen = preferred.pv?.length ?? 0;
+  const enrichLen = enrich.pv?.length ?? 0;
+  if (enrichLen <= preferredLen) return preferred;
+  return {
+    ...preferred,
+    pv: enrich.pv,
+    pvVisits: enrich.pvVisits ?? preferred.pvVisits,
+    pvEdgeVisits: enrich.pvEdgeVisits ?? preferred.pvEdgeVisits,
+  };
+}
 
 /**
  * 滑鼠停留探測的短暫狀態。不掛在棋譜樹上：描述的是「若下在此」的假設局面。
