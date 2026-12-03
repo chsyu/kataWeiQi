@@ -496,6 +496,8 @@ export const Layout: React.FC = () => {
   React.useLayoutEffect(() => { previewContextRef.current = previewContext; }, [previewContext]);
   const [hoveredSelection, setHoveredSelection] = useState<(Pick<CandidateMove, 'x' | 'y'> & { context: typeof previewContext }) | null>(null);
   const setHoveredMove = useCallback((move: CandidateMove | null) => {
+    // 選點／候選 hover 必須立刻接管 PV；若探針仍佔著 activeHoverMove，變化圖會消失。
+    if (move && useGameStore.getState().hoverProbe) useGameStore.getState().clearHoverProbe();
     setHoveredSelection(previous => {
       if (!move) return previous?.context === previewContext ? null : previous;
       return previous?.context === previewContext && previous.x === move.x && previous.y === move.y ? previous : { context: previewContext, x: move.x, y: move.y };
@@ -510,6 +512,7 @@ export const Layout: React.FC = () => {
   // Candidate events belong to the position that rendered their control. An
   // event queued before navigation cannot revive a preview in the next one.
   const setCandidateHoverMove = useCallback((move: CandidateMove | null) => {
+    if (move && useGameStore.getState().hoverProbe) useGameStore.getState().clearHoverProbe();
     setReportHoverSelection(previous => {
       if (!move) return previous?.context === previewContext ? null : previous;
       return previous?.context === previewContext && previous.move === move ? previous : { context: previewContext, move };
@@ -1619,10 +1622,12 @@ export const Layout: React.FC = () => {
     hoverProbe?.nodeId === currentNode.id && hoverProbe.status === 'ready' && hoverProbe.move
       ? hoverProbe.move
       : null;
-  const activeHoverMove =
-    activeReportHoverMove ??
-    hoverProbeMove ??
-    resolveCandidatePreview(hoveredSelection?.context === previewContext ? hoveredSelection : null, candidates);
+  // 棋盤選點／右側候選列表優先於停留探針，否則探針會搶走原本的變化圖。
+  const boardHoverMove = resolveCandidatePreview(
+    hoveredSelection?.context === previewContext ? hoveredSelection : null,
+    candidates
+  );
+  const activeHoverMove = activeReportHoverMove ?? boardHoverMove ?? hoverProbeMove;
   // Candidate tiles follow the same ownership rule as the board canvases: a
   // temporary board tool gets a quiet targeting surface without switching the
   // user's analysis preference off.
@@ -1633,7 +1638,8 @@ export const Layout: React.FC = () => {
     !scoringMode &&
     !isSelectingRegionOfInterest;
   const allowExplicitPvPreview = !isEditMode && !scoringMode && !isSelectingRegionOfInterest;
-  const forceExplicitPvPreview = (!!activeReportHoverMove || !!hoverProbeMove) && allowExplicitPvPreview;
+  const forceExplicitPvPreview =
+    (!!activeReportHoverMove || !!boardHoverMove || !!hoverProbeMove) && allowExplicitPvPreview;
   const pvOverlayEnabled = boardAnalysisOverlaysActive || forceExplicitPvPreview;
   const pvKey = useMemo(() => {
     const pv = activeHoverMove?.pv;

@@ -997,6 +997,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       return;
     }
 
+    // 已在選點／熱力圖候選上時，交給既有 hover→PV，不要讓探針搶變化圖。
+    if (canHoverAnalysisMove && hoverMoveMap?.has(`${cursorPt.x},${cursorPt.y}`)) {
+      clearIfStaleProbe();
+      return;
+    }
+
     if (
       hoverProbe &&
       hoverProbe.nodeId === currentNode.id &&
@@ -1022,12 +1028,14 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     };
   }, [
     board,
+    canHoverAnalysisMove,
     clearHoverProbe,
     currentNode,
     currentPlayer,
     cursorPt,
     drillAsking,
     hoverFromHoveringPointer,
+    hoverMoveMap,
     hoverProbe,
     isEditMode,
     isSelectingRegionOfInterest,
