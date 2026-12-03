@@ -50,12 +50,13 @@ export function sampleStonesOnRoiGrid(
   const classify = (strict: boolean): PhotoBoardStone[] =>
     samples.map((lum) => {
       if (strict) {
-        if (lum <= p20 && lum < mid - 20) return 'black';
-        if (lum >= p80 && lum > mid + 18) return 'white';
+        if (lum <= p20 && lum < mid - 16) return 'black';
+        if (lum >= p80 && lum > mid + 14) return 'white';
         return null;
       }
-      if (lum < mid - 16) return 'black';
-      if (lum > mid + 14) return 'white';
+      // 螢幕題圖對比常偏弱，放寬相對木紋中位的門檻
+      if (lum < mid - 12) return 'black';
+      if (lum > mid + 10) return 'white';
       return null;
     });
 

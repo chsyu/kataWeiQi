@@ -10,13 +10,13 @@ export type BoardRoi = {
 };
 
 function isWoodish(r: number, g: number, b: number): boolean {
-  // 螢幕拍照木紋常偏亮、飽和度較低，條件放寬
+  // 螢幕拍照木紋常偏亮、飽和度較低；實體盤也可能偏暗
   const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-  if (lum < 90 || lum > 250) return false;
-  if (b > r + 15) return false; // 偏藍背景排除
-  if (r < 95 || g < 75) return false;
-  // 暖色或「米色灰黃」
-  return r - b >= 12 || (r >= 150 && g >= 120 && b <= 180);
+  if (lum < 70 || lum > 252) return false;
+  if (b > r + 20) return false; // 偏藍背景排除
+  if (r < 80 || g < 60) return false;
+  // 暖色、米色灰黃，或螢幕上偏洗白的木紋
+  return r - b >= 8 || (r >= 140 && g >= 110 && b <= 200) || (lum >= 160 && r >= g && g >= b - 5);
 }
 
 /**
@@ -115,9 +115,9 @@ export function findBoardRoi(image: ImageData): BoardRoi | null {
   let x1 = Math.min(width - 1, (maxBx + 1) * block - 1);
   let y1 = Math.min(height - 1, (maxBy + 1) * block - 1);
 
-  // 略內縮，避開座標文字與粗外框
-  const insetX = Math.round((x1 - x0) * 0.06);
-  const insetY = Math.round((y1 - y0) * 0.06);
+  // 略內縮，避開座標文字與粗外框（過小會吃到框線，過大會切掉邊子）
+  const insetX = Math.round((x1 - x0) * 0.03);
+  const insetY = Math.round((y1 - y0) * 0.03);
   x0 = Math.min(x1 - 8, x0 + insetX);
   y0 = Math.min(y1 - 8, y0 + insetY);
   x1 = Math.max(x0 + 8, x1 - insetX);

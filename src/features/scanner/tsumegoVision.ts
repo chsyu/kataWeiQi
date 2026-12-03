@@ -265,16 +265,26 @@ export function recognizeTsumegoFromImageData(
         fitMode: 'stone-tight',
       },
     );
-    if (result.stones.filter(Boolean).length >= 2 && result.confidence >= 0.25) {
+    // 只要對到 ≥2 子就採用；信心門檻過高會讓螢幕題圖整批失敗
+    if (result.stones.filter(Boolean).length >= 2) {
       return result;
     }
   }
 
   // B) 有 ROI：在盤面矩形上鋪格採樣判子（螢幕題圖主備援）
+  // 先試期望格數；失敗再試鄰近奇數格（避免 9 路期望蓋在 19 路盤上採不到）
   if (roi) {
-    const sampled = sampleStonesOnRoiGrid(image, roi, expected, detectedCorner);
-    if (sampled.stones.filter(Boolean).length >= 2) {
-      // 用採樣到的子座標再精煉一次間距網格
+    const trySizes = Array.from(
+      new Set(
+        [expected, 7, 9, 11, 13, 15, 19].filter(
+          (n) => n >= 5 && n <= 19 && n % 2 === 1,
+        ),
+      ),
+    );
+    for (const trySize of trySizes) {
+      const sampled = sampleStonesOnRoiGrid(image, roi, trySize, detectedCorner);
+      if (sampled.stones.filter(Boolean).length < 2) continue;
+
       const points: Array<{ x: number; y: number; color: 'black' | 'white' }> = [];
       for (let i = 0; i < sampled.stones.length; i++) {
         const stone = sampled.stones[i];

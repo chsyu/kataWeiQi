@@ -14,7 +14,6 @@ import {
 } from '../utils/photoBoard';
 import {
   clearMokuInferenceCache,
-  getCachedMokuRawDetections,
   recognizePhotoBoardWithMoku,
   refilterCachedMokuRecognition,
   type MokuProgressEvent,
@@ -49,11 +48,9 @@ import {
   targetFullBoardSizeFromPartial,
   type BoardCornerPlacement,
 } from '../utils/partialBoardPlacement';
+import { PARTIAL_SCAN_SIZES } from '../utils/estimatePartialBoardSize';
 import {
-  estimatePartialBoardSize,
-  PARTIAL_SCAN_SIZES,
-} from '../utils/estimatePartialBoardSize';
-import {
+  recognizeAxisAlignedBoardFromImageUrl,
   recognizeFullBoardFromImageUrl,
   recognizeTsumegoFromImageUrl,
   PLACEMENT_TO_PARTIAL_CORNER,
@@ -131,7 +128,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const cameraInputRef = React.useRef<HTMLInputElement>(null);
   const photoUrlRef = React.useRef<string | null>(null);
   const toolRef = React.useRef<TraceTool>(currentPlayer ?? 'black');
-  const autoRecognizedUrlRef = React.useRef<string | null>(null);
+  /** 已自動辨識過的「圖＋模式」鍵；換模式必須重跑，不可只靠 photoUrl */
+  const autoRecognizedKeyRef = React.useRef<string | null>(null);
   const suppressRemapRef = React.useRef(false);
   /** 辨識世代：換圖／取消時遞增，忽略過期 async 結果 */
   const autoTraceGenerationRef = React.useRef(0);
@@ -268,7 +266,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     photoUrlRef.current = null;
     clearMokuInferenceCache();
     setHasMokuCache(false);
-    autoRecognizedUrlRef.current = null;
+    autoRecognizedKeyRef.current = null;
 
     if (!isPhotoBoardImageFile(file)) {
       setPhotoName('');
@@ -415,16 +413,14 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setAutoTraceStatus(t('自動辨識棋盤中…', 'Detecting board...'));
     suppressRemapRef.current = true;
     try {
-      // 雙通道主路徑：全盤 OpenCV／局部 Canvas 幾何；iOS 跳過 OpenCV 以免 WASM 卡死
+      // 主路徑：軸對齊 ROI 採樣（螢幕題圖）／局部幾何；避免一開始就用 Moku 透視四角
       if (!useCurrentCorners) {
         try {
           if (scanModeRef.current === 'partial') {
-            // 局部題：嚴格「先找棋子再推格子」，不走全盤四角透視
             setAutoTraceStatus(t('尋找棋子並推算格線…', 'Finding stones and inferring grid...'));
             const cornerHint = autoGuessCorner
               ? undefined
               : PLACEMENT_TO_PARTIAL_CORNER[placementCorner];
-            // 取景引導可作為外推方向提示（即便自動判斷角落）
             const padCorner = cornerHint ?? (guideCorner !== 'center' ? guideCorner : undefined);
             const vision = await withTimeout(
               recognizeTsumegoFromImageUrl(targetUrl, {
@@ -436,7 +432,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             );
             if (isStale()) return;
             setHasMokuCache(false);
-            if (vision.stones.some(Boolean) && vision.confidence >= PARTIAL_GEOMETRY_MIN_CONFIDENCE) {
+            const filled = vision.stones.filter(Boolean).length;
+            if (filled >= 1 && (vision.confidence >= PARTIAL_GEOMETRY_MIN_CONFIDENCE || filled >= 2)) {
               if (vision.boardSize !== boardSize && sizeSourceRef.current !== 'manual') {
                 setBoardSize(vision.boardSize as BoardSize);
                 setSizeSuggestion({ size: vision.boardSize as BoardSize, applied: true });
@@ -454,13 +451,12 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               setStep('stones');
               setAutoTraceStatus(
                 t(
-                  `已依棋子定格（${vision.stones.filter(Boolean).length} 子，信心 ${Math.round(vision.confidence * 100)}%）。請檢查後匯入。`,
-                  `Grid from stones (${vision.stones.filter(Boolean).length} stones, ${Math.round(vision.confidence * 100)}% confidence). Review before importing.`,
+                  `已依棋子定格（${filled} 子，信心 ${Math.round(vision.confidence * 100)}%）。請檢查後匯入。`,
+                  `Grid from stones (${filled} stones, ${Math.round(vision.confidence * 100)}% confidence). Review before importing.`,
                 ),
               );
               return;
             }
-            // 找不到子：若有木紋 ROI 角點，對準盤面區塊；絕不退回整張照片大外框
             if (vision.corners && areCornersUsable(vision.corners)) {
               setCornerFractions(vision.corners);
               setStones(makeEmptyStones(boardSize));
@@ -483,8 +479,46 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               ),
             );
             return;
-          } else if (!shouldSkipOpenCvOnThisDevice()) {
-            const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
+          }
+
+          // —— 完整棋盤：軸對齊 ROI 優先（避免 Moku 透視四角跑掉）——
+          const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
+          setAutoTraceStatus(t('對準盤面並辨識棋子…', 'Aligning board and detecting stones...'));
+          let axisCorners: CornerFractions | null = null;
+          try {
+            const axis = await withTimeout(
+              recognizeAxisAlignedBoardFromImageUrl(targetUrl, size),
+              12000,
+              '軸對齊辨識逾時',
+            );
+            if (isStale()) return;
+            const axisFilled = axis.stones.filter(Boolean).length;
+            if (axis.corners && areCornersUsable(axis.corners)) {
+              axisCorners = axis.corners;
+            }
+            // 有可用矩形角點且至少辨到若干子 → 直接採用，絕不改走 Moku 透視
+            if (axisCorners && axisFilled >= 2) {
+              setHasMokuCache(false);
+              setCornerFractions(axisCorners);
+              setStones(axis.stones);
+              setStep('stones');
+              setAutoTraceStatus(
+                t(
+                  `已軸對齊定格（${axisFilled} 子）。若格線偏差可改用「對齊角點」微調。`,
+                  `Axis-aligned lock (${axisFilled} stones). Use Align corners if the grid is slightly off.`,
+                ),
+              );
+              return;
+            }
+            // 有角點但子太少：先鎖矩形角點，後續 AI 只做子採樣、不可覆寫角點
+            if (axisCorners) {
+              setCornerFractions(axisCorners);
+            }
+          } catch (axisError) {
+            console.warn('Axis-aligned board recognition failed', axisError);
+          }
+
+          if (!shouldSkipOpenCvOnThisDevice()) {
             setAutoTraceStatus(t('網格擬合中…', 'Fitting grid...'));
             const vision = await withTimeout(
               recognizeFullBoardFromImageUrl(targetUrl, {
@@ -497,25 +531,79 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             );
             if (isStale()) return;
             if (vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE && vision.stones.some(Boolean)) {
+              setHasMokuCache(false);
               setStones(vision.stones);
-              ensureManualCorners();
+              // 優先保留軸對齊矩形角點，避免 OpenCV／後續路徑畫出歪斜透視
+              if (axisCorners) {
+                setCornerFractions(axisCorners);
+              } else if (vision.corners && areCornersUsable(vision.corners)) {
+                setCornerFractions(vision.corners);
+              } else {
+                ensureManualCorners();
+              }
               setStep('stones');
               setAutoTraceStatus(
                 t(
-                  `網格擬合完成（信心 ${Math.round(vision.confidence * 100)}%），請檢查棋子後匯入。若偏差可改用「對齊角點」或 AI 備援。`,
-                  `Grid fit done (${Math.round(vision.confidence * 100)}% confidence). Review stones, or use Align corners / AI fallback.`,
+                  `網格擬合完成（信心 ${Math.round(vision.confidence * 100)}%），請檢查棋子後匯入。`,
+                  `Grid fit done (${Math.round(vision.confidence * 100)}% confidence). Review before importing.`,
                 ),
               );
               return;
             }
-            setAutoTraceStatus(
-              t('網格擬合信心不足，改用 AI 備援…', 'Grid confidence low, falling back to AI...'),
-            );
           }
+
+          // 已有軸對齊角點：用矩形角點呼叫 AI 只重採樣棋子，禁止 Moku 自訂歪斜四角
+          if (axisCorners) {
+            setHasMokuCache(false);
+            setCornerFractions(axisCorners);
+            setAutoTraceStatus(t('以軸對齊角點辨識棋子…', 'Detecting stones with axis-aligned corners...'));
+            if (typeof Worker !== 'undefined') {
+              try {
+                const mokuWithCorners = await withTimeout(
+                  recognizePhotoBoardWithMoku(targetUrl, size, {
+                    sensitivity: mokuSensitivity,
+                    overrideCorners: axisCorners,
+                    onProgress: (event) => {
+                      if (isStale()) return;
+                      formatMokuProgress(event);
+                    },
+                  }),
+                  90000,
+                  'AI 辨識逾時',
+                );
+                if (isStale()) return;
+                setMokuDownloadPercent(null);
+                // 不設 hasMokuCache：避免後續 remap 用歪斜角蓋掉矩形
+                setCornerFractions(axisCorners);
+                setStones(mokuWithCorners.stones);
+                setStep('stones');
+                setAutoTraceStatus(
+                  t(
+                    '已用軸對齊格線辨識棋子，請檢查後匯入。',
+                    'Stones detected on axis-aligned grid. Review before importing.',
+                  ),
+                );
+                return;
+              } catch (mokuLockedError) {
+                console.warn('Moku with axis corners failed', mokuLockedError);
+                setMokuDownloadPercent(null);
+              }
+            }
+            // 至少鎖住矩形格線，讓使用者手動補子
+            setStones(makeEmptyStones(size));
+            setStep('stones');
+            setAutoTraceStatus(
+              t('已鎖定盤面範圍，請手動標記棋子或重拍。', 'Board locked. Mark stones manually or retake.'),
+            );
+            return;
+          }
+
+          setAutoTraceStatus(
+            t('自動定格信心不足，改用 AI 備援…', 'Auto lock confidence low, falling back to AI...'),
+          );
         } catch (visionError) {
           if (isStale()) return;
           console.warn('Dual-channel board vision failed, falling back', visionError);
-          // 局部題不改走全盤四角／Moku 透視，避免整張照片大外框
           if (scanModeRef.current === 'partial') {
             setHasMokuCache(false);
             setCornerFractions(null);
@@ -536,7 +624,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       }
 
       if (isStale()) return;
-      // 局部題已在上方完整處理，不再進入 Moku／經典四角路徑
+      // 局部題已在上方完整處理，不再進入 Moku 透視路徑
       if (scanModeRef.current === 'partial') return;
 
       if (typeof Worker !== 'undefined') {
@@ -659,14 +747,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
   React.useEffect(() => {
     if (!photoUrl) {
-      autoRecognizedUrlRef.current = null;
+      autoRecognizedKeyRef.current = null;
       return;
     }
-    if (autoRecognizedUrlRef.current === photoUrl) return;
-    autoRecognizedUrlRef.current = photoUrl;
-    // 首次選圖自動辨識（局部＝先找子推格；全盤＝OpenCV／Moku）
+    const key = `${photoUrl}|${scanMode}`;
+    if (autoRecognizedKeyRef.current === key) return;
+    autoRecognizedKeyRef.current = key;
+    // 首次選圖或切換完整／局部模式時自動辨識
     void autoTracePhoto(photoUrl, false);
-  }, [autoTracePhoto, photoUrl]);
+  }, [autoTracePhoto, photoUrl, scanMode]);
 
   // 拖曳角點或改靈敏度：用快取推論結果重映射，不必重跑 ONNX。
   // 局部題改走幾何定格後 hasMokuCache=false；即使仍有快取也不要用全盤透視重映射。
@@ -716,45 +805,6 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         `Applied problem grid ${sizeSuggestion.size}×${sizeSuggestion.size}.`,
       ),
     );
-  };
-
-  /** 從 Moku 快取估局部格數（切換模式／手動觸發，不必重跑 ONNX）。 */
-  const estimateSizeFromCache = (corners: CornerFractions) => {
-    const cached = getCachedMokuRawDetections();
-    if (!cached) return;
-    const estimate = estimatePartialBoardSize(
-      corners,
-      cached.rawBlackStones,
-      cached.rawWhiteStones,
-      { stoneThreshold: stoneThresholdFromSensitivity(mokuSensitivity) },
-    );
-    if (!estimate) {
-      setSizeSuggestion(null);
-      return;
-    }
-    const allowAutoApply = estimate.confidence === 'high' && sizeSourceRef.current !== 'manual';
-    if (allowAutoApply) {
-      updateBoardSize(estimate.size, 'auto');
-      setSizeSuggestion({ size: estimate.size, applied: true });
-      setAutoTraceStatus(
-        t(
-          `已自動套用題圖格數 ${estimate.size}×${estimate.size}。`,
-          `Auto-applied problem grid ${estimate.size}×${estimate.size}.`,
-        ),
-      );
-      return;
-    }
-    if (estimate.size !== boardSize) {
-      setSizeSuggestion({ size: estimate.size, applied: false });
-      setAutoTraceStatus(
-        t(
-          `推測為 ${estimate.size}×${estimate.size}，可點「套用」或手動改題圖格數。`,
-          `Estimated ${estimate.size}×${estimate.size}. Tap Apply or change the grid size.`,
-        ),
-      );
-      return;
-    }
-    setSizeSuggestion({ size: estimate.size, applied: true });
   };
 
   const reEstimateCorners = () => {
@@ -866,9 +916,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             className={`min-h-10 rounded-md px-3 text-sm ${scanMode === 'full' ? 'bg-[var(--ui-accent)] text-[var(--ui-accent-contrast)]' : 'border border-[var(--ui-border)]'}`}
             aria-pressed={scanMode === 'full'}
             onClick={() => {
-              setScanMode('full');
+              if (scanMode === 'full') return;
+              cancelAutoTrace();
+              setHasMokuCache(false);
+              clearMokuInferenceCache();
               setSizeSuggestion(null);
+              autoRecognizedKeyRef.current = null;
+              setScanMode('full');
               if (!BOARD_SIZES.includes(boardSize) || boardSize < 9) updateBoardSize(19, 'manual');
+              // scanMode effect 會依新 key 重跑辨識
             }}
           >
             {t('完整棋盤', 'Full board')}
@@ -879,12 +935,16 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             aria-pressed={scanMode === 'partial'}
             data-photo-board-partial-mode="true"
             onClick={() => {
-              setScanMode('partial');
+              if (scanMode === 'partial') return;
+              cancelAutoTrace();
+              setHasMokuCache(false);
+              clearMokuInferenceCache();
+              setSizeSuggestion(null);
+              autoRecognizedKeyRef.current = null;
               sizeSourceRef.current = 'auto';
+              setScanMode('partial');
               if (!PARTIAL_SCAN_SIZES.includes(boardSize)) updateBoardSize(9, 'auto');
-              if (hasMokuCache && cornerFractions && areCornersUsable(cornerFractions)) {
-                estimateSizeFromCache(cornerFractions);
-              }
+              // 不沿用全盤 Moku 快取估格；改由局部幾何重跑
             }}
           >
             {t('局部題圖', 'Partial problem')}

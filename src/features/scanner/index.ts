@@ -21,6 +21,10 @@ export {
   cornersFromBoardRoi,
 } from './tsumegoVision';
 export { recognizeFullBoardFromImageData, recognizeFullBoardFromImageUrl } from './fullBoardVision';
+export {
+  recognizeAxisAlignedBoardFromImageData,
+  recognizeAxisAlignedBoardFromImageUrl,
+} from './axisAlignedBoard';
 export { loadOpenCv, resetOpenCvLoadState, shouldSkipOpenCvOnThisDevice } from './opencvLoader';
 export { withTimeout } from './withTimeout';
 export {
