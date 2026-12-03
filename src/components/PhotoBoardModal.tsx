@@ -57,9 +57,14 @@ import {
   recognizeTsumegoFromImageUrl,
   PLACEMENT_TO_PARTIAL_CORNER,
   partialCornerToPlacement,
+  shouldSkipOpenCvOnThisDevice,
+  withTimeout,
   type PartialScanCorner,
   type ScanGuideMode,
 } from '../features/scanner';
+
+/** 雙通道單次嘗試上限，逾時立即回退 Moku，避免 iPhone 卡死 */
+const DUAL_CHANNEL_TIMEOUT_MS = 8000;
 import { CameraCaptureModal } from './CameraCaptureModal';
 import {
   PhotoBoardCalibrationView,
@@ -127,6 +132,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const toolRef = React.useRef<TraceTool>(currentPlayer ?? 'black');
   const autoRecognizedUrlRef = React.useRef<string | null>(null);
   const suppressRemapRef = React.useRef(false);
+  /** 辨識世代：換圖／取消時遞增，忽略過期 async 結果 */
+  const autoTraceGenerationRef = React.useRef(0);
   /** auto | manual：手動改下拉後，重辨時不自動覆寫格數。 */
   const sizeSourceRef = React.useRef<'auto' | 'manual'>('auto');
   const scanModeRef = React.useRef<'full' | 'partial'>('full');
@@ -239,8 +246,18 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setLiveCameraSupported(typeof mediaDevices?.getUserMedia === 'function');
   }, []);
 
+  const cancelAutoTrace = React.useCallback((status?: string) => {
+    autoTraceGenerationRef.current += 1;
+    setIsAutoTracing(false);
+    setMokuDownloadPercent(null);
+    suppressRemapRef.current = false;
+    if (status) setAutoTraceStatus(status);
+  }, []);
+
   const choosePhoto = React.useCallback((file: File | undefined) => {
     if (!file) return;
+    // 中止進行中的辨識，避免舊結果蓋掉新圖或一直鎖住 UI
+    cancelAutoTrace();
     revokeObjectUrl(photoUrlRef.current);
     photoUrlRef.current = null;
     clearMokuInferenceCache();
@@ -273,8 +290,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setSizeSuggestion(null);
     sizeSourceRef.current = 'auto';
     setStep('corners');
-    setAutoTraceStatus(t('AI 自動辨識棋盤與棋子中…', 'Auto-detecting board and stones...'));
-  }, [boardSize, t]);
+    setAutoTraceStatus(t('自動辨識棋盤中…', 'Detecting board...'));
+  }, [boardSize, cancelAutoTrace, t]);
 
   const ensureManualCorners = React.useCallback(() => {
     setCornerFractions((current) => {
@@ -384,20 +401,28 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const autoTracePhoto = React.useCallback(async (overrideUrl?: string, useCurrentCorners = false) => {
     const targetUrl = overrideUrl ?? photoUrl;
     if (!targetUrl) return;
+    const generation = ++autoTraceGenerationRef.current;
+    const isStale = () => generation !== autoTraceGenerationRef.current;
+
     setIsAutoTracing(true);
     setMokuDownloadPercent(null);
-    setAutoTraceStatus(t('自動擬合棋盤格線中…', 'Fitting board grid...'));
+    setAutoTraceStatus(t('自動辨識棋盤中…', 'Detecting board...'));
     suppressRemapRef.current = true;
     try {
-      // 雙通道主路徑：全盤 OpenCV／局部 Canvas 幾何，成功則略過手動四角
+      // 雙通道主路徑：全盤 OpenCV／局部 Canvas 幾何；iOS 跳過 OpenCV 以免 WASM 卡死
       if (!useCurrentCorners) {
         try {
           if (scanModeRef.current === 'partial') {
             setAutoTraceStatus(t('局部題幾何辨識中…', 'Recognizing tsumego geometry...'));
-            const vision = await recognizeTsumegoFromImageUrl(targetUrl, {
-              expectedBoardSize: boardSize,
-              expectedCorner: autoGuessCorner ? undefined : PLACEMENT_TO_PARTIAL_CORNER[placementCorner],
-            });
+            const vision = await withTimeout(
+              recognizeTsumegoFromImageUrl(targetUrl, {
+                expectedBoardSize: boardSize,
+                expectedCorner: autoGuessCorner ? undefined : PLACEMENT_TO_PARTIAL_CORNER[placementCorner],
+              }),
+              DUAL_CHANNEL_TIMEOUT_MS,
+              '局部題幾何辨識逾時',
+            );
+            if (isStale()) return;
             if (vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE && vision.stones.some(Boolean)) {
               if (vision.boardSize !== boardSize && sizeSourceRef.current !== 'manual') {
                 setBoardSize(vision.boardSize as BoardSize);
@@ -410,7 +435,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 setGuideCorner('center');
               }
               setStones(vision.stones);
-              setCornerFractions(null);
+              // 校準層需要角點才能畫交叉點；無透視結果時給預設外框
+              ensureManualCorners();
               setStep('stones');
               setAutoTraceStatus(
                 t(
@@ -420,13 +446,22 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               );
               return;
             }
-          } else {
+          } else if (!shouldSkipOpenCvOnThisDevice()) {
             const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
-            setAutoTraceStatus(t('OpenCV 網格擬合中…', 'Fitting grid with OpenCV...'));
-            const vision = await recognizeFullBoardFromImageUrl(targetUrl, { boardSize: size });
+            setAutoTraceStatus(t('網格擬合中…', 'Fitting grid...'));
+            const vision = await withTimeout(
+              recognizeFullBoardFromImageUrl(targetUrl, {
+                boardSize: size,
+                maxSide: 800,
+                loadTimeoutMs: DUAL_CHANNEL_TIMEOUT_MS,
+              }),
+              DUAL_CHANNEL_TIMEOUT_MS,
+              '網格擬合逾時',
+            );
+            if (isStale()) return;
             if (vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE && vision.stones.some(Boolean)) {
               setStones(vision.stones);
-              setCornerFractions(null);
+              ensureManualCorners();
               setStep('stones');
               setAutoTraceStatus(
                 t(
@@ -441,23 +476,36 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             );
           }
         } catch (visionError) {
+          if (isStale()) return;
           console.warn('Dual-channel board vision failed, falling back', visionError);
           setAutoTraceStatus(
-            t('自動擬合失敗，改用 AI 備援…', 'Auto grid fit failed, falling back to AI...'),
+            t('自動擬合逾時或失敗，改用 AI 備援…', 'Auto grid fit timed out, falling back to AI...'),
           );
         }
       }
 
+      if (isStale()) return;
+
       if (typeof Worker !== 'undefined') {
         try {
-          const mokuResult = await recognizePhotoBoardWithMoku(targetUrl, boardSize, {
-            sensitivity: mokuSensitivity,
-            overrideCorners:
-              useCurrentCorners && cornerFractions && areCornersUsable(cornerFractions)
-                ? cornerFractions
-                : null,
-            onProgress: formatMokuProgress,
-          });
+          setAutoTraceStatus(t('AI 自動辨識棋盤與棋子中…', 'Auto-detecting board and stones...'));
+          // 模型下載可較久，但仍設上限，避免永遠鎖住
+          const mokuResult = await withTimeout(
+            recognizePhotoBoardWithMoku(targetUrl, boardSize, {
+              sensitivity: mokuSensitivity,
+              overrideCorners:
+                useCurrentCorners && cornerFractions && areCornersUsable(cornerFractions)
+                  ? cornerFractions
+                  : null,
+              onProgress: (event) => {
+                if (isStale()) return;
+                formatMokuProgress(event);
+              },
+            }),
+            90000,
+            'AI 辨識逾時',
+          );
+          if (isStale()) return;
           setMokuDownloadPercent(null);
           setHasMokuCache(true);
           if (mokuResult.corners) {
@@ -532,6 +580,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           );
           return;
         } catch (mokuError) {
+          if (isStale()) return;
           const message = mokuError instanceof Error ? mokuError.message : String(mokuError);
           console.warn('Moku AI board recognition failed, falling back to classic sampler', mokuError);
           setMokuDownloadPercent(null);
@@ -545,12 +594,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         }
       }
 
+      if (isStale()) return;
+
       const classicSensitivity = Math.round(((mokuSensitivity - 0.5) / 0.5) * 100);
       const result = await recognizePhotoBoardFromImageUrl(targetUrl, boardSize, {
         ...getPhotoBoardRecognitionOptionsForSensitivity(
           Number.isFinite(classicSensitivity) ? classicSensitivity : DEFAULT_PHOTO_BOARD_RECOGNITION_SENSITIVITY
         ),
       });
+      if (isStale()) return;
       ensureManualCorners();
       setStones(result.stones);
       setStep(result.total > 0 ? 'stones' : 'corners');
@@ -566,6 +618,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           )
       );
     } catch (error) {
+      if (isStale()) return;
       console.warn('Photo board auto trace failed', error);
       ensureManualCorners();
       setStep('corners');
@@ -573,9 +626,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         t('無法自動辨識這張照片，請手動拖曳角點對齊棋盤後再辨識。', 'Could not auto-detect this photo. Drag corners onto the board, then re-detect.')
       );
     } finally {
-      setMokuDownloadPercent(null);
-      setIsAutoTracing(false);
-      suppressRemapRef.current = false;
+      if (!isStale()) {
+        setMokuDownloadPercent(null);
+        setIsAutoTracing(false);
+        suppressRemapRef.current = false;
+      }
     }
   }, [
     autoGuessCorner,
@@ -1033,20 +1088,40 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 <FaFolderOpen />
                 {t('換圖', 'Change photo')}
               </button>
+              {isAutoTracing ? (
+                <button
+                  type="button"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-danger)] px-3 text-sm text-[var(--ui-danger)]"
+                  onClick={() => {
+                    cancelAutoTrace(
+                      t('已取消自動辨識。可手動對齊角點或重試。', 'Auto-detect cancelled. Align corners manually or retry.'),
+                    );
+                    ensureManualCorners();
+                    setStep('corners');
+                  }}
+                  data-photo-board-cancel-trace="true"
+                >
+                  {t('取消辨識', 'Cancel detect')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 text-sm"
+                  onClick={() => void autoTracePhoto(undefined, Boolean(cornerFractions))}
+                  data-photo-board-auto-trace="true"
+                >
+                  {t('重新自動辨識', 'Re-detect')}
+                </button>
+              )}
               <button
                 type="button"
                 className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 text-sm"
-                onClick={() => void autoTracePhoto(undefined, Boolean(cornerFractions))}
-                disabled={isAutoTracing}
-                data-photo-board-auto-trace="true"
-              >
-                {isAutoTracing ? t('辨識中…', 'Detecting...') : t('重新自動辨識', 'Re-detect')}
-              </button>
-              <button
-                type="button"
-                className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 text-sm"
-                onClick={reEstimateCorners}
-                disabled={isAutoTracing}
+                onClick={() => {
+                  if (isAutoTracing) {
+                    cancelAutoTrace();
+                  }
+                  reEstimateCorners();
+                }}
                 data-photo-board-reestimate-corners="true"
                 title={t('清除角點並重新偵測棋盤四角與題圖格數', 'Clear corners and re-detect board bounds and grid size')}
               >
@@ -1062,6 +1137,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               corners={cornerFractions}
               tool={tool}
               t={t}
+              isDetecting={isAutoTracing}
+              detectingLabel={autoTraceStatus}
               onPhotoNaturalSize={(size) => {
                 setPhotoNatural(size);
               }}

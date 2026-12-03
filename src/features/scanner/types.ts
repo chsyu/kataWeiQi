@@ -44,6 +44,8 @@ export interface FullBoardVisionOptions {
   boardSize: 9 | 13 | 19;
   /** 降採樣最長邊上限，節省手機記憶體 */
   maxSide?: number;
+  /** OpenCV 載入＋初始化逾時（毫秒） */
+  loadTimeoutMs?: number;
 }
 
 export const PARTIAL_CORNER_TO_PLACEMENT: Record<

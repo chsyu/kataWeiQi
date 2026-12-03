@@ -180,7 +180,7 @@ export async function recognizeFullBoardFromImageData(
   image: ImageData,
   opts: FullBoardVisionOptions,
 ): Promise<BoardVisionResult> {
-  const cv = await loadOpenCv();
+  const cv = await loadOpenCv(opts.loadTimeoutMs ?? 8000);
   return recognizeWithCv(cv, image, opts.boardSize);
 }
 
@@ -189,6 +189,7 @@ export async function recognizeFullBoardFromImageUrl(
   opts: FullBoardVisionOptions,
 ): Promise<BoardVisionResult> {
   const { loadImageDataFromUrl } = await import('./imageData');
-  const image = await loadImageDataFromUrl(url, { maxSide: opts.maxSide ?? 1280 });
+  // 手機上再降採樣，避免 Canny/Hough 卡死主執行緒
+  const image = await loadImageDataFromUrl(url, { maxSide: opts.maxSide ?? 960 });
   return recognizeFullBoardFromImageData(image, opts);
 }

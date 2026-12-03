@@ -1,14 +1,30 @@
 /**
  * 動態載入 @techstark/opencv-js，僅在掃描功能開啟時佔用記憶體。
+ * iPhone Safari 上 WASM 常卡住或阻塞主執行緒，載入失敗會清掉快取以便回退。
  */
+
+import { withTimeout } from './withTimeout';
 
 // OpenCV.js 型別宣告不完全，執行期以 Mat 就緒為準
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type OpenCvModule = any;
 
 let cvPromise: Promise<OpenCvModule> | null = null;
+let cvFailed = false;
 
-function waitForRuntime(cv: OpenCvModule, timeoutMs = 30000): Promise<OpenCvModule> {
+/** iOS／iPhone 上 OpenCV.js 易卡住，全盤掃描應優先跳過改走 Moku。 */
+export function shouldSkipOpenCvOnThisDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  // iPhone / iPad / iPod；含「要求桌面網站」仍帶 Macintosh + touch
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  if (/Macintosh/i.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1) {
+    return true;
+  }
+  return false;
+}
+
+function waitForRuntime(cv: OpenCvModule, timeoutMs: number): Promise<OpenCvModule> {
   return new Promise((resolve, reject) => {
     const ready = () => typeof cv?.Mat === 'function';
     if (ready()) {
@@ -17,41 +33,62 @@ function waitForRuntime(cv: OpenCvModule, timeoutMs = 30000): Promise<OpenCvModu
     }
 
     const started = Date.now();
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearInterval(timer);
+      fn();
+    };
+
     const prev = cv.onRuntimeInitialized as (() => void) | undefined;
     cv.onRuntimeInitialized = () => {
       try {
         prev?.();
       } finally {
-        resolve(cv);
+        finish(() => resolve(cv));
       }
     };
 
     const timer = setInterval(() => {
       if (ready()) {
-        clearInterval(timer);
-        resolve(cv);
+        finish(() => resolve(cv));
         return;
       }
       if (Date.now() - started > timeoutMs) {
-        clearInterval(timer);
-        reject(new Error('OpenCV.js 初始化逾時'));
+        finish(() => reject(new Error('OpenCV.js 初始化逾時')));
       }
     }, 30);
   });
 }
 
-/** 取得已就緒的 OpenCV 模組（單例快取）。 */
-export function loadOpenCv(): Promise<OpenCvModule> {
+/**
+ * 取得已就緒的 OpenCV 模組（單例快取）。
+ * @param timeoutMs 含 dynamic import + WASM init 的總時限
+ */
+export function loadOpenCv(timeoutMs = 8000): Promise<OpenCvModule> {
+  if (cvFailed) {
+    return Promise.reject(new Error('OpenCV.js 先前載入失敗'));
+  }
   if (!cvPromise) {
-    cvPromise = import('@techstark/opencv-js')
-      .then((mod) => {
+    cvPromise = withTimeout(
+      import('@techstark/opencv-js').then((mod) => {
         const cv = (mod as { default?: OpenCvModule }).default ?? mod;
-        return waitForRuntime(cv);
-      })
-      .catch((error) => {
-        cvPromise = null;
-        throw error;
-      });
+        return waitForRuntime(cv, timeoutMs);
+      }),
+      timeoutMs,
+      'OpenCV.js 載入逾時',
+    ).catch((error) => {
+      cvPromise = null;
+      cvFailed = true;
+      throw error;
+    });
   }
   return cvPromise;
+}
+
+/** 允許下次重試（例如使用者手動再按辨識）。 */
+export function resetOpenCvLoadState(): void {
+  cvFailed = false;
+  cvPromise = null;
 }

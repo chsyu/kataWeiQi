@@ -15,4 +15,5 @@ export {
 export { CameraGuideOverlay } from './cameraGuideOverlay';
 export { recognizeTsumegoFromImageData, recognizeTsumegoFromImageUrl } from './tsumegoVision';
 export { recognizeFullBoardFromImageData, recognizeFullBoardFromImageUrl } from './fullBoardVision';
-export { loadOpenCv } from './opencvLoader';
+export { loadOpenCv, resetOpenCvLoadState, shouldSkipOpenCvOnThisDevice } from './opencvLoader';
+export { withTimeout } from './withTimeout';

@@ -26,6 +26,9 @@ type Props = {
   corners: CornerFractions | null;
   tool: PhotoBoardTraceTool;
   t: (zh: string, en: string) => string;
+  /** 正在自動辨識時顯示遮罩；勿用「無角點」推斷，否則雙通道成功後會永遠卡住 */
+  isDetecting?: boolean;
+  detectingLabel?: string | null;
   onPhotoNaturalSize: (size: { width: number; height: number }) => void;
   onCornersChange: (corners: CornerFractions) => void;
   onStonePaint: (index: number, value: PhotoBoardStone) => void;
@@ -42,6 +45,8 @@ export const PhotoBoardCalibrationView: React.FC<Props> = ({
   corners,
   tool,
   t,
+  isDetecting = false,
+  detectingLabel = null,
   onPhotoNaturalSize,
   onCornersChange,
   onStonePaint,
@@ -264,17 +269,26 @@ export const PhotoBoardCalibrationView: React.FC<Props> = ({
         />
       ) : null}
 
-      {!corners ? (
+      {isDetecting ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/35 px-4">
-          <p className="rounded-full bg-black/70 px-4 py-2 text-sm text-white">
-            {t('AI 正在自動辨識棋盤範圍…', 'AI is detecting the board bounds…')}
+          <p className="rounded-full bg-black/70 px-4 py-2 text-center text-sm text-white">
+            {detectingLabel
+              || t('AI 正在自動辨識棋盤範圍…', 'AI is detecting the board bounds…')}
           </p>
         </div>
-      ) : (
+      ) : corners ? (
         <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-3 pt-8 text-center text-xs text-white">
           {step === 'corners'
             ? t('拖動角點使其與棋盤邊緣精確對齊', 'Drag the corners to align with the board edges')
             : t('點擊交叉點可手動校正棋子', 'Tap intersections to correct stones')}
+        </p>
+      ) : step === 'stones' ? (
+        <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-3 pt-8 text-center text-xs text-white">
+          {t('點擊交叉點可手動校正棋子', 'Tap intersections to correct stones')}
+        </p>
+      ) : (
+        <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-3 pt-8 text-center text-xs text-white">
+          {t('可拖曳角點手動對齊，或等待／重試自動辨識', 'Drag corners to align, or retry auto-detect')}
         </p>
       )}
     </div>
