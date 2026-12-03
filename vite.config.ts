@@ -169,7 +169,9 @@ function preloadDesktopShellPlugin(): Plugin {
 export default defineConfig({
   base,
   plugins: [react(), tailwindcss(), versionMetadataPlugin(), offlineEnginePlugin(), preloadDesktopShellPlugin()],
+  // OpenCV 等 Worker 會拆出多 chunk；IIFE 不支援 code-splitting，必須用 ES module。
   worker: {
+    format: 'es',
     rollupOptions: {
       output: {
         entryFileNames: (chunk) => chunk.facadeModuleId?.replace(/\\/g, '/').endsWith('/src/engine/katago/worker.ts')
