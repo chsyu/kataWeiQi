@@ -1,7 +1,9 @@
 /**
- * 在已鎖定的透視四角上重判棋子：
- * - 預設：Moku remap 為主，古典／扭曲分類僅填空點
- * - 使用者明確重判時可走 warped k-means
+ * 在已鎖定的透視四角上重判棋子。
+ *
+ * 重要：譜字／螢幕截圖上，扭曲 k-means 與環形亮度「填空」會把空點、數字、反光
+ * 誤判成棋子（曾出現 261 子左上擠成團）。因此預設只信任 Moku remap，
+ * 古典路徑僅在明確要求時做「整盤取代」，绝不 merge 填空。
  */
 
 import { remapCachedMokuStones } from '../../utils/mokuClient';
@@ -22,7 +24,7 @@ import {
   type CalibrationHint,
 } from './warpedStoneClassify';
 
-/** Moku 優先；亮度／古典只填空格，絕不覆寫已有 Moku 子。 */
+/** 僅在測試／工具中使用：主路徑禁止用古典結果填 Moku 空點。 */
 export function mergeFillEmptyOnly(
   primary: readonly PhotoBoardStone[] | null | undefined,
   filler: readonly PhotoBoardStone[],
@@ -95,7 +97,7 @@ export function sampleStonesOnCornerFractions(
 
 export type RefineStonesOnCornersResult = {
   stones: PhotoBoardStone[];
-  source: 'moku' | 'moku+fill' | 'warped' | 'luminance' | 'moku+warped';
+  source: 'moku' | 'warped' | 'luminance' | 'none';
   filled: number;
 };
 
@@ -103,20 +105,17 @@ export type RefineStonesOptions = {
   sensitivity?: number;
   maxSide?: number;
   /**
-   * - `moku-first`：信任 Moku，古典／扭曲只填空（預設）
-   * - `warped`：強制扭曲 k-means 重判（使用者「依角點重判」）
-   * - `luminance`：僅環形亮度
+   * - `moku-only`：只 remap Moku（預設，對齊 Kaya）
+   * - `warped`：扭曲 k-means 整盤取代（不與 Moku 合併）
+   * - `luminance`：環形亮度整盤取代
    */
-  mode?: 'moku-first' | 'warped' | 'luminance';
-  /** Moku 棋子數低於此值才用古典填空（moku-first） */
-  fillEmptyWhenMokuBelow?: number;
+  mode?: 'moku-only' | 'moku-first' | 'warped' | 'luminance';
   hints?: CalibrationHint[];
-  /** 已有的 Moku 棋子陣列（略過 remap 快取時） */
   mokuStones?: PhotoBoardStone[] | null;
 };
 
 /**
- * 角點鎖定後重判棋子。
+ * 角點鎖定後重判棋子（預設只信任 Moku）。
  */
 export async function refineStonesOnLockedCorners(
   photoUrl: string,
@@ -124,8 +123,7 @@ export async function refineStonesOnLockedCorners(
   boardSize: BoardSize,
   options: RefineStonesOptions = {},
 ): Promise<RefineStonesOnCornersResult> {
-  const mode = options.mode ?? 'moku-first';
-  const image = await loadImageDataFromUrl(photoUrl, { maxSide: options.maxSide ?? 1280 });
+  const mode = options.mode === 'moku-first' ? 'moku-only' : (options.mode ?? 'moku-only');
 
   const remapped = remapCachedMokuStones(
     corners,
@@ -135,19 +133,24 @@ export async function refineStonesOnLockedCorners(
   const mokuStones = options.mokuStones ?? remapped?.stones ?? null;
   const mokuFilled = mokuStones?.filter(Boolean).length ?? 0;
 
+  if (mode === 'moku-only') {
+    if (mokuStones && mokuFilled >= 1) {
+      return { stones: [...mokuStones], source: 'moku', filled: mokuFilled };
+    }
+    return {
+      stones: Array.from({ length: boardSize * boardSize }, () => null),
+      source: 'none',
+      filled: 0,
+    };
+  }
+
+  const image = await loadImageDataFromUrl(photoUrl, { maxSide: options.maxSide ?? 1280 });
+
   if (mode === 'warped') {
     const { warped, gridCorners } = warpBoardFromCornerFractions(image, corners);
     const warpedStones = options.hints && options.hints.length > 0
       ? classifyWarpedWithHints(warped, boardSize, options.hints, gridCorners)
       : classifyWarpedIntersections(warped, boardSize, { gridCorners });
-    if (mokuStones && mokuFilled >= 2) {
-      const merged = mergeFillEmptyOnly(mokuStones, warpedStones);
-      return {
-        stones: merged,
-        source: 'moku+warped',
-        filled: merged.filter(Boolean).length,
-      };
-    }
     return {
       stones: warpedStones,
       source: 'warped',
@@ -155,57 +158,10 @@ export async function refineStonesOnLockedCorners(
     };
   }
 
-  if (mode === 'luminance') {
-    const luminance = sampleStonesOnCornerFractions(image, corners, boardSize);
-    return {
-      stones: luminance,
-      source: 'luminance',
-      filled: luminance.filter(Boolean).length,
-    };
-  }
-
-  // moku-first：有足夠 Moku 子就直接用；偏低才用 warped／亮度填空
-  const fillBelow = options.fillEmptyWhenMokuBelow ?? 2;
-  if (mokuStones && mokuFilled >= fillBelow) {
-    const densify =
-      mokuFilled < Math.max(8, Math.floor(boardSize * boardSize * 0.08));
-    if (!densify) {
-      return { stones: [...mokuStones], source: 'moku', filled: mokuFilled };
-    }
-    try {
-      const { warped, gridCorners } = warpBoardFromCornerFractions(image, corners);
-      const warpedStones = classifyWarpedIntersections(warped, boardSize, { gridCorners });
-      const merged = mergeFillEmptyOnly(mokuStones, warpedStones);
-      return {
-        stones: merged,
-        source: 'moku+fill',
-        filled: merged.filter(Boolean).length,
-      };
-    } catch {
-      const luminance = sampleStonesOnCornerFractions(image, corners, boardSize);
-      const merged = mergeFillEmptyOnly(mokuStones, luminance);
-      return {
-        stones: merged,
-        source: 'moku+fill',
-        filled: merged.filter(Boolean).length,
-      };
-    }
-  }
-
-  try {
-    const { warped, gridCorners } = warpBoardFromCornerFractions(image, corners);
-    const warpedStones = classifyWarpedIntersections(warped, boardSize, { gridCorners });
-    return {
-      stones: warpedStones,
-      source: 'warped',
-      filled: warpedStones.filter(Boolean).length,
-    };
-  } catch {
-    const luminance = sampleStonesOnCornerFractions(image, corners, boardSize);
-    return {
-      stones: luminance,
-      source: 'luminance',
-      filled: luminance.filter(Boolean).length,
-    };
-  }
+  const luminance = sampleStonesOnCornerFractions(image, corners, boardSize);
+  return {
+    stones: luminance,
+    source: 'luminance',
+    filled: luminance.filter(Boolean).length,
+  };
 }

@@ -217,7 +217,7 @@ describe('mokuPostprocess', () => {
     expect(skipped.blackStones.length).toBe(1);
   });
 
-  it('sanitizes collapsed / degenerate fraction corners', () => {
+  it('detects collapsed / degenerate fraction corners without auto-locking inset fakes', () => {
     const collapsed: CornerFractions = [
       { x: 0.5, y: 0.5 },
       { x: 0.51, y: 0.5 },
@@ -229,6 +229,25 @@ describe('mokuPostprocess', () => {
     const fixed = sanitizeDetectedCorners(collapsed);
     expect(areFractionCornersDegenerate(fixed)).toBe(false);
     expect(fixed[0]!.x).toBeCloseTo(0.05, 5);
+
+    // 退化角點不得變成「帶假大框的成功結果」
+    const logits = new Float32Array([
+      -5, -5, 8,
+      -5, -5, 8,
+      -5, -5, 8,
+      -5, -5, 8,
+      4, -5, -5,
+    ]);
+    const predBoxes = new Float32Array([
+      0.50, 0.50, 0.02, 0.02,
+      0.51, 0.50, 0.02, 0.02,
+      0.50, 0.51, 0.02, 0.02,
+      0.51, 0.51, 0.02, 0.02,
+      0.5, 0.5, 0.04, 0.04,
+    ]);
+    const result = buildBoardFromMokuOutputs(logits, predBoxes, 9);
+    expect(result.cornersDetected).toBe(false);
+    expect(result.corners).toBeNull();
   });
 
   it('provides inset fraction corners helper', () => {

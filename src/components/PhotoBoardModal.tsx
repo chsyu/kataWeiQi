@@ -536,79 +536,18 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             applyInferredSize(size);
             setCornerFractions(corners);
             setStep('stones');
-            const trustMoku = opts?.trustMoku !== false && keepMokuCache;
-            let finalStones = stones;
-            let usedMoku = keepMokuCache;
-            const beforeFilled = stones.filter(Boolean).length;
-
-            // 對齊 Kaya：Moku 成功時直接採用模型網格吸附，不用亮度覆寫。
-            // 僅在棋子明顯偏少時，用扭曲／古典「只填空點」補強。
-            if (trustMoku && beforeFilled >= 2) {
-              const densify =
-                beforeFilled < Math.max(8, Math.floor(size * size * 0.08));
-              if (densify) {
-                setAutoTraceStatus(t('補強漏判棋子中…', 'Filling sparse stone detections...'));
-                try {
-                  const refined = await refineStonesOnLockedCorners(
-                    targetUrl,
-                    corners,
-                    size as BoardSize,
-                    {
-                      sensitivity: mokuSensitivity,
-                      mode: 'moku-first',
-                      mokuStones: stones,
-                    },
-                  );
-                  if (isStale()) return;
-                  if (refined.filled >= beforeFilled) {
-                    finalStones = refined.stones;
-                    usedMoku = true;
-                  }
-                  scanDebugLog('acceptAutoLock-densify', {
-                    beforeFilled,
-                    afterFilled: refined.filled,
-                    source: refined.source,
-                  });
-                } catch (refineError) {
-                  if (isStale()) return;
-                  console.warn('Sparse stone fill failed', refineError);
-                }
-              } else {
-                scanDebugLog('acceptAutoLock-trust-moku', {
-                  beforeFilled,
-                  afterFilled: beforeFilled,
-                  skippedRefine: true,
-                });
-              }
-            } else if (!trustMoku) {
-              setAutoTraceStatus(t('依鎖定角點重判棋子中…', 'Re-classifying stones on locked corners...'));
-              try {
-                const refined = await refineStonesOnLockedCorners(
-                  targetUrl,
-                  corners,
-                  size as BoardSize,
-                  { sensitivity: mokuSensitivity, mode: 'warped' },
-                );
-                if (isStale()) return;
-                if (refined.filled >= 2) {
-                  finalStones = refined.stones;
-                  usedMoku = keepMokuCache;
-                }
-                scanDebugLog('acceptAutoLock-warped', {
-                  beforeFilled,
-                  afterFilled: refined.filled,
-                  source: refined.source,
-                });
-              } catch (refineError) {
-                if (isStale()) return;
-                console.warn('Corner stone refine failed', refineError);
-              }
-            }
-
-            if (isStale()) return;
-            setHasMokuCache(usedMoku);
-            setStones(finalStones);
+            // 對齊 Kaya：鎖定後直接採用傳入棋子，禁止古典／扭曲填空（譜字圖會灌成 200+ 誤子）。
+            const finalStones = stones;
             const filled = finalStones.filter(Boolean).length;
+            scanDebugLog('acceptAutoLock', {
+              filled,
+              keepMokuCache,
+              trustMoku: opts?.trustMoku !== false && keepMokuCache,
+              skippedClassicalRefine: true,
+            });
+            if (isStale()) return;
+            setHasMokuCache(keepMokuCache);
+            setStones(finalStones);
             setAutoTraceStatus(
               t(
                 `已鎖定盤面（${filled} 子）。請檢查後匯入。`,
@@ -651,22 +590,39 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 })),
               ];
               const mokuFilled = mokuResult.stones.filter(Boolean).length;
+              const rawStoneCount =
+                mokuResult.rawBlackStones.length + mokuResult.rawWhiteStones.length;
               const quality = diagnoseAutoLockCornerQuality(mokuResult.corners);
               const nearFull = isNearFullFrameCorners(mokuResult.corners);
-              const mokuCornersOk =
-                mokuResult.corners
+              const cornersUsable = Boolean(
+                mokuResult.corners && areCornersUsable(mokuResult.corners),
+              );
+              // 嚴格閘門；若模型已看到很多子，改採「可用角點」軟接受（對齊 Kaya 少拒真）。
+              const strictOk =
+                cornersUsable
                 && quality.ok
                 && !nearFull
                 && mokuFilled >= 2
                 && mokuResult.stones.length === requestedSize * requestedSize;
+              const softOk =
+                cornersUsable
+                && !nearFull
+                && mokuResult.cornersDetected
+                && mokuFilled >= 10
+                && rawStoneCount >= 20
+                && mokuResult.stones.length === requestedSize * requestedSize;
+              const mokuCornersOk = strictOk || softOk;
               scanDebugLog('moku-auto-lock', {
                 filled: mokuFilled,
+                rawStoneCount,
                 black: mokuResult.black,
                 white: mokuResult.white,
                 cornersDetected: mokuResult.cornersDetected,
                 detectedCornerCount: mokuResult.detectedCornerCount,
                 quality,
                 nearFull,
+                strictOk,
+                softOk,
                 accepted: Boolean(mokuCornersOk),
                 corners: mokuResult.corners,
               });
@@ -727,12 +683,14 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             if (isStale()) return;
             const clusterFilled = cluster.stones.filter(Boolean).length;
             const clusterSize = (cluster.inferredBoardSize ?? cluster.boardSize) as 9 | 13 | 19;
+            const clusterMax = Math.floor(clusterSize * clusterSize * 0.55);
             if (
               cluster.stage === 'stones'
               && cluster.corners
               && isAutoLockCornerQualityOk(cluster.corners)
               && !isNearFullFrameCorners(cluster.corners)
               && clusterFilled >= 2
+              && clusterFilled <= clusterMax
               && cluster.stones.length === clusterSize * clusterSize
             ) {
               await acceptAutoLock(
@@ -761,11 +719,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
           const canvasFilled = canvas.stones.filter(Boolean).length;
           const canvasSize = (canvas.inferredBoardSize ?? canvas.boardSize) as 9 | 13 | 19;
+          const canvasMax = Math.floor(canvasSize * canvasSize * 0.55);
           const canvasOk =
             canvas.corners
             && isAutoLockCornerQualityOk(canvas.corners)
             && !isNearFullFrameCorners(canvas.corners)
             && canvasFilled >= 2
+            && canvasFilled <= canvasMax
             && canvas.confidence >= 0.35
             && canvas.stones.length === canvasSize * canvasSize;
 
@@ -914,40 +874,27 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           );
           if (isStale()) return;
           setMokuDownloadPercent(null);
-          // 角點維持使用者鎖定；棋子信任 Moku，再用扭曲 k-means 只填空點
+          // 角點維持使用者鎖定；棋子只採 Moku（禁止扭曲填空灌誤子）
           setHasMokuCache(true);
           setCornerFractions(lockedCorners);
-          let finalStones = mokuResult.stones;
-          try {
-            const refined = await refineStonesOnLockedCorners(
-              targetUrl,
-              lockedCorners,
-              boardSize,
-              {
-                sensitivity: mokuSensitivity,
-                mode: 'warped',
-                mokuStones: mokuResult.stones,
-              },
-            );
-            if (isStale()) return;
-            if (refined.filled >= 2) finalStones = refined.stones;
-            scanDebugLog('locked-corners-refine', {
-              mokuFilled: mokuResult.total,
-              refinedFilled: refined.filled,
-              source: refined.source,
-            });
-          } catch (refineError) {
-            console.warn('Warped refine on locked corners failed', refineError);
-          }
+          const finalStones = mokuResult.stones;
+          scanDebugLog('locked-corners-moku', {
+            mokuFilled: mokuResult.total,
+            black: mokuResult.black,
+            white: mokuResult.white,
+          });
           setStones(finalStones);
           setStep('stones');
           const filled = finalStones.filter(Boolean).length;
+          if (filled > 0) {
+            setAutoTraceStatus(
+              t('已依對齊角點辨識棋子，請檢查後再匯入。', 'Stones detected with locked corners. Review before importing.'),
+            );
+            return;
+          }
           setAutoTraceStatus(
-            filled > 0
-              ? t('已依對齊角點辨識棋子，請檢查後再匯入。', 'Stones detected with locked corners. Review before importing.')
-              : t('角點已鎖定，但未辨識到棋子。可調高靈敏度或手動標記。', 'Corners locked, but no stones found. Raise sensitivity or mark manually.'),
+            t('角點已鎖定，但 AI 未辨識到棋子，改試扭曲校正…', 'Corners locked but AI found no stones; trying warped classify…'),
           );
-          return;
         } catch (mokuError) {
           if (isStale()) return;
           const message = mokuError instanceof Error ? mokuError.message : String(mokuError);
@@ -965,27 +912,32 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
       if (isStale()) return;
 
+      // 僅在 Moku 完全沒子時，才用扭曲／亮度整盤取代（不與 Moku 合併）
       try {
         const refined = await refineStonesOnLockedCorners(targetUrl, lockedCorners, boardSize, {
           sensitivity: mokuSensitivity,
           mode: 'warped',
         });
         if (isStale()) return;
-        setCornerFractions(lockedCorners);
-        setStones(refined.stones);
-        setStep(refined.filled > 0 ? 'stones' : 'corners');
-        setAutoTraceStatus(
-          refined.filled > 0
-            ? t(
+        // 譜字圖古典路徑易過密：超過 55% 交叉點有子則視為不可信
+        const maxPlausible = Math.floor(boardSize * boardSize * 0.55);
+        if (refined.filled >= 2 && refined.filled <= maxPlausible) {
+          setCornerFractions(lockedCorners);
+          setStones(refined.stones);
+          setStep('stones');
+          setAutoTraceStatus(
+            t(
               `已依對齊角點辨識 ${refined.filled} 顆棋子。`,
               `Detected ${refined.filled} stones with locked corners.`,
-            )
-            : t(
-              '未辨識到棋子。請調整角點或手動標記。',
-              'No stones found. Adjust corners or mark manually.',
             ),
-        );
-        return;
+          );
+          return;
+        }
+        scanDebugLog('locked-corners-warped-rejected', {
+          filled: refined.filled,
+          maxPlausible,
+          source: refined.source,
+        });
       } catch (warpError) {
         console.warn('Warped locked-corner classify failed', warpError);
       }
@@ -1000,19 +952,26 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           : {}),
       });
       if (isStale()) return;
+      const maxPlausible = Math.floor(boardSize * boardSize * 0.55);
       setCornerFractions(lockedCorners);
-      setStones(result.stones);
-      setStep(result.total > 0 ? 'stones' : 'corners');
-      setAutoTraceStatus(
-        result.total > 0
-          ? t(
+      if (result.total > 0 && result.total <= maxPlausible) {
+        setStones(result.stones);
+        setStep('stones');
+        setAutoTraceStatus(
+          t(
             `已依對齊角點辨識 ${result.total} 顆棋子。`,
             `Detected ${result.total} stones with locked corners.`,
-          )
-          : t(
-            '未辨識到棋子。請調整角點或手動標記。',
-            'No stones found. Adjust corners or mark manually.',
           ),
+        );
+        return;
+      }
+      setStones(makeEmptyStones(boardSize));
+      setStep('stones');
+      setAutoTraceStatus(
+        t(
+          '古典重判不可信（譜字／反光干擾）。請調高 AI 靈敏度後重試，或手動標記棋子。',
+          'Classical reclassify looks unreliable (numbers/glare). Raise AI sensitivity or mark stones manually.',
+        ),
       );
     } catch (error) {
       if (isStale()) return;

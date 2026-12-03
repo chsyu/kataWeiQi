@@ -555,28 +555,23 @@ export function buildBoardFromMokuOutputs(
     }
   }
 
-  let corners =
+  const override =
     options.overrideCorners && areCornersUsable(options.overrideCorners)
       ? options.overrideCorners
-      : orderBoardCorners(cornerCandidates);
-
-  if (!corners && cornerCandidates.length < 2) {
-    // 與 Kaya 相同：角點不足時退回影像內縮框（仍可顯示／手動調）
-    corners = insetFractionCorners(0.05);
-    return {
-      ...emptyResult(boardSize, cornerCandidates.length, decoded.blackStones, decoded.whiteStones),
-      corners,
-      cornersDetected: false,
-    };
-  }
+      : null;
+  let corners = override ?? orderBoardCorners(cornerCandidates);
 
   if (!corners) {
+    // 角點不足：不塞整圖內縮假框（避免自動鎖定後棋子亂吸附）。
+    // 仍保留 raw 偵測點供後續手動對齊後 remap。
     return emptyResult(boardSize, cornerCandidates.length, decoded.blackStones, decoded.whiteStones);
   }
 
-  // 手動 override 不強制 sanitize；自動偵測角點做退化／塌縮補救
-  if (!(options.overrideCorners && areCornersUsable(options.overrideCorners))) {
-    corners = sanitizeDetectedCorners(corners);
+  // 自動角點若退化／兩點塌縮：視為偵測失敗，勿改寫成 inset 假大框。
+  if (!override) {
+    if (areFractionCornersDegenerate(corners) || spreadCollapsedFractionCorners(corners).wasCollapsed) {
+      return emptyResult(boardSize, cornerCandidates.length, decoded.blackStones, decoded.whiteStones);
+    }
   }
 
   const mapToBoard = createQuadToUnitSquareMap(corners);
