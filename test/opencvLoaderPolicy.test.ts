@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { shouldSkipOpenCvOnThisDevice } from '../src/features/scanner/opencvLoader';
+import {
+  shouldSkipOpenCvOnThisDevice,
+  shouldWarnOpenCvOnThisDevice,
+} from '../src/features/scanner/opencvLoader';
 import { withTimeout } from '../src/features/scanner/withTimeout';
 
 describe('opencvLoader policy', () => {
-  it('does not skip OpenCV in plain Node test UA', () => {
-    // Vitest 環境通常不是 iPhone UA
-    expect(typeof shouldSkipOpenCvOnThisDevice()).toBe('boolean');
+  it('exposes a boolean device warning (alias kept for compatibility)', () => {
+    // Vitest 環境通常不是 iPhone UA；此為建議警告，不再強制跳過
+    expect(typeof shouldWarnOpenCvOnThisDevice()).toBe('boolean');
+    expect(shouldSkipOpenCvOnThisDevice()).toBe(shouldWarnOpenCvOnThisDevice());
   });
 });
 

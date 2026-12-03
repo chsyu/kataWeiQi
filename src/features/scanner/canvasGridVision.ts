@@ -1,18 +1,26 @@
 /**
- * 無 OpenCV 的完整盤 Canvas 網格擬合（iOS／WASM 失敗時的通道 B 替代）。
- * 木紋 ROI（可選棋子間距精煉）→ 軸對齊矩形角點 → N×N 交叉點採樣。
+ * 無 OpenCV 的完整盤 Canvas 網格擬合（手機預設路徑）。
+ * 1) 先找子再推格  2) 不足再木紋 ROI 軸對齊採樣
  * 角點永遠是軸對齊矩形，絕不用 Moku 透視四角。
  */
 
 import { findBoardRoi, cornersFromBoardRoi, type BoardRoi } from './boardRoi';
 import { sampleStonesOnRoiGrid } from './roiGridSample';
 import { findStoneBlobs } from './tsumegoVision';
+import { buildPartialBoardFromStonePoints } from './partialGeometry';
 import {
   estimatePitchFromCenters,
   fitEvenSpacedAxis,
 } from './gridFit';
 import { loadImageDataFromUrl } from './imageData';
 import type { BoardVisionResult } from './types';
+
+/** 辨識階段（供 UI 狀態文案） */
+export type CanvasFullBoardStage = 'stones' | 'roi' | 'done' | 'empty';
+
+export type CanvasFullBoardResult = BoardVisionResult & {
+  stage: CanvasFullBoardStage;
+};
 
 function refineRoiWithStonePitch(
   roi: BoardRoi,
@@ -55,26 +63,56 @@ function refineRoiWithStonePitch(
 }
 
 /**
- * 完整盤 Canvas 辨識：軸對齊矩形角點 + 網格採樣。
+ * 完整盤 Canvas 辨識：先找子再推格，不足再 ROI 採樣。
  */
 export function recognizeCanvasFullBoardFromImageData(
   image: ImageData,
   boardSize: number,
-): BoardVisionResult {
+): CanvasFullBoardResult {
   const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
-  const empty = (): BoardVisionResult => ({
+  const empty = (): CanvasFullBoardResult => ({
     boardSize: size,
     stones: Array.from({ length: size * size }, () => null),
     confidence: 0,
     method: 'tsumego-geometry',
     corners: null,
+    stage: 'empty',
   });
 
   const roi = findBoardRoi(image);
+  const blobs = findStoneBlobs(image, roi);
+
+  // A) 先找子再推格
+  if (blobs.length >= 2) {
+    const fromStones = buildPartialBoardFromStonePoints(
+      blobs.map((b) => ({ x: b.x, y: b.y, color: b.color })),
+      {
+        imageWidth: image.width,
+        imageHeight: image.height,
+        expectedBoardSize: size,
+        detectedCorner: 'center',
+        fitMode: 'stone-tight',
+      },
+    );
+    const filled = fromStones.stones.filter(Boolean).length;
+    if (
+      filled >= 2
+      && fromStones.corners
+      && fromStones.stones.length === size * size
+    ) {
+      return {
+        ...fromStones,
+        boardSize: size,
+        confidence: Math.min(1, 0.5 + filled * 0.02),
+        stage: 'stones',
+      };
+    }
+  }
+
+  // B) 木紋 ROI 軸對齊採樣
   if (!roi) return empty();
 
   let lockedRoi = roi;
-  const blobs = findStoneBlobs(image, roi);
   if (blobs.length >= 2) {
     lockedRoi = refineRoiWithStonePitch(
       roi,
@@ -93,6 +131,7 @@ export function recognizeCanvasFullBoardFromImageData(
     boardSize: size,
     corners,
     method: 'tsumego-geometry',
+    stage: 'roi',
     confidence: filled >= 2
       ? Math.min(1, 0.45 + filled * 0.025)
       : filled === 1
@@ -105,7 +144,7 @@ export async function recognizeCanvasFullBoardFromImageUrl(
   url: string,
   boardSize: number,
   options?: { maxSide?: number },
-): Promise<BoardVisionResult> {
+): Promise<CanvasFullBoardResult> {
   const image = await loadImageDataFromUrl(url, { maxSide: options?.maxSide ?? 1280 });
   return recognizeCanvasFullBoardFromImageData(image, boardSize);
 }

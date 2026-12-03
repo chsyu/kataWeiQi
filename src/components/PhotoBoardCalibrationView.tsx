@@ -271,10 +271,15 @@ export const PhotoBoardCalibrationView: React.FC<Props> = ({
 
       {isDetecting ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/35 px-4">
-          <p className="rounded-full bg-black/70 px-4 py-2 text-center text-sm text-white">
-            {detectingLabel
-              || t('AI 正在自動辨識棋盤範圍…', 'AI is detecting the board bounds…')}
-          </p>
+          <div className="max-w-sm space-y-1 rounded-xl bg-black/70 px-4 py-3 text-center text-sm text-white">
+            <p>
+              {detectingLabel
+                || t('AI 正在自動辨識棋盤範圍…', 'AI is detecting the board bounds…')}
+            </p>
+            <p className="text-xs text-white/80">
+              {t('過慢請按上方「取消辨識」', 'If too slow, tap Cancel detect above')}
+            </p>
+          </div>
         </div>
       ) : corners ? (
         <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-3 pt-8 text-center text-xs text-white">

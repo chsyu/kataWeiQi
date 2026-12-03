@@ -51,12 +51,15 @@ import {
 } from '../utils/partialBoardPlacement';
 import { PARTIAL_SCAN_SIZES } from '../utils/estimatePartialBoardSize';
 import {
+  loadScannerPrefs,
   recognizeCanvasFullBoardFromImageUrl,
   recognizeFullBoardFromImageUrl,
   recognizeTsumegoFromImageUrl,
+  resetOpenCvLoadState,
+  setScannerEnableOpenCv,
+  shouldWarnOpenCvOnThisDevice,
   PLACEMENT_TO_PARTIAL_CORNER,
   partialCornerToPlacement,
-  shouldSkipOpenCvOnThisDevice,
   withTimeout,
   type PartialScanCorner,
   type ScanGuideMode,
@@ -67,12 +70,14 @@ import {
   type CalibrationStep,
 } from './PhotoBoardCalibrationView';
 
-/** 雙通道單次嘗試上限，逾時立即回退 Moku，避免 iPhone 卡死 */
-const DUAL_CHANNEL_TIMEOUT_MS = 8000;
+/** OpenCV 單次嘗試上限（手機易卡住，保持短） */
+const OPENCV_TIMEOUT_MS = 8000;
+/** Canvas 完整盤擬合上限 */
+const CANVAS_FULL_TIMEOUT_MS = 12000;
 /** 局部幾何：有找到棋子即可採用 */
 const PARTIAL_GEOMETRY_MIN_CONFIDENCE = 0.2;
-/** 全盤雙通道自動定格最低信心；低於此則回退 Moku／手動四角 */
-const DUAL_CHANNEL_MIN_CONFIDENCE = 0.35;
+/** OpenCV 自動定格最低信心 */
+const OPENCV_MIN_CONFIDENCE = 0.35;
 
 type SizeSuggestion = {
   size: BoardSize;
@@ -167,6 +172,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const [cornerFractions, setCornerFractions] = React.useState<CornerFractions | null>(null);
   const [photoNatural, setPhotoNatural] = React.useState<{ width: number; height: number } | null>(null);
   const [hasMokuCache, setHasMokuCache] = React.useState(false);
+  /** 完整盤 OpenCV 加強：預設關，持久化於 scannerPrefs */
+  const [enableOpenCv, setEnableOpenCv] = React.useState(() => loadScannerPrefs().enableOpenCv);
+  const enableOpenCvRef = React.useRef(enableOpenCv);
+  enableOpenCvRef.current = enableOpenCv;
+  const openCvDeviceWarning = shouldWarnOpenCvOnThisDevice();
 
   useEscapeToClose(onClose, !cameraCaptureOpen);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>(true, { returnFocus });
@@ -251,6 +261,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setIsAutoTracing(false);
     setMokuDownloadPercent(null);
     suppressRemapRef.current = false;
+    resetOpenCvLoadState();
     if (status) setAutoTraceStatus(status);
   }, []);
 
@@ -477,65 +488,91 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             return;
           }
 
-          // —— 完整棋盤（對齊 qipancheck 通道 B）：網格擬合定格，禁止 Moku 自訂四角 ——
-          // iOS 跳過 OpenCV WASM → 改走純 Canvas ROI／格線；桌機可再試 OpenCV Hough。
+          // —— 完整棋盤：先找子／ROI（手機預設）；OpenCV 僅在開關開啟時 ——
           const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
-          setAutoTraceStatus(t('網格擬合中（非 Moku 四角）…', 'Fitting grid (not Moku corners)...'));
+          setAutoTraceStatus(t('尋找棋子並推算格線…', 'Finding stones and inferring grid...'));
 
           const canvas = await withTimeout(
             recognizeCanvasFullBoardFromImageUrl(targetUrl, size),
-            12000,
+            CANVAS_FULL_TIMEOUT_MS,
             'Canvas 網格擬合逾時',
           );
           if (isStale()) return;
           const canvasFilled = canvas.stones.filter(Boolean).length;
-          if (canvas.corners && areCornersUsable(canvas.corners) && canvasFilled >= 1) {
+          const canvasOk =
+            canvas.corners
+            && areCornersUsable(canvas.corners)
+            && canvasFilled >= 2
+            && canvas.confidence >= 0.35;
+
+          if (canvasOk && canvas.corners) {
             setHasMokuCache(false);
             setCornerFractions(canvas.corners);
             setStones(canvas.stones);
             setStep('stones');
+            const via = canvas.stage === 'stones'
+              ? t('先找子', 'stone-first')
+              : t('ROI 定格', 'ROI lock');
             setAutoTraceStatus(
               t(
-                `已用軸對齊網格定格（${canvasFilled} 子）。若偏差請拖曳「對齊角點」。`,
-                `Axis-aligned grid lock (${canvasFilled} stones). Drag Align corners if needed.`,
+                `已用${via}定格（${canvasFilled} 子）。過慢可按取消；偏差請拖「對齊角點」。`,
+                `Locked via ${via} (${canvasFilled} stones). Cancel if slow; drag Align corners if off.`,
               ),
             );
             return;
           }
 
-          if (!shouldSkipOpenCvOnThisDevice()) {
-            setAutoTraceStatus(t('OpenCV 網格擬合中…', 'OpenCV grid fitting...'));
-            const vision = await withTimeout(
-              recognizeFullBoardFromImageUrl(targetUrl, {
-                boardSize: size,
-                maxSide: 800,
-                loadTimeoutMs: DUAL_CHANNEL_TIMEOUT_MS,
-              }),
-              DUAL_CHANNEL_TIMEOUT_MS,
-              '網格擬合逾時',
-            );
-            if (isStale()) return;
-            if (
-              vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE
-              && vision.stones.some(Boolean)
-              && vision.corners
-              && areCornersUsable(vision.corners)
-            ) {
-              setHasMokuCache(false);
-              setCornerFractions(vision.corners);
-              setStones(vision.stones);
-              setStep('stones');
+          if (enableOpenCvRef.current) { // shouldAttemptOpenCv：僅看使用者開關
+            if (openCvDeviceWarning) {
               setAutoTraceStatus(
                 t(
-                  `OpenCV 網格擬合完成（信心 ${Math.round(vision.confidence * 100)}%）。`,
-                  `OpenCV grid fit done (${Math.round(vision.confidence * 100)}% confidence).`,
+                  'OpenCV 網格擬合中（此裝置可能較慢，可隨時取消）…',
+                  'OpenCV grid fitting (may be slow on this device; cancel anytime)...',
                 ),
               );
-              return;
+            } else {
+              setAutoTraceStatus(t('OpenCV 網格擬合中（可取消）…', 'OpenCV grid fitting (cancellable)...'));
+            }
+            try {
+              const vision = await withTimeout(
+                recognizeFullBoardFromImageUrl(targetUrl, {
+                  boardSize: size,
+                  maxSide: 800,
+                  loadTimeoutMs: OPENCV_TIMEOUT_MS,
+                }),
+                OPENCV_TIMEOUT_MS,
+                'OpenCV 網格擬合逾時',
+              );
+              if (isStale()) return;
+              if (
+                vision.confidence >= OPENCV_MIN_CONFIDENCE
+                && vision.stones.some(Boolean)
+                && vision.corners
+                && areCornersUsable(vision.corners)
+              ) {
+                setHasMokuCache(false);
+                setCornerFractions(vision.corners);
+                setStones(vision.stones);
+                setStep('stones');
+                setAutoTraceStatus(
+                  t(
+                    `OpenCV 網格擬合完成（信心 ${Math.round(vision.confidence * 100)}%）。`,
+                    `OpenCV grid fit done (${Math.round(vision.confidence * 100)}% confidence).`,
+                  ),
+                );
+                return;
+              }
+            } catch (cvError) {
+              if (isStale()) return;
+              console.warn('OpenCV full-board vision failed', cvError);
+              resetOpenCvLoadState();
+              setAutoTraceStatus(
+                t('OpenCV 失敗或逾時，改為手動對齊…', 'OpenCV failed or timed out; switch to manual corners...'),
+              );
             }
           }
 
-          // Canvas 有矩形角點但子偏少：仍鎖角點，請使用者手動補子（绝不交给 Moku 四角）
+          // Canvas 有角點但信心／子數不足：仍鎖角點供手動補子
           if (canvas.corners && areCornersUsable(canvas.corners)) {
             setHasMokuCache(false);
             setCornerFractions(canvas.corners);
@@ -543,22 +580,29 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             setStep('stones');
             setAutoTraceStatus(
               t(
-                '已鎖定軸對齊盤面。棋子請手動點選校正，或重拍更清晰的圖。',
-                'Axis-aligned board locked. Tap to mark stones, or retake a clearer photo.',
+                enableOpenCvRef.current
+                  ? '自動定格信心不足。已鎖定盤面，請手動校正棋子，或重拍。'
+                  : '自動定格信心不足。可開啟「OpenCV 加強」再辨識，或手動校正。',
+                enableOpenCvRef.current
+                  ? 'Low confidence. Board locked — mark stones manually or retake.'
+                  : 'Low confidence. Enable OpenCV boost and re-detect, or mark manually.',
               ),
             );
             return;
           }
 
-          // 找不到盤面：進入手動對齊，不要跑 Moku 透視四角
           setHasMokuCache(false);
           ensureManualCorners();
           setStones(makeEmptyStones(size));
           setStep('corners');
           setAutoTraceStatus(
             t(
-              '無法自動鎖定盤面。請拖曳四角對準棋盤外緣後再「重新自動辨識」。',
-              'Could not lock the board. Drag the four corners onto the edges, then Re-detect.',
+              enableOpenCvRef.current
+                ? '無法自動鎖定盤面。請拖曳四角後再「重新自動辨識」。'
+                : '無法自動鎖定。可開啟「OpenCV 加強」或拖曳四角後重試。',
+              enableOpenCvRef.current
+                ? 'Could not lock the board. Drag corners, then Re-detect.'
+                : 'Could not lock. Enable OpenCV boost or drag corners, then retry.',
             ),
           );
           return;
@@ -932,6 +976,37 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             ))}
           </select>
         </label>
+        {scanMode === 'full' ? (
+          <label
+            className="flex min-h-10 items-center gap-2 text-sm"
+            title={
+              openCvDeviceWarning
+                ? t('此裝置上 OpenCV 可能較慢或卡住，可隨時按取消辨識', 'OpenCV may be slow or hang on this device; cancel anytime')
+                : t('斜拍加強；預設關閉以保持穩定', 'Boost for tilted photos; off by default for stability')
+            }
+            data-photo-board-opencv-toggle="true"
+          >
+            <input
+              type="checkbox"
+              className="h-4 w-4"
+              checked={enableOpenCv}
+              disabled={isAutoTracing}
+              onChange={(event) => {
+                const next = event.target.checked;
+                setEnableOpenCv(next);
+                setScannerEnableOpenCv(next);
+              }}
+            />
+            <span>
+              {t('OpenCV 加強', 'OpenCV boost')}
+              {openCvDeviceWarning ? (
+                <span className="text-[var(--ui-text-muted)]">
+                  {t('（較慢可取消）', ' (slow, cancellable)')}
+                </span>
+              ) : null}
+            </span>
+          </label>
+        ) : null}
         {scanMode === 'partial' && sizeSuggestion && !sizeSuggestion.applied ? (
           <div
             className="flex items-center gap-2 text-sm"
@@ -1142,10 +1217,12 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-danger)] px-3 text-sm text-[var(--ui-danger)]"
                   onClick={() => {
                     cancelAutoTrace(
-                      t('已取消自動辨識。可手動對齊角點或重試。', 'Auto-detect cancelled. Align corners manually or retry.'),
+                      t('已取消自動辨識。可手動對齊角點、開關 OpenCV 後重試。', 'Cancelled. Align corners manually, or toggle OpenCV and retry.'),
                     );
-                    ensureManualCorners();
-                    setStep('corners');
+                    if (!cornerFractions || !areCornersUsable(cornerFractions)) {
+                      ensureManualCorners();
+                      setStep('corners');
+                    }
                   }}
                   data-photo-board-cancel-trace="true"
                 >

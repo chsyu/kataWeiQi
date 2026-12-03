@@ -73,5 +73,6 @@ describe('recognizeCanvasFullBoardFromImageData', () => {
     expect(Math.abs(tl.x - bl.x)).toBeLessThan(1e-6);
     expect(Math.abs(tr.x - br.x)).toBeLessThan(1e-6);
     expect(result.stones.filter(Boolean).length).toBeGreaterThanOrEqual(2);
+    expect(['stones', 'roi']).toContain(result.stage);
   });
 });

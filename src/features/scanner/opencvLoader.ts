@@ -12,8 +12,12 @@ export type OpenCvModule = any;
 let cvPromise: Promise<OpenCvModule> | null = null;
 let cvFailed = false;
 
-/** iOS／iPhone 上 OpenCV.js 易卡住，全盤掃描應跳過改走純 Canvas 網格擬合（非 Moku 四角）。 */
-export function shouldSkipOpenCvOnThisDevice(): boolean {
+/**
+ * 裝置是否「建議」謹慎使用 OpenCV（iOS Safari WASM 易卡住）。
+ * 不再強制跳過：是否執行改由使用者開關 `enableOpenCv` 決定；
+ * 此函式僅供 UI 警告文案。
+ */
+export function shouldWarnOpenCvOnThisDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   // iPhone / iPad / iPod；含「要求桌面網站」仍帶 Macintosh + touch
@@ -22,6 +26,11 @@ export function shouldSkipOpenCvOnThisDevice(): boolean {
     return true;
   }
   return false;
+}
+
+/** @deprecated 改用 shouldWarnOpenCvOnThisDevice；保留別名以免舊呼叫處炸掉 */
+export function shouldSkipOpenCvOnThisDevice(): boolean {
+  return shouldWarnOpenCvOnThisDevice();
 }
 
 function waitForRuntime(cv: OpenCvModule, timeoutMs: number): Promise<OpenCvModule> {

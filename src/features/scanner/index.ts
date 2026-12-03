@@ -28,8 +28,23 @@ export {
 export {
   recognizeCanvasFullBoardFromImageData,
   recognizeCanvasFullBoardFromImageUrl,
+  type CanvasFullBoardResult,
+  type CanvasFullBoardStage,
 } from './canvasGridVision';
-export { loadOpenCv, resetOpenCvLoadState, shouldSkipOpenCvOnThisDevice } from './opencvLoader';
+export {
+  loadOpenCv,
+  resetOpenCvLoadState,
+  shouldSkipOpenCvOnThisDevice,
+  shouldWarnOpenCvOnThisDevice,
+} from './opencvLoader';
+export {
+  DEFAULT_SCANNER_PREFS,
+  loadScannerPrefs,
+  saveScannerPrefs,
+  setScannerEnableOpenCv,
+  shouldAttemptOpenCv,
+  type ScannerPrefs,
+} from './scannerPrefs';
 export { withTimeout } from './withTimeout';
 export {
   buildPartialBoardFromStonePoints,
