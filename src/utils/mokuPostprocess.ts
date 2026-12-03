@@ -368,7 +368,8 @@ export function selectLargestUsableQuad(
 
 /**
  * 將偵測到的角點排序為 [左上, 右上, 右下, 左下]。
- * 對齊 Kaya `completeCornerQuad`：2／3 點幾何補齊；4+ 取分數最高前四點（已由 dedupe 排過序）。
+ * 對齊 Kaya：2／3 點幾何補齊；4+ 先取分數最高前四點。
+ * 若高分雜點造成四邊形面積明顯偏小，改採最大可用外四角，避免格線縮在盤心漏邊子。
  */
 export function orderBoardCorners(corners: readonly MokuDetectionPoint[]): CornerFractions | null {
   if (corners.length < 2) return null;
@@ -387,15 +388,29 @@ export function orderBoardCorners(corners: readonly MokuDetectionPoint[]): Corne
     return areCornersUsable(ordered) ? ordered : null;
   }
 
-  // Kaya：pts.slice(0, 4) — 不用「最大面積四邊形」另選，以免與模型分數排序不一致
   const top4 = asFractions.slice(0, 4) as [
     CornerFraction,
     CornerFraction,
     CornerFraction,
     CornerFraction,
   ];
-  const ordered = orderQuadCorners(top4);
-  return areCornersUsable(ordered) ? ordered : null;
+  const orderedTop4 = orderQuadCorners(top4);
+  const top4Ok = areCornersUsable(orderedTop4) ? orderedTop4 : null;
+  if (asFractions.length === 4) {
+    return top4Ok;
+  }
+
+  const largest = selectLargestUsableQuad(asFractions);
+  if (!top4Ok) return largest;
+  if (!largest) return top4Ok;
+
+  const top4Area = shoelaceArea(top4Ok);
+  const largestArea = shoelaceArea(largest);
+  // 高分前四點若面積不到最大可用四邊形的 55%，視為雜點污染，改用外四角
+  if (largestArea > 1e-6 && top4Area / largestArea < 0.55) {
+    return largest;
+  }
+  return top4Ok;
 }
 
 /**
@@ -590,10 +605,13 @@ export function buildBoardFromMokuOutputs(
   const placeStones = (list: readonly MokuDetectionPoint[], color: 'black' | 'white') => {
     for (const pt of list) {
       const { u, v } = mapToBoard(pt.x, pt.y);
-      const gx = u * lastLine;
-      const gy = v * lastLine;
-      const rx = Math.round(gx);
-      const ry = Math.round(gy);
+      // 角點略內縮時，邊子會落在 [-ε,1+ε]；小幅夾取避免漏掉邊線棋子
+      const margin = 0.045;
+      if (u < -margin || u > 1 + margin || v < -margin || v > 1 + margin) continue;
+      const cu = Math.min(1, Math.max(0, u));
+      const cv = Math.min(1, Math.max(0, v));
+      const rx = Math.round(cu * lastLine);
+      const ry = Math.round(cv * lastLine);
       if (rx < 0 || rx >= boardSize || ry < 0 || ry >= boardSize) continue;
       const idx = ry * boardSize + rx;
       if (pt.score > bestScores[idx]!) {
@@ -643,8 +661,12 @@ export function remapStonesWithCorners(
     for (const pt of list) {
       if (pt.score < stoneThreshold) continue;
       const { u, v } = mapToBoard(pt.x, pt.y);
-      const rx = Math.round(u * lastLine);
-      const ry = Math.round(v * lastLine);
+      const margin = 0.045;
+      if (u < -margin || u > 1 + margin || v < -margin || v > 1 + margin) continue;
+      const cu = Math.min(1, Math.max(0, u));
+      const cv = Math.min(1, Math.max(0, v));
+      const rx = Math.round(cu * lastLine);
+      const ry = Math.round(cv * lastLine);
       if (rx < 0 || rx >= boardSize || ry < 0 || ry >= boardSize) continue;
       const idx = ry * boardSize + rx;
       if (pt.score > bestScores[idx]!) {

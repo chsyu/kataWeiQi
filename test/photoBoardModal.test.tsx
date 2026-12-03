@@ -179,6 +179,10 @@ describe('PhotoBoardModal', () => {
     expect(source).not.toContain('diagnoseAutoLockCornerQuality');
     expect(source).toContain("kind: 'full'");
     expect(source).toContain("t('匯入為 SGF', 'Import as SGF')");
+    // 一次鎖定後直進校準棋子（不要停在對齊角點把棋子標記藏起來）
+    expect(source).toContain("已鎖定盤面（${mokuFilled} 子）。請檢查後匯入。");
+    expect(source).toContain('autoTracePhotoRef.current(objectUrl, false)');
+    expect(source).toContain('loadedInitialFileRef');
     // Layout 仍保留 localSolve 接線，供日後重啟局部功能（見 docs/PARTIAL_SCAN_DEFERRED.md）
     const layout = readFileSync('src/components/Layout.tsx', 'utf8');
     expect(layout).toContain('localSolve?.autoFrame');

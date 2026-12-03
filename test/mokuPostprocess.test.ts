@@ -49,8 +49,8 @@ describe('mokuPostprocess', () => {
     expect(ordered![3]!.y).toBeCloseTo(0.85, 5);
   });
 
-  it('uses Kaya top-4-by-score corners (not largest-area search)', () => {
-    // 對齊 Kaya completeCornerQuad：分數最高前四點；不另做最大面積選邊。
+  it('falls back to largest usable quad when top-4 scores are polluted by near-center noise', () => {
+    // 高分雜點若讓 top-4 面積明顯偏小，改採最大可用外四角，避免格線縮在盤心。
     const ordered = orderBoardCorners([
       { x: 0.48, y: 0.48, score: 0.99 },
       { x: 0.52, y: 0.49, score: 0.98 },
@@ -60,15 +60,29 @@ describe('mokuPostprocess', () => {
       { x: 0.12, y: 0.85, score: 0.87 },
     ]);
     expect(ordered).not.toBeNull();
-    // top-4 = 兩雜點 + 左上／右上；排序後應含這四點而非外圍大正方形四角
-    const xs = ordered!.map((c) => c.x).sort((a, b) => a - b);
-    const ys = ordered!.map((c) => c.y).sort((a, b) => a - b);
-    expect(xs[0]).toBeCloseTo(0.15, 5);
-    expect(xs[1]).toBeCloseTo(0.48, 5);
-    expect(xs[2]).toBeCloseTo(0.52, 5);
-    expect(xs[3]).toBeCloseTo(0.88, 5);
-    expect(ys[0]).toBeCloseTo(0.12, 5);
-    expect(ys[3]).toBeCloseTo(0.49, 5);
+    expect(ordered![0]!.x).toBeCloseTo(0.15, 5);
+    expect(ordered![0]!.y).toBeCloseTo(0.12, 5);
+    expect(ordered![1]!.x).toBeCloseTo(0.88, 5);
+    expect(ordered![1]!.y).toBeCloseTo(0.14, 5);
+    expect(ordered![2]!.x).toBeCloseTo(0.85, 5);
+    expect(ordered![2]!.y).toBeCloseTo(0.82, 5);
+    expect(ordered![3]!.x).toBeCloseTo(0.12, 5);
+    expect(ordered![3]!.y).toBeCloseTo(0.85, 5);
+  });
+
+  it('keeps Kaya top-4 when it already spans a healthy board quad', () => {
+    const ordered = orderBoardCorners([
+      { x: 0.12, y: 0.10, score: 0.99 },
+      { x: 0.90, y: 0.11, score: 0.98 },
+      { x: 0.88, y: 0.90, score: 0.97 },
+      { x: 0.11, y: 0.89, score: 0.96 },
+      { x: 0.50, y: 0.50, score: 0.50 },
+    ]);
+    expect(ordered).not.toBeNull();
+    expect(ordered![0]!.x).toBeCloseTo(0.12, 5);
+    expect(ordered![0]!.y).toBeCloseTo(0.10, 5);
+    expect(ordered![2]!.x).toBeCloseTo(0.88, 5);
+    expect(ordered![2]!.y).toBeCloseTo(0.90, 5);
   });
 
   it('completes a missing 4th corner when 3 corners are detected', () => {
@@ -203,6 +217,30 @@ describe('mokuPostprocess', () => {
       stoneThreshold: MOKU_DEFAULT_STONE_THRESHOLD,
     });
     expect(result.black).toBe(1);
+  });
+
+  it('clamps near-edge stones just outside the corner quad onto the board rim', () => {
+    // 四角略內縮時，真正邊子會落在 u/v 略小於 0；應夾取到第 0 路而非丟棄
+    const logits = new Float32Array([
+      -5, -5, 4,
+      -5, -5, 4,
+      -5, -5, 4,
+      -5, -5, 4,
+      4, -5, -5,
+    ]);
+    const predBoxes = new Float32Array([
+      0.2, 0.2, 0.05, 0.05,
+      0.8, 0.2, 0.05, 0.05,
+      0.8, 0.8, 0.05, 0.05,
+      0.2, 0.8, 0.05, 0.05,
+      0.18, 0.5, 0.04, 0.04,
+    ]);
+    const result = buildBoardFromMokuOutputs(logits, predBoxes, 9, {
+      stoneThreshold: MOKU_DEFAULT_STONE_THRESHOLD,
+    });
+    expect(result.corners).not.toBeNull();
+    expect(result.black).toBe(1);
+    expect(result.stones[4 * 9 + 0]).toBe('black');
   });
 
   it('skips DETR corner queries when skipCornerQueries is set', () => {

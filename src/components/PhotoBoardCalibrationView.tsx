@@ -133,8 +133,9 @@ export const PhotoBoardCalibrationView: React.FC<Props> = ({
       ? buildPerspectiveGridLines(corners, boardSize, box.width, box.height, natural.width, natural.height)
       : [];
 
+  // 角點步驟也顯示棋子標記，避免「已辨識卻看起來像空白／只有角」的誤解
   const stoneMarkers =
-    step === 'stones' && corners && natural && box && areCornersUsable(corners)
+    corners && natural && box && areCornersUsable(corners)
       ? projectStoneMarkers(stones, corners, boardSize, box.width, box.height, natural.width, natural.height)
       : [];
 
@@ -230,11 +231,12 @@ export const PhotoBoardCalibrationView: React.FC<Props> = ({
           })
         : null}
 
-      {step === 'stones' && stoneMarkers.map((marker) => (
+      {stoneMarkers.map((marker) => (
         <span
           key={marker.index}
           className={[
             'pointer-events-none absolute z-[5] h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/90 shadow',
+            step === 'corners' ? 'opacity-80' : '',
             marker.color === 'black' ? 'bg-sky-500' : 'bg-orange-300',
           ].join(' ')}
           style={{ left: marker.x, top: marker.y }}
