@@ -49,8 +49,8 @@ describe('mokuPostprocess', () => {
     expect(ordered![3]!.y).toBeCloseTo(0.85, 5);
   });
 
-  it('picks the largest usable outer quad when junk corner scores outrank true corners', () => {
-    // 兩個靠近中心的高分雜點若被 slice(0,4) 會壓扁棋盤；應選外圍大正方形。
+  it('uses Kaya top-4-by-score corners (not largest-area search)', () => {
+    // 對齊 Kaya completeCornerQuad：分數最高前四點；不另做最大面積選邊。
     const ordered = orderBoardCorners([
       { x: 0.48, y: 0.48, score: 0.99 },
       { x: 0.52, y: 0.49, score: 0.98 },
@@ -60,11 +60,15 @@ describe('mokuPostprocess', () => {
       { x: 0.12, y: 0.85, score: 0.87 },
     ]);
     expect(ordered).not.toBeNull();
-    expect(ordered![0]!.x).toBeCloseTo(0.15, 5);
-    expect(ordered![0]!.y).toBeCloseTo(0.12, 5);
-    expect(ordered![1]!.x).toBeCloseTo(0.88, 5);
-    expect(ordered![2]!.x).toBeCloseTo(0.85, 5);
-    expect(ordered![3]!.x).toBeCloseTo(0.12, 5);
+    // top-4 = 兩雜點 + 左上／右上；排序後應含這四點而非外圍大正方形四角
+    const xs = ordered!.map((c) => c.x).sort((a, b) => a - b);
+    const ys = ordered!.map((c) => c.y).sort((a, b) => a - b);
+    expect(xs[0]).toBeCloseTo(0.15, 5);
+    expect(xs[1]).toBeCloseTo(0.48, 5);
+    expect(xs[2]).toBeCloseTo(0.52, 5);
+    expect(xs[3]).toBeCloseTo(0.88, 5);
+    expect(ys[0]).toBeCloseTo(0.12, 5);
+    expect(ys[3]).toBeCloseTo(0.49, 5);
   });
 
   it('completes a missing 4th corner when 3 corners are detected', () => {
@@ -217,7 +221,7 @@ describe('mokuPostprocess', () => {
     expect(skipped.blackStones.length).toBe(1);
   });
 
-  it('detects collapsed / degenerate fraction corners without auto-locking inset fakes', () => {
+  it('sanitizes collapsed corners and still returns a usable board (Kaya-style)', () => {
     const collapsed: CornerFractions = [
       { x: 0.5, y: 0.5 },
       { x: 0.51, y: 0.5 },
@@ -230,7 +234,7 @@ describe('mokuPostprocess', () => {
     expect(areFractionCornersDegenerate(fixed)).toBe(false);
     expect(fixed[0]!.x).toBeCloseTo(0.05, 5);
 
-    // 退化角點不得變成「帶假大框的成功結果」
+    // 四角間距足以通過 dedupe，但 bbox 仍退化 → sanitize 後仍回傳可用角點（不走 emptyResult）
     const logits = new Float32Array([
       -5, -5, 8,
       -5, -5, 8,
@@ -239,15 +243,17 @@ describe('mokuPostprocess', () => {
       4, -5, -5,
     ]);
     const predBoxes = new Float32Array([
-      0.50, 0.50, 0.02, 0.02,
-      0.51, 0.50, 0.02, 0.02,
-      0.50, 0.51, 0.02, 0.02,
-      0.51, 0.51, 0.02, 0.02,
+      0.45, 0.45, 0.02, 0.02,
+      0.55, 0.45, 0.02, 0.02,
+      0.55, 0.55, 0.02, 0.02,
+      0.45, 0.55, 0.02, 0.02,
       0.5, 0.5, 0.04, 0.04,
     ]);
     const result = buildBoardFromMokuOutputs(logits, predBoxes, 9);
-    expect(result.cornersDetected).toBe(false);
-    expect(result.corners).toBeNull();
+    expect(result.cornersDetected).toBe(true);
+    expect(result.corners).not.toBeNull();
+    expect(areFractionCornersDegenerate(result.corners!)).toBe(false);
+    expect(result.corners![0]!.x).toBeCloseTo(0.05, 5);
   });
 
   it('provides inset fraction corners helper', () => {

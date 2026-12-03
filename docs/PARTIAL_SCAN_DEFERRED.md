@@ -1,7 +1,7 @@
 # 局部題圖掃描：暫緩說明（後續重啟開發用）
 
 > 狀態：**UI 已自掃描頁移除**（自 v0.8.4 掃描簡化版起）  
-> 全盤掃描目前路徑：**Moku → 棋子團 → Canvas／ROI**（**不**走 OpenCV；OpenCV UI 亦已移除）  
+> 全盤掃描目前路徑：**僅 Moku**（對齊 Kaya；**不**串棋子團／Canvas 自動鎖定；**不**走 OpenCV；OpenCV UI 亦已移除）  
 > 本文供日後要「重新開啟局部題圖掃描」時對照，避免重踩取景／填空誤判坑。
 
 ---
@@ -21,9 +21,9 @@
 | 步驟 | 實作位置 | 說明 |
 |------|----------|------|
 | 取景 | `CameraGuideOverlay` `kind: 'full'` | 近滿幅正方形（約短邊 96%）；拍攝採 `object-cover` **所見即所得**裁切（`objectCoverCrop.ts`） |
-| 推論 | `recognizePhotoBoardWithMoku` | moku-v4 ONNX，角點＋棋子 |
-| 備援 | `stoneClusterBoard` → `canvasGridVision` | Moku 角點未過閘門時 |
-| 鎖定後 | `PhotoBoardModal` `acceptAutoLock` | **直接採用**傳入棋子，禁止古典／扭曲填空 |
+| 推論 | `recognizePhotoBoardWithMoku` | moku-v4 ONNX，角點＋棋子；角點取分數最高前四點 |
+| 自動鎖定 | `PhotoBoardModal` autoTrace | **僅 Moku**；角點可用即採用並停在對齊角點；`stoneClusterBoard`／`canvasGridVision` 不參與自動路徑 |
+| 鎖定後 | 直接採用 Moku 棋子 | 禁止古典／扭曲填空覆寫 |
 | OpenCV | `fullBoardVision`／worker | 程式仍在，**掃描頁不再提供開關、自動流程也不呼叫** |
 
 ---

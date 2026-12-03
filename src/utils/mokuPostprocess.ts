@@ -368,12 +368,14 @@ export function selectLargestUsableQuad(
 
 /**
  * 將偵測到的角點排序為 [左上, 右上, 右下, 左下]。
- * 支援 2 / 3 / 4+ 個角點（2、3 角以幾何補齊；4+ 選最大可用外四角）。
+ * 對齊 Kaya `completeCornerQuad`：2／3 點幾何補齊；4+ 取分數最高前四點（已由 dedupe 排過序）。
  */
 export function orderBoardCorners(corners: readonly MokuDetectionPoint[]): CornerFractions | null {
   if (corners.length < 2) return null;
 
-  const asFractions = corners.map((pt) => ({ x: pt.x, y: pt.y }));
+  // 分數由高到低（decode／dedupe 通常已排序，此處再保證一次）
+  const sorted = [...corners].sort((a, b) => b.score - a.score);
+  const asFractions = sorted.map((pt) => ({ x: pt.x, y: pt.y }));
   if (asFractions.length === 2) {
     const ordered = orderQuadCorners(completeFromTwo(asFractions[0]!, asFractions[1]!));
     return areCornersUsable(ordered) ? ordered : null;
@@ -385,7 +387,15 @@ export function orderBoardCorners(corners: readonly MokuDetectionPoint[]): Corne
     return areCornersUsable(ordered) ? ordered : null;
   }
 
-  return selectLargestUsableQuad(asFractions);
+  // Kaya：pts.slice(0, 4) — 不用「最大面積四邊形」另選，以免與模型分數排序不一致
+  const top4 = asFractions.slice(0, 4) as [
+    CornerFraction,
+    CornerFraction,
+    CornerFraction,
+    CornerFraction,
+  ];
+  const ordered = orderQuadCorners(top4);
+  return areCornersUsable(ordered) ? ordered : null;
 }
 
 /**
@@ -567,11 +577,9 @@ export function buildBoardFromMokuOutputs(
     return emptyResult(boardSize, cornerCandidates.length, decoded.blackStones, decoded.whiteStones);
   }
 
-  // 自動角點若退化／兩點塌縮：視為偵測失敗，勿改寫成 inset 假大框。
+  // 對齊 Kaya：塌縮角點 spread／sanitize 後仍回傳結果，讓 UI 可拖角修正（不改走古典備援）。
   if (!override) {
-    if (areFractionCornersDegenerate(corners) || spreadCollapsedFractionCorners(corners).wasCollapsed) {
-      return emptyResult(boardSize, cornerCandidates.length, decoded.blackStones, decoded.whiteStones);
-    }
+    corners = sanitizeDetectedCorners(corners);
   }
 
   const mapToBoard = createQuadToUnitSquareMap(corners);

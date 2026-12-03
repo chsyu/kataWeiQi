@@ -43,11 +43,6 @@ import {
   type CornerFractions,
 } from '../utils/photoBoardCorners';
 import {
-  diagnoseAutoLockCornerQuality,
-  isAutoLockCornerQualityOk,
-  isNearFullFrameCorners,
-  recognizeCanvasFullBoardFromImageUrl,
-  recognizeStoneClusterBoardFromImageUrl,
   refineStonesOnLockedCorners,
   withTimeout,
   type ScanGuideMode,
@@ -73,9 +68,6 @@ function scanDebugLog(label: string, payload: Record<string, unknown>): void {
   if (!isScanDebugEnabled()) return;
   console.info(`[scan-debug] ${label}`, payload);
 }
-
-/** Canvas 完整盤擬合上限 */
-const CANVAS_FULL_TIMEOUT_MS = 12000;
 
 type SizeSuggestion = {
   size: BoardSize;
@@ -385,258 +377,94 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setAutoTraceStatus(t('自動辨識棋盤中…', 'Detecting board...'));
     suppressRemapRef.current = true;
     try {
-      // 主路徑：完整盤 Moku 閘門→子團→ROI。useCurrentCorners 時才依手動角點採樣。
+      // 對齊 Kaya：全盤自動路徑只跑 Moku（無棋子團／Canvas 備援自動鎖定）。
       if (!useCurrentCorners) {
+        const requestedSize = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
         try {
-          // —— 完整棋盤：Moku 全自動（品質閘門）→ 棋子團 → Canvas／ROI ——
-          const requestedSize = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
-
-          const applyInferredSize = (inferred: number) => {
-            if (inferred === boardSize) return;
-            if (sizeSourceRef.current !== 'manual') {
-              setBoardSize(inferred as BoardSize);
-              setSizeSuggestion({ size: inferred as BoardSize, applied: true });
-            } else if (inferred !== boardSize) {
-              setSizeSuggestion({ size: inferred as BoardSize, applied: false });
-            }
-          };
-
-          const acceptAutoLock = async (
-            corners: CornerFractions,
-            stones: PhotoBoardStone[],
-            size: number,
-            keepMokuCache: boolean,
-            opts?: { trustMoku?: boolean },
-          ) => {
-            applyInferredSize(size);
-            setCornerFractions(corners);
-            setStep('stones');
-            // 對齊 Kaya：鎖定後直接採用傳入棋子，禁止古典／扭曲填空（譜字圖會灌成 200+ 誤子）。
-            const finalStones = stones;
-            const filled = finalStones.filter(Boolean).length;
-            scanDebugLog('acceptAutoLock', {
-              filled,
-              keepMokuCache,
-              trustMoku: opts?.trustMoku !== false && keepMokuCache,
-              skippedClassicalRefine: true,
-            });
-            if (isStale()) return;
-            setHasMokuCache(keepMokuCache);
-            setStones(finalStones);
-            setAutoTraceStatus(
-              t(
-                `已鎖定盤面（${filled} 子）。請檢查後匯入。`,
-                `Board locked (${filled} stones). Review before importing.`,
-              ),
-            );
-          };
-
-          // 1) Moku 全自動抓角（通過閘門才採用）
-          let mokuSeedPoints: Array<{ x: number; y: number; color: 'black' | 'white'; score?: number }> = [];
-          if (typeof Worker !== 'undefined') {
-            try {
-              setAutoTraceStatus(t('AI 自動鎖定棋盤中…', 'AI auto-locking board...'));
-              const mokuResult = await withTimeout(
-                recognizePhotoBoardWithMoku(targetUrl, requestedSize, {
-                  sensitivity: mokuSensitivity,
-                  overrideCorners: null,
-                  onProgress: (event) => {
-                    if (isStale()) return;
-                    formatMokuProgress(event);
-                  },
-                }),
-                90000,
-                'AI 辨識逾時',
-              );
-              if (isStale()) return;
-              setMokuDownloadPercent(null);
-              mokuSeedPoints = [
-                ...mokuResult.rawBlackStones.map((p) => ({
-                  x: p.x,
-                  y: p.y,
-                  color: 'black' as const,
-                  score: p.score,
-                })),
-                ...mokuResult.rawWhiteStones.map((p) => ({
-                  x: p.x,
-                  y: p.y,
-                  color: 'white' as const,
-                  score: p.score,
-                })),
-              ];
-              const mokuFilled = mokuResult.stones.filter(Boolean).length;
-              const rawStoneCount =
-                mokuResult.rawBlackStones.length + mokuResult.rawWhiteStones.length;
-              const quality = diagnoseAutoLockCornerQuality(mokuResult.corners);
-              const nearFull = isNearFullFrameCorners(mokuResult.corners);
-              const cornersUsable = Boolean(
-                mokuResult.corners && areCornersUsable(mokuResult.corners),
-              );
-              // 嚴格閘門；若模型已看到很多子，改採「可用角點」軟接受（對齊 Kaya 少拒真）。
-              const strictOk =
-                cornersUsable
-                && quality.ok
-                && !nearFull
-                && mokuFilled >= 2
-                && mokuResult.stones.length === requestedSize * requestedSize;
-              const softOk =
-                cornersUsable
-                && !nearFull
-                && mokuResult.cornersDetected
-                && mokuFilled >= 10
-                && rawStoneCount >= 20
-                && mokuResult.stones.length === requestedSize * requestedSize;
-              const mokuCornersOk = strictOk || softOk;
-              scanDebugLog('moku-auto-lock', {
-                filled: mokuFilled,
-                rawStoneCount,
-                black: mokuResult.black,
-                white: mokuResult.white,
-                cornersDetected: mokuResult.cornersDetected,
-                detectedCornerCount: mokuResult.detectedCornerCount,
-                quality,
-                nearFull,
-                strictOk,
-                softOk,
-                accepted: Boolean(mokuCornersOk),
-                corners: mokuResult.corners,
-              });
-              if (mokuCornersOk && mokuResult.corners) {
-                await acceptAutoLock(
-                  mokuResult.corners,
-                  mokuResult.stones,
-                  requestedSize,
-                  true,
-                  { trustMoku: true },
-                );
-                return;
-              }
-              setAutoTraceStatus(
-                t(
-                  `AI 角點未通過品質檢查${quality.reason ? `（${quality.reason}）` : ''}，改以棋子團定盤…`,
-                  `AI corners rejected${quality.reason ? ` (${quality.reason})` : ''}; locking via stone cluster...`,
-                ),
-              );
-            } catch (mokuError) {
-              if (isStale()) return;
-              setMokuDownloadPercent(null);
-              console.warn('Moku auto-lock failed', mokuError);
-              const cached = getCachedMokuRawDetections();
-              if (cached) {
-                mokuSeedPoints = [
-                  ...cached.rawBlackStones.map((p) => ({
-                    x: p.x,
-                    y: p.y,
-                    color: 'black' as const,
-                    score: p.score,
-                  })),
-                  ...cached.rawWhiteStones.map((p) => ({
-                    x: p.x,
-                    y: p.y,
-                    color: 'white' as const,
-                    score: p.score,
-                  })),
-                ];
-              }
-              setAutoTraceStatus(
-                t('AI 辨識未完成，改以棋子團定盤…', 'AI unfinished; locking via stone cluster...'),
-              );
-            }
+          if (typeof Worker === 'undefined') {
+            throw new Error('此環境不支援 AI Worker');
           }
-
-          if (isStale()) return;
-
-          // 2) 棋子團定盤（可併用 Moku raw 點）
-          try {
-            const cluster = await withTimeout(
-              recognizeStoneClusterBoardFromImageUrl(targetUrl, requestedSize, {
-                seedPoints: mokuSeedPoints,
-              }),
-              CANVAS_FULL_TIMEOUT_MS,
-              '棋子團定盤逾時',
-            );
-            if (isStale()) return;
-            const clusterFilled = cluster.stones.filter(Boolean).length;
-            const clusterSize = (cluster.inferredBoardSize ?? cluster.boardSize) as 9 | 13 | 19;
-            const clusterMax = Math.floor(clusterSize * clusterSize * 0.55);
-            if (
-              cluster.stage === 'stones'
-              && cluster.corners
-              && isAutoLockCornerQualityOk(cluster.corners)
-              && !isNearFullFrameCorners(cluster.corners)
-              && clusterFilled >= 2
-              && clusterFilled <= clusterMax
-              && cluster.stones.length === clusterSize * clusterSize
-            ) {
-              await acceptAutoLock(
-                cluster.corners,
-                cluster.stones,
-                clusterSize,
-                Boolean(mokuSeedPoints.length),
-              );
-              return;
-            }
-          } catch (clusterError) {
-            if (isStale()) return;
-            console.warn('Stone cluster lock failed', clusterError);
-          }
-
-          if (isStale()) return;
-          setAutoTraceStatus(t('尋找棋子並推算格線…', 'Finding stones and inferring grid...'));
-
-          // 3) Canvas／強化 ROI
-          const canvas = await withTimeout(
-            recognizeCanvasFullBoardFromImageUrl(targetUrl, requestedSize),
-            CANVAS_FULL_TIMEOUT_MS,
-            'Canvas 網格擬合逾時',
+          setAutoTraceStatus(t('AI 自動鎖定棋盤中…', 'AI auto-locking board...'));
+          const mokuResult = await withTimeout(
+            recognizePhotoBoardWithMoku(targetUrl, requestedSize, {
+              sensitivity: mokuSensitivity,
+              overrideCorners: null,
+              onProgress: (event) => {
+                if (isStale()) return;
+                formatMokuProgress(event);
+              },
+            }),
+            90000,
+            'AI 辨識逾時',
           );
           if (isStale()) return;
+          setMokuDownloadPercent(null);
 
-          const canvasFilled = canvas.stones.filter(Boolean).length;
-          const canvasSize = (canvas.inferredBoardSize ?? canvas.boardSize) as 9 | 13 | 19;
-          const canvasMax = Math.floor(canvasSize * canvasSize * 0.55);
-          const canvasOk =
-            canvas.corners
-            && isAutoLockCornerQualityOk(canvas.corners)
-            && !isNearFullFrameCorners(canvas.corners)
-            && canvasFilled >= 2
-            && canvasFilled <= canvasMax
-            && canvas.confidence >= 0.35
-            && canvas.stones.length === canvasSize * canvasSize;
+          const mokuFilled = mokuResult.stones.filter(Boolean).length;
+          const rawStoneCount =
+            mokuResult.rawBlackStones.length + mokuResult.rawWhiteStones.length;
+          const cornersOk = Boolean(
+            mokuResult.corners && areCornersUsable(mokuResult.corners),
+          );
+          // Kaya：有可用角點就採用，不做近滿框／品質閘門拒真
+          const accepted =
+            cornersOk
+            && mokuResult.stones.length === requestedSize * requestedSize
+            && (mokuFilled >= 1 || rawStoneCount >= 1);
 
-          if (canvasOk && canvas.corners) {
-            await acceptAutoLock(
-              canvas.corners,
-              canvas.stones,
-              canvasSize,
-              Boolean(getCachedMokuRawDetections()),
+          scanDebugLog('moku-auto-lock', {
+            filled: mokuFilled,
+            rawStoneCount,
+            black: mokuResult.black,
+            white: mokuResult.white,
+            cornersDetected: mokuResult.cornersDetected,
+            detectedCornerCount: mokuResult.detectedCornerCount,
+            accepted,
+            corners: mokuResult.corners,
+          });
+
+          if (accepted && mokuResult.corners) {
+            if (requestedSize !== boardSize && sizeSourceRef.current !== 'manual') {
+              setBoardSize(requestedSize);
+              setSizeSuggestion({ size: requestedSize, applied: true });
+            }
+            setCornerFractions(mokuResult.corners);
+            setHasMokuCache(true);
+            setStones(mokuResult.stones);
+            // 對齊 Kaya：先停在對齊角點，方便微調後 remap
+            setStep('corners');
+            setAutoTraceStatus(
+              t(
+                `已偵測盤面（${mokuFilled} 子）。請確認四角對齊後再校準棋子／匯入。`,
+                `Board detected (${mokuFilled} stones). Confirm corners, then calibrate or import.`,
+              ),
             );
             return;
           }
 
-          // 全部失敗：禁止整圖假大框；留在校準棋子並提示重拍／進階對齊
-          setHasMokuCache(false);
-          setCornerFractions(null);
-          setStones(makeEmptyStones(requestedSize));
-          setStep('stones');
+          setHasMokuCache(Boolean(getCachedMokuRawDetections()));
+          setCornerFractions(mokuResult.corners && areCornersUsable(mokuResult.corners) ? mokuResult.corners : null);
+          setStones(mokuResult.stones.some(Boolean) ? mokuResult.stones : makeEmptyStones(requestedSize));
+          setStep('corners');
           setAutoTraceStatus(
             t(
-              '無法自動鎖定盤面。請重拍，或開啟「對齊角點（進階）」後再辨識。',
-              'Could not auto-lock. Retake, or open Align corners (advanced) then re-detect.',
+              'AI 角點不完整。請拖曳四角對準棋盤後按「重新自動辨識」。',
+              'AI corners incomplete. Drag corners onto the board, then tap Re-detect.',
             ),
           );
           return;
-        } catch (visionError) {
+        } catch (mokuError) {
           if (isStale()) return;
-          console.warn('Dual-channel board vision failed', visionError);
+          setMokuDownloadPercent(null);
+          console.warn('Moku auto-lock failed', mokuError);
           setHasMokuCache(false);
           setCornerFractions(null);
           setStones(makeEmptyStones(boardSize));
-          setStep('stones');
+          setStep('corners');
           setAutoTraceStatus(
             t(
-              '自動鎖定失敗。請重拍，或開啟「對齊角點（進階）」後再「重新自動辨識」。',
-              'Auto-lock failed. Retake, or open Align corners (advanced) then Re-detect.',
+              'AI 辨識失敗。請重拍，或手動對齊四角後再辨識。',
+              'AI recognition failed. Retake, or align corners manually then re-detect.',
             ),
           );
           return;

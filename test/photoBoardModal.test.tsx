@@ -154,7 +154,7 @@ describe('PhotoBoardModal', () => {
     expect(layout).toContain('useGameStore.getState().toggleAnalysisMode();');
   });
 
-  it('is full-board only: no partial-mode or OpenCV toggle in the scan UI', () => {
+  it('is full-board only: no partial-mode, OpenCV, or classical cascade in auto-lock', () => {
     const source = readFileSync('src/components/PhotoBoardModal.tsx', 'utf8');
     const html = renderToStaticMarkup(
       <PhotoBoardModal
@@ -172,6 +172,11 @@ describe('PhotoBoardModal', () => {
     expect(html).not.toContain('OpenCV');
     expect(source).not.toContain('recognizeTsumegoFromImageUrl');
     expect(source).not.toContain('setScannerEnableOpenCv');
+    // 對齊 Kaya：自動鎖定只跑 Moku，不串棋子團／Canvas 備援
+    expect(source).not.toContain('recognizeStoneClusterBoardFromImageUrl');
+    expect(source).not.toContain('recognizeCanvasFullBoardFromImageUrl');
+    expect(source).not.toContain('isAutoLockCornerQualityOk');
+    expect(source).not.toContain('diagnoseAutoLockCornerQuality');
     expect(source).toContain("kind: 'full'");
     expect(source).toContain("t('匯入為 SGF', 'Import as SGF')");
     // Layout 仍保留 localSolve 接線，供日後重啟局部功能（見 docs/PARTIAL_SCAN_DEFERRED.md）
