@@ -48,14 +48,39 @@ export {
   type StoneClusterSeed,
 } from './stoneClusterBoard';
 export {
+  diagnoseAutoLockCornerQuality,
   isAutoLockCornerQualityOk,
   isNearFullFrameCorners,
+  type CornerQualityDiagnosis,
+  type CornerQualityRejectReason,
 } from './cornerQuality';
 export {
+  mergeFillEmptyOnly,
   refineStonesOnLockedCorners,
   sampleStonesOnCornerFractions,
   type RefineStonesOnCornersResult,
+  type RefineStonesOptions,
 } from './cornerStoneSample';
+export {
+  applyHomography,
+  computeHomography,
+  estimateGridInWarped,
+  fractionsToPixelCorners,
+  insetWarpDestination,
+  warpBoardFromCornerFractions,
+  warpPerspective,
+  WARP_DEFAULT_GRID_INSET,
+  WARP_DEFAULT_MARGIN,
+  WARP_DEFAULT_SIZE,
+  type WarpCorners,
+  type WarpedImage,
+} from './perspectiveWarp';
+export {
+  classifyWarpedIntersections,
+  classifyWarpedWithHints,
+  kmeans3,
+  type CalibrationHint,
+} from './warpedStoneClassify';
 export {
   loadOpenCv,
   resetOpenCvLoadState,

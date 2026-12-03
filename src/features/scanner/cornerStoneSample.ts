@@ -1,34 +1,38 @@
 /**
- * 在已鎖定的透視四角上重判棋子：環形亮度＋可選 Moku 點重映射合併。
- * 解決「盤框大致正確但譜字／外框線導致滿盤誤判」的情況。
+ * 在已鎖定的透視四角上重判棋子：
+ * - 預設：Moku remap 為主，古典／扭曲分類僅填空點
+ * - 使用者明確重判時可走 warped k-means
  */
 
-import { createUnitSquareToQuadMap } from '../../utils/mokuPostprocess';
 import { remapCachedMokuStones } from '../../utils/mokuClient';
 import type { PhotoBoardStone } from '../../utils/photoBoard';
 import type { CornerFractions } from '../../utils/photoBoardCorners';
 import type { BoardSize } from '../../types';
-import {
-  estimateWoodLuminance,
-} from './roiGridSample';
+import { createUnitSquareToQuadMap } from '../../utils/mokuPostprocess';
+import { estimateWoodLuminance } from './roiGridSample';
 import {
   loadImageDataFromUrl,
   sampleAnnularLuminanceStats,
   type AnnularLuminanceStats,
 } from './imageData';
+import { warpBoardFromCornerFractions } from './perspectiveWarp';
+import {
+  classifyWarpedIntersections,
+  classifyWarpedWithHints,
+  type CalibrationHint,
+} from './warpedStoneClassify';
 
-function mergePreferMoku(
-  moku: readonly PhotoBoardStone[] | null | undefined,
-  luminance: readonly PhotoBoardStone[],
+/** Moku 優先；亮度／古典只填空格，絕不覆寫已有 Moku 子。 */
+export function mergeFillEmptyOnly(
+  primary: readonly PhotoBoardStone[] | null | undefined,
+  filler: readonly PhotoBoardStone[],
 ): PhotoBoardStone[] {
-  const n = luminance.length;
+  const n = Math.max(primary?.length ?? 0, filler.length);
   const out: PhotoBoardStone[] = Array.from({ length: n }, () => null);
   for (let i = 0; i < n; i++) {
-    const m = moku?.[i] ?? null;
-    const l = luminance[i] ?? null;
-    // 有 Moku 偵測點時優先採信（螢幕譜字對亮度干擾大）
-    if (m) out[i] = m;
-    else out[i] = l;
+    const p = primary?.[i] ?? null;
+    const f = filler[i] ?? null;
+    out[i] = p ?? f;
   }
   return out;
 }
@@ -73,7 +77,6 @@ export function sampleStonesOnCornerFractions(
 
   const blackDelta = 22;
   const whiteDelta = 20;
-  // 實心棋子：環帶多數像素同色；細外框線 darkFraction 通常 < 0.4
   const minBodyFraction = 0.42;
 
   return stats.map((s) => {
@@ -92,43 +95,117 @@ export function sampleStonesOnCornerFractions(
 
 export type RefineStonesOnCornersResult = {
   stones: PhotoBoardStone[];
-  source: 'moku+luminance' | 'luminance' | 'moku';
+  source: 'moku' | 'moku+fill' | 'warped' | 'luminance' | 'moku+warped';
   filled: number;
 };
 
+export type RefineStonesOptions = {
+  sensitivity?: number;
+  maxSide?: number;
+  /**
+   * - `moku-first`：信任 Moku，古典／扭曲只填空（預設）
+   * - `warped`：強制扭曲 k-means 重判（使用者「依角點重判」）
+   * - `luminance`：僅環形亮度
+   */
+  mode?: 'moku-first' | 'warped' | 'luminance';
+  /** Moku 棋子數低於此值才用古典填空（moku-first） */
+  fillEmptyWhenMokuBelow?: number;
+  hints?: CalibrationHint[];
+  /** 已有的 Moku 棋子陣列（略過 remap 快取時） */
+  mokuStones?: PhotoBoardStone[] | null;
+};
+
 /**
- * 角點鎖定後重判棋子：Moku remap（若有快取）＋透視環形亮度合併。
+ * 角點鎖定後重判棋子。
  */
 export async function refineStonesOnLockedCorners(
   photoUrl: string,
   corners: CornerFractions,
   boardSize: BoardSize,
-  options?: { sensitivity?: number; maxSide?: number },
+  options: RefineStonesOptions = {},
 ): Promise<RefineStonesOnCornersResult> {
-  const image = await loadImageDataFromUrl(photoUrl, { maxSide: options?.maxSide ?? 1280 });
-  const luminance = sampleStonesOnCornerFractions(image, corners, boardSize);
+  const mode = options.mode ?? 'moku-first';
+  const image = await loadImageDataFromUrl(photoUrl, { maxSide: options.maxSide ?? 1280 });
 
   const remapped = remapCachedMokuStones(
     corners,
     boardSize,
-    options?.sensitivity,
+    options.sensitivity,
   );
-  const mokuStones = remapped?.stones ?? null;
+  const mokuStones = options.mokuStones ?? remapped?.stones ?? null;
   const mokuFilled = mokuStones?.filter(Boolean).length ?? 0;
-  const lumFilled = luminance.filter(Boolean).length;
 
-  if (mokuStones && mokuFilled >= 2) {
-    const merged = mergePreferMoku(mokuStones, luminance);
+  if (mode === 'warped') {
+    const { warped, gridCorners } = warpBoardFromCornerFractions(image, corners);
+    const warpedStones = options.hints && options.hints.length > 0
+      ? classifyWarpedWithHints(warped, boardSize, options.hints, gridCorners)
+      : classifyWarpedIntersections(warped, boardSize, { gridCorners });
+    if (mokuStones && mokuFilled >= 2) {
+      const merged = mergeFillEmptyOnly(mokuStones, warpedStones);
+      return {
+        stones: merged,
+        source: 'moku+warped',
+        filled: merged.filter(Boolean).length,
+      };
+    }
     return {
-      stones: merged,
-      source: lumFilled > 0 ? 'moku+luminance' : 'moku',
-      filled: merged.filter(Boolean).length,
+      stones: warpedStones,
+      source: 'warped',
+      filled: warpedStones.filter(Boolean).length,
     };
   }
 
-  return {
-    stones: luminance,
-    source: 'luminance',
-    filled: lumFilled,
-  };
+  if (mode === 'luminance') {
+    const luminance = sampleStonesOnCornerFractions(image, corners, boardSize);
+    return {
+      stones: luminance,
+      source: 'luminance',
+      filled: luminance.filter(Boolean).length,
+    };
+  }
+
+  // moku-first：有足夠 Moku 子就直接用；偏低才用 warped／亮度填空
+  const fillBelow = options.fillEmptyWhenMokuBelow ?? 2;
+  if (mokuStones && mokuFilled >= fillBelow) {
+    const densify =
+      mokuFilled < Math.max(8, Math.floor(boardSize * boardSize * 0.08));
+    if (!densify) {
+      return { stones: [...mokuStones], source: 'moku', filled: mokuFilled };
+    }
+    try {
+      const { warped, gridCorners } = warpBoardFromCornerFractions(image, corners);
+      const warpedStones = classifyWarpedIntersections(warped, boardSize, { gridCorners });
+      const merged = mergeFillEmptyOnly(mokuStones, warpedStones);
+      return {
+        stones: merged,
+        source: 'moku+fill',
+        filled: merged.filter(Boolean).length,
+      };
+    } catch {
+      const luminance = sampleStonesOnCornerFractions(image, corners, boardSize);
+      const merged = mergeFillEmptyOnly(mokuStones, luminance);
+      return {
+        stones: merged,
+        source: 'moku+fill',
+        filled: merged.filter(Boolean).length,
+      };
+    }
+  }
+
+  try {
+    const { warped, gridCorners } = warpBoardFromCornerFractions(image, corners);
+    const warpedStones = classifyWarpedIntersections(warped, boardSize, { gridCorners });
+    return {
+      stones: warpedStones,
+      source: 'warped',
+      filled: warpedStones.filter(Boolean).length,
+    };
+  } catch {
+    const luminance = sampleStonesOnCornerFractions(image, corners, boardSize);
+    return {
+      stones: luminance,
+      source: 'luminance',
+      filled: luminance.filter(Boolean).length,
+    };
+  }
 }

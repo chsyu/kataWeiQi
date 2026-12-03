@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
+  areFractionCornersDegenerate,
   buildBoardFromMokuOutputs,
   createQuadToUnitSquareMap,
   createUnitSquareToQuadMap,
+  decodeMokuDetections,
   getMokuThresholdsForSensitivity,
+  insetFractionCorners,
   MOKU_CORNER_MIN_THRESHOLD,
   MOKU_DEFAULT_SENSITIVITY,
   MOKU_DEFAULT_STONE_THRESHOLD,
   orderBoardCorners,
+  sanitizeDetectedCorners,
+  spreadCollapsedFractionCorners,
   stoneThresholdFromSensitivity,
 } from '../src/utils/mokuPostprocess';
 import type { CornerFractions } from '../src/utils/photoBoardCorners';
+import { diagnoseAutoLockCornerQuality } from '../src/features/scanner/cornerQuality';
+import { mergeFillEmptyOnly } from '../src/features/scanner/cornerStoneSample';
+import { computeHomography, applyHomography, estimateGridInWarped } from '../src/features/scanner/perspectiveWarp';
+import { kmeans3 } from '../src/features/scanner/warpedStoneClassify';
 
 describe('mokuPostprocess', () => {
   it('matches Kaya default stone threshold and sensitivity display', () => {
@@ -190,5 +199,97 @@ describe('mokuPostprocess', () => {
       stoneThreshold: MOKU_DEFAULT_STONE_THRESHOLD,
     });
     expect(result.black).toBe(1);
+  });
+
+  it('skips DETR corner queries when skipCornerQueries is set', () => {
+    const logits = new Float32Array([
+      -5, -5, 4,
+      4, -5, -5,
+    ]);
+    const predBoxes = new Float32Array([
+      0.1, 0.1, 0.05, 0.05,
+      0.5, 0.5, 0.04, 0.04,
+    ]);
+    const withCorners = decodeMokuDetections(logits, predBoxes, { skipCornerQueries: false });
+    const skipped = decodeMokuDetections(logits, predBoxes, { skipCornerQueries: true });
+    expect(withCorners.corners.length).toBe(1);
+    expect(skipped.corners.length).toBe(0);
+    expect(skipped.blackStones.length).toBe(1);
+  });
+
+  it('sanitizes collapsed / degenerate fraction corners', () => {
+    const collapsed: CornerFractions = [
+      { x: 0.5, y: 0.5 },
+      { x: 0.51, y: 0.5 },
+      { x: 0.5, y: 0.51 },
+      { x: 0.51, y: 0.51 },
+    ];
+    expect(areFractionCornersDegenerate(collapsed)).toBe(true);
+    expect(spreadCollapsedFractionCorners(collapsed).wasCollapsed).toBe(true);
+    const fixed = sanitizeDetectedCorners(collapsed);
+    expect(areFractionCornersDegenerate(fixed)).toBe(false);
+    expect(fixed[0]!.x).toBeCloseTo(0.05, 5);
+  });
+
+  it('provides inset fraction corners helper', () => {
+    const inset = insetFractionCorners(0.1);
+    expect(inset[0]).toEqual({ x: 0.1, y: 0.1 });
+    expect(inset[2]).toEqual({ x: 0.9, y: 0.9 });
+  });
+});
+
+describe('scan parity helpers', () => {
+  it('diagnoses auto-lock corner quality reasons', () => {
+    const good: CornerFractions = [
+      { x: 0.12, y: 0.1 },
+      { x: 0.88, y: 0.12 },
+      { x: 0.9, y: 0.9 },
+      { x: 0.1, y: 0.88 },
+    ];
+    expect(diagnoseAutoLockCornerQuality(good).ok).toBe(true);
+    expect(diagnoseAutoLockCornerQuality(null).reason).toBe('missing');
+  });
+
+  it('mergeFillEmptyOnly never overwrites primary stones', () => {
+    const primary = ['black', null, 'white'] as const;
+    const filler = ['white', 'black', null] as const;
+    const merged = mergeFillEmptyOnly([...primary], [...filler]);
+    expect(merged[0]).toBe('black');
+    expect(merged[1]).toBe('black');
+    expect(merged[2]).toBe('white');
+  });
+
+  it('kmeans3 separates three brightness clusters', () => {
+    const values = [
+      ...Array.from({ length: 20 }, () => -30 + Math.random()),
+      ...Array.from({ length: 20 }, () => Math.random()),
+      ...Array.from({ length: 20 }, () => 30 + Math.random()),
+    ];
+    const [lo, mid, hi] = kmeans3(values);
+    expect(lo).toBeLessThan(mid);
+    expect(mid).toBeLessThan(hi);
+    expect(hi - lo).toBeGreaterThan(40);
+  });
+
+  it('homography maps unit square corners to themselves', () => {
+    const src = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
+    ] as const;
+    const dst = [
+      { x: 10, y: 10 },
+      { x: 90, y: 10 },
+      { x: 90, y: 90 },
+      { x: 10, y: 90 },
+    ] as const;
+    const H = computeHomography([...src], [...dst]);
+    expect(H).not.toBeNull();
+    const p = applyHomography(H!, 0, 0);
+    expect(p.x).toBeCloseTo(10, 5);
+    expect(p.y).toBeCloseTo(10, 5);
+    const grid = estimateGridInWarped(800);
+    expect(grid[0].x).toBeCloseTo(48, 5);
   });
 });

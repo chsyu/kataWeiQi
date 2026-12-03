@@ -17,6 +17,7 @@ import {
   getCachedMokuRawDetections,
   recognizePhotoBoardWithMoku,
   refilterCachedMokuRecognition,
+  remapCachedMokuStones,
   type MokuProgressEvent,
 } from '../utils/mokuClient';
 import {
@@ -53,6 +54,7 @@ import {
 import { PARTIAL_SCAN_SIZES } from '../utils/estimatePartialBoardSize';
 import {
   cancelFullBoardOpenCvWorker,
+  diagnoseAutoLockCornerQuality,
   isAutoLockCornerQualityOk,
   isNearFullFrameCorners,
   loadScannerPrefs,
@@ -70,6 +72,22 @@ import {
   type PartialScanCorner,
   type ScanGuideMode,
 } from '../features/scanner';
+
+/** 掃描診斷：localStorage `kataweb-scan-debug=1` 或 ?scanDebug=1 時輸出 console。 */
+function isScanDebugEnabled(): boolean {
+  try {
+    if (typeof window === 'undefined') return false;
+    if (new URLSearchParams(window.location.search).get('scanDebug') === '1') return true;
+    return window.localStorage?.getItem('kataweb-scan-debug') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function scanDebugLog(label: string, payload: Record<string, unknown>): void {
+  if (!isScanDebugEnabled()) return;
+  console.info(`[scan-debug] ${label}`, payload);
+}
 import { CameraCaptureModal } from './CameraCaptureModal';
 import {
   PhotoBoardCalibrationView,
@@ -513,34 +531,88 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             stones: PhotoBoardStone[],
             size: number,
             keepMokuCache: boolean,
+            opts?: { trustMoku?: boolean },
           ) => {
             applyInferredSize(size);
             setCornerFractions(corners);
             setStep('stones');
-            setAutoTraceStatus(t('依鎖定角點重判棋子中…', 'Re-classifying stones on locked corners...'));
+            const trustMoku = opts?.trustMoku !== false && keepMokuCache;
             let finalStones = stones;
             let usedMoku = keepMokuCache;
-            try {
-              const refined = await refineStonesOnLockedCorners(targetUrl, corners, size as BoardSize, {
-                sensitivity: mokuSensitivity,
-              });
-              if (isStale()) return;
-              if (refined.filled >= 2) {
-                finalStones = refined.stones;
-                usedMoku = refined.source !== 'luminance' || keepMokuCache;
+            const beforeFilled = stones.filter(Boolean).length;
+
+            // 對齊 Kaya：Moku 成功時直接採用模型網格吸附，不用亮度覆寫。
+            // 僅在棋子明顯偏少時，用扭曲／古典「只填空點」補強。
+            if (trustMoku && beforeFilled >= 2) {
+              const densify =
+                beforeFilled < Math.max(8, Math.floor(size * size * 0.08));
+              if (densify) {
+                setAutoTraceStatus(t('補強漏判棋子中…', 'Filling sparse stone detections...'));
+                try {
+                  const refined = await refineStonesOnLockedCorners(
+                    targetUrl,
+                    corners,
+                    size as BoardSize,
+                    {
+                      sensitivity: mokuSensitivity,
+                      mode: 'moku-first',
+                      mokuStones: stones,
+                    },
+                  );
+                  if (isStale()) return;
+                  if (refined.filled >= beforeFilled) {
+                    finalStones = refined.stones;
+                    usedMoku = true;
+                  }
+                  scanDebugLog('acceptAutoLock-densify', {
+                    beforeFilled,
+                    afterFilled: refined.filled,
+                    source: refined.source,
+                  });
+                } catch (refineError) {
+                  if (isStale()) return;
+                  console.warn('Sparse stone fill failed', refineError);
+                }
+              } else {
+                scanDebugLog('acceptAutoLock-trust-moku', {
+                  beforeFilled,
+                  afterFilled: beforeFilled,
+                  skippedRefine: true,
+                });
               }
-            } catch (refineError) {
-              if (isStale()) return;
-              console.warn('Corner stone refine failed', refineError);
+            } else if (!trustMoku) {
+              setAutoTraceStatus(t('依鎖定角點重判棋子中…', 'Re-classifying stones on locked corners...'));
+              try {
+                const refined = await refineStonesOnLockedCorners(
+                  targetUrl,
+                  corners,
+                  size as BoardSize,
+                  { sensitivity: mokuSensitivity, mode: 'warped' },
+                );
+                if (isStale()) return;
+                if (refined.filled >= 2) {
+                  finalStones = refined.stones;
+                  usedMoku = keepMokuCache;
+                }
+                scanDebugLog('acceptAutoLock-warped', {
+                  beforeFilled,
+                  afterFilled: refined.filled,
+                  source: refined.source,
+                });
+              } catch (refineError) {
+                if (isStale()) return;
+                console.warn('Corner stone refine failed', refineError);
+              }
             }
+
             if (isStale()) return;
             setHasMokuCache(usedMoku);
             setStones(finalStones);
             const filled = finalStones.filter(Boolean).length;
             setAutoTraceStatus(
               t(
-                `已鎖定盤面並重判棋子（${filled} 子）。請檢查後匯入。`,
-                `Board locked and stones re-classified (${filled}). Review before importing.`,
+                `已鎖定盤面（${filled} 子）。請檢查後匯入。`,
+                `Board locked (${filled} stones). Review before importing.`,
               ),
             );
           };
@@ -579,23 +651,40 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 })),
               ];
               const mokuFilled = mokuResult.stones.filter(Boolean).length;
+              const quality = diagnoseAutoLockCornerQuality(mokuResult.corners);
+              const nearFull = isNearFullFrameCorners(mokuResult.corners);
               const mokuCornersOk =
                 mokuResult.corners
-                && isAutoLockCornerQualityOk(mokuResult.corners)
-                && !isNearFullFrameCorners(mokuResult.corners)
+                && quality.ok
+                && !nearFull
                 && mokuFilled >= 2
                 && mokuResult.stones.length === requestedSize * requestedSize;
+              scanDebugLog('moku-auto-lock', {
+                filled: mokuFilled,
+                black: mokuResult.black,
+                white: mokuResult.white,
+                cornersDetected: mokuResult.cornersDetected,
+                detectedCornerCount: mokuResult.detectedCornerCount,
+                quality,
+                nearFull,
+                accepted: Boolean(mokuCornersOk),
+                corners: mokuResult.corners,
+              });
               if (mokuCornersOk && mokuResult.corners) {
                 await acceptAutoLock(
                   mokuResult.corners,
                   mokuResult.stones,
                   requestedSize,
                   true,
+                  { trustMoku: true },
                 );
                 return;
               }
               setAutoTraceStatus(
-                t('AI 角點未通過品質檢查，改以棋子團定盤…', 'AI corners rejected; locking via stone cluster...'),
+                t(
+                  `AI 角點未通過品質檢查${quality.reason ? `（${quality.reason}）` : ''}，改以棋子團定盤…`,
+                  `AI corners rejected${quality.reason ? ` (${quality.reason})` : ''}; locking via stone cluster...`,
+                ),
               );
             } catch (mokuError) {
               if (isStale()) return;
@@ -825,13 +914,36 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           );
           if (isStale()) return;
           setMokuDownloadPercent(null);
-          // 不採用 mokuResult.corners；角點維持使用者／網格擬合結果
-          setHasMokuCache(false);
+          // 角點維持使用者鎖定；棋子信任 Moku，再用扭曲 k-means 只填空點
+          setHasMokuCache(true);
           setCornerFractions(lockedCorners);
-          setStones(mokuResult.stones);
+          let finalStones = mokuResult.stones;
+          try {
+            const refined = await refineStonesOnLockedCorners(
+              targetUrl,
+              lockedCorners,
+              boardSize,
+              {
+                sensitivity: mokuSensitivity,
+                mode: 'warped',
+                mokuStones: mokuResult.stones,
+              },
+            );
+            if (isStale()) return;
+            if (refined.filled >= 2) finalStones = refined.stones;
+            scanDebugLog('locked-corners-refine', {
+              mokuFilled: mokuResult.total,
+              refinedFilled: refined.filled,
+              source: refined.source,
+            });
+          } catch (refineError) {
+            console.warn('Warped refine on locked corners failed', refineError);
+          }
+          setStones(finalStones);
           setStep('stones');
+          const filled = finalStones.filter(Boolean).length;
           setAutoTraceStatus(
-            mokuResult.total > 0 || mokuResult.stones.some(Boolean)
+            filled > 0
               ? t('已依對齊角點辨識棋子，請檢查後再匯入。', 'Stones detected with locked corners. Review before importing.')
               : t('角點已鎖定，但未辨識到棋子。可調高靈敏度或手動標記。', 'Corners locked, but no stones found. Raise sensitivity or mark manually.'),
           );
@@ -844,14 +956,39 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           setHasMokuCache(false);
           setAutoTraceStatus(
             t(
-              `角點採樣失敗（${message}），改用備援模式…`,
-              `Corner sampling failed (${message}), using fallback…`,
+              `角點採樣失敗（${message}），改用扭曲校正重判…`,
+              `Corner sampling failed (${message}), using warped reclassify…`,
             ),
           );
         }
       }
 
       if (isStale()) return;
+
+      try {
+        const refined = await refineStonesOnLockedCorners(targetUrl, lockedCorners, boardSize, {
+          sensitivity: mokuSensitivity,
+          mode: 'warped',
+        });
+        if (isStale()) return;
+        setCornerFractions(lockedCorners);
+        setStones(refined.stones);
+        setStep(refined.filled > 0 ? 'stones' : 'corners');
+        setAutoTraceStatus(
+          refined.filled > 0
+            ? t(
+              `已依對齊角點辨識 ${refined.filled} 顆棋子。`,
+              `Detected ${refined.filled} stones with locked corners.`,
+            )
+            : t(
+              '未辨識到棋子。請調整角點或手動標記。',
+              'No stones found. Adjust corners or mark manually.',
+            ),
+        );
+        return;
+      } catch (warpError) {
+        console.warn('Warped locked-corner classify failed', warpError);
+      }
 
       const classicSensitivity = Math.round(((mokuSensitivity - 0.5) / 0.5) * 100);
       const result = await recognizePhotoBoardFromImageUrl(targetUrl, boardSize, {
@@ -921,17 +1058,29 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     void autoTracePhoto(photoUrl, false);
   }, [autoTracePhoto, photoUrl, scanMode]);
 
-  // 拖曳角點或改靈敏度：用快取推論結果重映射，不必重跑 ONNX。
-  // 局部題改走幾何定格後 hasMokuCache=false；即使仍有快取也不要用全盤透視重映射。
+  // 拖曳角點：僅 remap 原始偵測點（對齊 Kaya buildMokuResult）。
+  // 改靈敏度／路數：需 refilter decode（門檻變了）。局部題不走全盤透視。
+  const lastMokuRemapKeyRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (scanMode === 'partial') return;
     if (suppressRemapRef.current || !hasMokuCache || !cornerFractions || !areCornersUsable(cornerFractions)) {
       return;
     }
-    const remapped = refilterCachedMokuRecognition(boardSize, {
-      sensitivity: mokuSensitivity,
-      overrideCorners: cornerFractions,
-    });
+    const thresholdKey = `${boardSize}|${mokuSensitivity}`;
+    const prev = lastMokuRemapKeyRef.current;
+    const thresholdChanged = prev !== null && !prev.startsWith(thresholdKey);
+    lastMokuRemapKeyRef.current = `${thresholdKey}|corners`;
+
+    if (thresholdChanged || prev === null) {
+      const remapped = refilterCachedMokuRecognition(boardSize, {
+        sensitivity: mokuSensitivity,
+        overrideCorners: cornerFractions,
+      });
+      if (remapped) setStones(remapped.stones);
+      return;
+    }
+
+    const remapped = remapCachedMokuStones(cornerFractions, boardSize, mokuSensitivity);
     if (remapped) setStones(remapped.stones);
   }, [boardSize, cornerFractions, hasMokuCache, mokuSensitivity, scanMode]);
 

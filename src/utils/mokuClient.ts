@@ -92,30 +92,62 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 /**
- * 將照片縮放至 640x640 並轉為 NCHW Float32 [0, 1] 張量（無 mean/std 正規化）。
- * 與 Kaya 相同：squash resize（非 letterbox）。
+ * 將照片 squash 至 640×640，以雙線性採樣轉 NCHW Float32 [0,1]（無 mean/std）。
+ * 對齊 Kaya preprocess：非 letterbox、像素中心對齊雙線性。
  */
 async function imageUrlToMokuTensor(url: string): Promise<Float32Array> {
   if (typeof document === 'undefined') {
     throw new Error('瀏覽器環境不支援影像前處理。');
   }
   const img = await loadImage(url);
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  if (!(srcW > 0) || !(srcH > 0)) {
+    throw new Error('影像尺寸無效。');
+  }
+
+  // 先讀原始像素（必要時縮小最大邊以省記憶體，再雙線性 squash 到 640）
+  const maxSide = 1600;
+  const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+  const readW = Math.max(1, Math.round(srcW * scale));
+  const readH = Math.max(1, Math.round(srcH * scale));
   const canvas = document.createElement('canvas');
-  canvas.width = MOKU_INPUT_SIZE;
-  canvas.height = MOKU_INPUT_SIZE;
-  const ctx = canvas.getContext('2d');
+  canvas.width = readW;
+  canvas.height = readH;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('無法取得 Canvas 2D 繪圖環境。');
+  ctx.drawImage(img, 0, 0, readW, readH);
+  const { data } = ctx.getImageData(0, 0, readW, readH);
 
-  ctx.drawImage(img, 0, 0, MOKU_INPUT_SIZE, MOKU_INPUT_SIZE);
-  const { data } = ctx.getImageData(0, 0, MOKU_INPUT_SIZE, MOKU_INPUT_SIZE);
-  const area = MOKU_INPUT_SIZE * MOKU_INPUT_SIZE;
+  const out = MOKU_INPUT_SIZE;
+  const area = out * out;
   const tensor = new Float32Array(3 * area);
+  const width = readW;
+  const height = readH;
 
-  for (let i = 0; i < area; i++) {
-    const rgbaIdx = i * 4;
-    tensor[i] = (data[rgbaIdx] ?? 0) / 255;
-    tensor[area + i] = (data[rgbaIdx + 1] ?? 0) / 255;
-    tensor[2 * area + i] = (data[rgbaIdx + 2] ?? 0) / 255;
+  for (let y = 0; y < out; y++) {
+    for (let x = 0; x < out; x++) {
+      const srcX = (x + 0.5) * (width / out) - 0.5;
+      const srcY = (y + 0.5) * (height / out) - 0.5;
+      const x0 = Math.max(0, Math.floor(srcX));
+      const y0 = Math.max(0, Math.floor(srcY));
+      const x1 = Math.min(x0 + 1, width - 1);
+      const y1 = Math.min(y0 + 1, height - 1);
+      const fx = srcX - Math.floor(srcX);
+      const fy = srcY - Math.floor(srcY);
+      const i00 = (y0 * width + x0) * 4;
+      const i10 = (y0 * width + x1) * 4;
+      const i01 = (y1 * width + x0) * 4;
+      const i11 = (y1 * width + x1) * 4;
+      for (let c = 0; c < 3; c++) {
+        const val =
+          (data[i00 + c] ?? 0) * (1 - fx) * (1 - fy)
+          + (data[i10 + c] ?? 0) * fx * (1 - fy)
+          + (data[i01 + c] ?? 0) * (1 - fx) * fy
+          + (data[i11 + c] ?? 0) * fx * fy;
+        tensor[c * area + y * out + x] = val / 255;
+      }
+    }
   }
 
   return tensor;

@@ -94,14 +94,20 @@ function deduplicatePoints(points: MokuDetectionPoint[], minDist: number): MokuD
 
 /**
  * 解析 RT-DETR 輸出的 logits ([N*3]) 與 pred_boxes ([N*4], cxcywh) 為正規化座標點。
+ * @param options.skipCornerQueries 有 corner head 時略過 DETR query 角點（對齊 Kaya）。
  */
 export function decodeMokuDetections(
   logits: ArrayLike<number>,
   predBoxes: ArrayLike<number>,
-  options: { stoneThreshold?: number; cornerThreshold?: number } = {}
+  options: {
+    stoneThreshold?: number;
+    cornerThreshold?: number;
+    skipCornerQueries?: boolean;
+  } = {}
 ): MokuDecodedDetections {
   const stoneThreshold = options.stoneThreshold ?? MOKU_DEFAULT_STONE_THRESHOLD;
   const cornerThreshold = options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD;
+  const skipCornerQueries = Boolean(options.skipCornerQueries);
   const numQueries = Math.min(
     MOKU_NUM_QUERIES,
     Math.floor(logits.length / MOKU_NUM_CLASSES),
@@ -131,9 +137,9 @@ export function decodeMokuDetections(
     const cx = predBoxes[i * 4] ?? 0;
     const cy = predBoxes[i * 4 + 1] ?? 0;
 
-    // 角點 class 永遠不當成棋子；query 角點保留作為 corner head 失敗時的備援。
+    // 角點 class 永遠不當成棋子；有 corner head 時 query 角點整段略過。
     if (bestClass === MOKU_CLASS_CORNER) {
-      if (bestScore >= cornerThreshold) {
+      if (!skipCornerQueries && bestScore >= cornerThreshold) {
         rawCorners.push({ x: cx, y: cy, score: bestScore, classId: bestClass });
       }
       continue;
@@ -152,6 +158,64 @@ export function decodeMokuDetections(
     // 與 Kaya 相同：約影像對角線 5%（正規化座標下以 0.05 近似）。
     corners: deduplicatePoints(rawCorners, 0.05),
   };
+}
+
+/** 單位正方形內縮角點（分數座標）。 */
+export function insetFractionCorners(fraction = 0.05): CornerFractions {
+  const m = Math.max(0, Math.min(0.45, fraction));
+  return [
+    { x: m, y: m },
+    { x: 1 - m, y: m },
+    { x: 1 - m, y: 1 - m },
+    { x: m, y: 1 - m },
+  ];
+}
+
+/** 四角外接矩形面積過小 → 退化（分數座標，影像面積視為 1）。 */
+export function areFractionCornersDegenerate(
+  corners: CornerFractions,
+  minFraction = 0.02,
+): boolean {
+  const xs = corners.map((c) => c.x);
+  const ys = corners.map((c) => c.y);
+  const bboxArea =
+    (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+  return bboxArea < minFraction;
+}
+
+/**
+ * 任兩角距離小於影像對角線比例時，展開為內縮預設框。
+ * 單位正方形對角線 = √2，minDistFraction 預設 0.05。
+ */
+export function spreadCollapsedFractionCorners(
+  corners: CornerFractions,
+  minDistFraction = 0.05,
+): { corners: CornerFractions; wasCollapsed: boolean } {
+  const minDist = Math.SQRT2 * minDistFraction;
+  let collapsed = false;
+  for (let i = 0; i < 4 && !collapsed; i++) {
+    for (let j = i + 1; j < 4; j++) {
+      const d = Math.hypot(
+        corners[i]!.x - corners[j]!.x,
+        corners[i]!.y - corners[j]!.y,
+      );
+      if (d < minDist) {
+        collapsed = true;
+        break;
+      }
+    }
+  }
+  if (!collapsed) return { corners, wasCollapsed: false };
+  return { corners: insetFractionCorners(0.05), wasCollapsed: true };
+}
+
+/** 對偵測角點做退化／塌縮補救（對齊 Kaya 後處理）。 */
+export function sanitizeDetectedCorners(corners: CornerFractions): CornerFractions {
+  let next = corners;
+  if (areFractionCornersDegenerate(next)) {
+    next = insetFractionCorners(0.05);
+  }
+  return spreadCollapsedFractionCorners(next).corners;
 }
 
 /** 解析 moku-v4 corner_points（已套用 sigmoid 的 score）。 */
@@ -460,26 +524,59 @@ export function buildBoardFromMokuOutputs(
   options: MokuPostprocessOptions = {}
 ): MokuBoardRecognitionResult {
   const hasCornerHead = Boolean(options.cornerPoints && options.cornerPoints.length >= 6);
-  const decoded = decodeMokuDetections(logits, predBoxes, {
+  // 有 corner head 時略過 query 角點；不足 2 點時再以不略過方式備援解一次。
+  let decoded = decodeMokuDetections(logits, predBoxes, {
     stoneThreshold: options.stoneThreshold ?? MOKU_DEFAULT_STONE_THRESHOLD,
     cornerThreshold: options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD,
+    skipCornerQueries: hasCornerHead,
   });
 
-  // moku-v4 優先用 corner head；若有效角點不足 2 個，退回 DETR query 角點（與 Kaya 相容備援）。
   let cornerCandidates = hasCornerHead
     ? decodeCornerPointsHead(options.cornerPoints!, options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD)
     : decoded.corners;
-  if (cornerCandidates.length < 2 && decoded.corners.length >= 2) {
-    cornerCandidates = decoded.corners;
+
+  if (cornerCandidates.length < 2) {
+    const fallbackDecoded = hasCornerHead
+      ? decodeMokuDetections(logits, predBoxes, {
+          stoneThreshold: options.stoneThreshold ?? MOKU_DEFAULT_STONE_THRESHOLD,
+          cornerThreshold: options.cornerThreshold ?? MOKU_CORNER_MIN_THRESHOLD,
+          skipCornerQueries: false,
+        })
+      : decoded;
+    if (hasCornerHead) {
+      decoded = {
+        blackStones: decoded.blackStones,
+        whiteStones: decoded.whiteStones,
+        corners: fallbackDecoded.corners,
+      };
+    }
+    if (fallbackDecoded.corners.length >= 2) {
+      cornerCandidates = fallbackDecoded.corners;
+    }
   }
 
-  const corners =
+  let corners =
     options.overrideCorners && areCornersUsable(options.overrideCorners)
       ? options.overrideCorners
       : orderBoardCorners(cornerCandidates);
 
+  if (!corners && cornerCandidates.length < 2) {
+    // 與 Kaya 相同：角點不足時退回影像內縮框（仍可顯示／手動調）
+    corners = insetFractionCorners(0.05);
+    return {
+      ...emptyResult(boardSize, cornerCandidates.length, decoded.blackStones, decoded.whiteStones),
+      corners,
+      cornersDetected: false,
+    };
+  }
+
   if (!corners) {
     return emptyResult(boardSize, cornerCandidates.length, decoded.blackStones, decoded.whiteStones);
+  }
+
+  // 手動 override 不強制 sanitize；自動偵測角點做退化／塌縮補救
+  if (!(options.overrideCorners && areCornersUsable(options.overrideCorners))) {
+    corners = sanitizeDetectedCorners(corners);
   }
 
   const mapToBoard = createQuadToUnitSquareMap(corners);
