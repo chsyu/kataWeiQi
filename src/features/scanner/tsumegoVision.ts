@@ -1,15 +1,24 @@
 /**
- * 通道 A：局部死活題純 Canvas 辨識（img2sgf 精神）。
- * 流程：找木紋／盤面 ROI → CCL 找近似圓形棋子 → 間距推網格 → 外框貼角。
+ * 通道 A：局部死活題純 Canvas 辨識（先找子再推格）。
+ * 1) 區塊木紋 ROI  2) CCL 圓形棋子  3) 失敗則 ROI 交叉點採樣判子
  */
 
 import { sampleDiskMedianLuminance } from './imageData';
+import {
+  cornersFromBoardRoi,
+  findBoardRoi,
+  type BoardRoi,
+} from './boardRoi';
 import { buildPartialBoardFromStonePoints } from './partialGeometry';
+import { sampleStonesOnRoiGrid } from './roiGridSample';
 import type {
   BoardVisionResult,
   PartialScanCorner,
   TsumegoVisionOptions,
 } from './types';
+
+export type { BoardRoi } from './boardRoi';
+export { findBoardRoi, cornersFromBoardRoi } from './boardRoi';
 
 interface StoneBlob {
   x: number;
@@ -18,13 +27,6 @@ interface StoneBlob {
   color: 'black' | 'white';
   area: number;
 }
-
-export type BoardRoi = {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-};
 
 function buildGray(image: ImageData): Float32Array {
   const gray = new Float32Array(image.width * image.height);
@@ -35,93 +37,11 @@ function buildGray(image: ImageData): Float32Array {
   return gray;
 }
 
-/** 木紋／米色棋盤遮罩（排除藍紫桌布／螢幕背景）。 */
-function buildWoodMask(image: ImageData): Uint8Array {
-  const { width, height, data } = image;
-  const mask = new Uint8Array(width * height);
-  for (let p = 0, i = 0; p < mask.length; p++, i += 4) {
-    const r = data[i] ?? 0;
-    const g = data[i + 1] ?? 0;
-    const b = data[i + 2] ?? 0;
-    const warm = r >= 120 && g >= 90 && r - b >= 25 && g - b >= 10 && r >= g * 0.85;
-    const notTooDark = r + g + b >= 220;
-    const notPureWhite = r < 250 || g < 245 || b < 230;
-    mask[p] = warm && notTooDark && notPureWhite ? 1 : 0;
-  }
-  return mask;
-}
-
-/**
- * 由木紋遮罩取最大連通區塊作為盤面 ROI（含些微外擴）。
- */
-export function findBoardRoi(image: ImageData): BoardRoi | null {
-  const { width, height } = image;
-  const mask = buildWoodMask(image);
-  const visited = new Uint8Array(width * height);
-  let best: { cells: number[]; sumX: number; sumY: number } | null = null;
-
-  for (let start = 0; start < mask.length; start++) {
-    if (!mask[start] || visited[start]) continue;
-    const stack = [start];
-    visited[start] = 1;
-    const cells: number[] = [];
-    let sumX = 0;
-    let sumY = 0;
-    while (stack.length) {
-      const idx = stack.pop()!;
-      cells.push(idx);
-      const x = idx % width;
-      const y = (idx / width) | 0;
-      sumX += x;
-      sumY += y;
-      for (const [nx, ny] of [
-        [x - 1, y],
-        [x + 1, y],
-        [x, y - 1],
-        [x, y + 1],
-      ] as const) {
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        const nIdx = ny * width + nx;
-        if (visited[nIdx] || !mask[nIdx]) continue;
-        visited[nIdx] = 1;
-        stack.push(nIdx);
-      }
-    }
-    if (!best || cells.length > best.cells.length) {
-      best = { cells, sumX, sumY };
-    }
-  }
-
-  // 至少佔畫面 ~2%，避免雜訊
-  if (!best || best.cells.length < width * height * 0.02) return null;
-
-  let x0 = width;
-  let y0 = height;
-  let x1 = 0;
-  let y1 = 0;
-  for (const idx of best.cells) {
-    const x = idx % width;
-    const y = (idx / width) | 0;
-    x0 = Math.min(x0, x);
-    y0 = Math.min(y0, y);
-    x1 = Math.max(x1, x);
-    y1 = Math.max(y1, y);
-  }
-  const padX = Math.round((x1 - x0) * 0.04);
-  const padY = Math.round((y1 - y0) * 0.04);
-  return {
-    x0: Math.max(0, x0 - padX),
-    y0: Math.max(0, y0 - padY),
-    x1: Math.min(width - 1, x1 + padX),
-    y1: Math.min(height - 1, y1 + padY),
-  };
-}
-
 function roiMeanLuminance(gray: Float32Array, width: number, roi: BoardRoi): number {
   let sum = 0;
   let count = 0;
-  for (let y = roi.y0; y <= roi.y1; y++) {
-    for (let x = roi.x0; x <= roi.x1; x++) {
+  for (let y = roi.y0; y <= roi.y1; y += 2) {
+    for (let x = roi.x0; x <= roi.x1; x += 2) {
       sum += gray[y * width + x]!;
       count += 1;
     }
@@ -132,7 +52,7 @@ function roiMeanLuminance(gray: Float32Array, width: number, roi: BoardRoi): num
 function isCircularBlob(
   cells: number[],
   width: number,
-): { cx: number; cy: number; radius: number; area: number; aspect: number; fill: number } | null {
+): { cx: number; cy: number; radius: number; area: number } | null {
   const area = cells.length;
   let sumX = 0;
   let sumY = 0;
@@ -154,19 +74,17 @@ function isCircularBlob(
   const bh = maxY - minY + 1;
   const aspect = Math.max(bw, bh) / Math.max(1, Math.min(bw, bh));
   const fill = area / Math.max(1, bw * bh);
-  if (aspect > 1.65 || fill < 0.42) return null;
+  if (aspect > 1.7 || fill < 0.38) return null;
   return {
     cx: sumX / area,
     cy: sumY / area,
     radius: Math.sqrt(area / Math.PI),
     area,
-    aspect,
-    fill,
   };
 }
 
 /**
- * 在 ROI 內找近似圓形黑／白子（相對盤面亮度，非全圖均值）。
+ * 在 ROI 內找近似圓形黑／白子。
  */
 export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): StoneBlob[] {
   const { width, height } = image;
@@ -178,9 +96,8 @@ export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): Sto
     y1: height - 1,
   };
   const woodMean = roiMeanLuminance(gray, width, roi);
-  // 相對盤面亮度：黑子明顯偏暗、白子明顯偏亮（螢幕題圖通常對比夠）
-  const blackThresh = woodMean * 0.62;
-  const whiteThresh = Math.min(245, woodMean * 1.18 + 12);
+  const blackThresh = woodMean * 0.68;
+  const whiteThresh = Math.min(248, woodMean * 1.14 + 10);
 
   const inRoi = (x: number, y: number) =>
     x >= roi.x0 && x <= roi.x1 && y >= roi.y0 && y <= roi.y1;
@@ -190,12 +107,12 @@ export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): Sto
 
   const flood = (
     start: number,
-    predicate: (v: number, x: number, y: number) => boolean,
+    predicate: (v: number) => boolean,
   ): number[] | null => {
     if (visited[start]) return null;
     const sx = start % width;
     const sy = (start / width) | 0;
-    if (!inRoi(sx, sy) || !predicate(gray[start]!, sx, sy)) return null;
+    if (!inRoi(sx, sy) || !predicate(gray[start]!)) return null;
     const stack = [start];
     visited[start] = 1;
     const cells: number[] = [];
@@ -212,8 +129,7 @@ export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): Sto
       ] as const) {
         if (!inRoi(nx, ny)) continue;
         const nIdx = ny * width + nx;
-        if (visited[nIdx]) continue;
-        if (!predicate(gray[nIdx]!, nx, ny)) continue;
+        if (visited[nIdx] || !predicate(gray[nIdx]!)) continue;
         visited[nIdx] = 1;
         stack.push(nIdx);
       }
@@ -222,60 +138,38 @@ export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): Sto
   };
 
   const roiArea = Math.max(1, (roi.x1 - roi.x0 + 1) * (roi.y1 - roi.y0 + 1));
-  // 棋子約佔 ROI 的一小塊；螢幕題圖子偏小
-  const minArea = Math.max(8, Math.round(roiArea / 12000));
-  const maxArea = Math.round(roiArea / 25);
+  const minArea = Math.max(6, Math.round(roiArea / 14000));
+  const maxArea = Math.round(roiArea / 18);
 
-  // 黑子
   for (let y = roi.y0; y <= roi.y1; y++) {
     for (let x = roi.x0; x <= roi.x1; x++) {
       const cells = flood(y * width + x, (v) => v < blackThresh);
-      if (!cells) continue;
-      if (cells.length < minArea || cells.length > maxArea) continue;
+      if (!cells || cells.length < minArea || cells.length > maxArea) continue;
       const shape = isCircularBlob(cells, width);
       if (!shape) continue;
-      // 核心要比盤面均值暗很多
       const core = sampleDiskMedianLuminance(image, shape.cx, shape.cy, shape.radius * 0.5);
-      if (!(core < woodMean - 35)) continue;
-      blobs.push({
-        x: shape.cx,
-        y: shape.cy,
-        radius: shape.radius,
-        color: 'black',
-        area: shape.area,
-      });
+      if (!(core < woodMean - 28)) continue;
+      blobs.push({ x: shape.cx, y: shape.cy, radius: shape.radius, color: 'black', area: shape.area });
     }
   }
 
   visited.fill(0);
-  // 白子（螢幕白子常無明顯陰影，改以相對盤面偏亮＋圓形為主）
   for (let y = roi.y0; y <= roi.y1; y++) {
     for (let x = roi.x0; x <= roi.x1; x++) {
       const cells = flood(y * width + x, (v) => v > whiteThresh);
-      if (!cells) continue;
-      if (cells.length < minArea || cells.length > maxArea) continue;
+      if (!cells || cells.length < minArea || cells.length > maxArea) continue;
       const shape = isCircularBlob(cells, width);
       if (!shape) continue;
       const core = sampleDiskMedianLuminance(image, shape.cx, shape.cy, shape.radius * 0.5);
-      if (!(core > woodMean + 25)) continue;
-      // 若有暗環更好，但非必要
-      blobs.push({
-        x: shape.cx,
-        y: shape.cy,
-        radius: shape.radius,
-        color: 'white',
-        area: shape.area,
-      });
+      if (!(core > woodMean + 18)) continue;
+      blobs.push({ x: shape.cx, y: shape.cy, radius: shape.radius, color: 'white', area: shape.area });
     }
   }
 
-  // 以半徑共識過濾異常大／小斑
   if (blobs.length >= 3) {
     const radii = blobs.map((b) => b.radius).sort((a, b) => a - b);
     const medianR = radii[Math.floor(radii.length / 2)]!;
-    const filtered = blobs.filter(
-      (b) => b.radius >= medianR * 0.45 && b.radius <= medianR * 2.2,
-    );
+    const filtered = blobs.filter((b) => b.radius >= medianR * 0.4 && b.radius <= medianR * 2.4);
     if (filtered.length >= 2) {
       blobs.length = 0;
       blobs.push(...filtered);
@@ -293,9 +187,6 @@ export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): Sto
   return kept;
 }
 
-/**
- * 偵測影像邊緣是否存在連續高對比粗黑線（棋盤外框），推斷貼角。
- */
 export function detectBorderCorner(
   image: ImageData,
   marginRatio = 0.12,
@@ -327,14 +218,13 @@ export function detectBorderCorner(
   const bottom = edgeScore(x0, x1 + 1, Math.max(y0, y1 - bandH + 1), y1 + 1);
   const left = edgeScore(x0, Math.min(x1 + 1, x0 + bandW), y0, y1 + 1);
   const right = edgeScore(Math.max(x0, x1 - bandW + 1), x1 + 1, y0, y1 + 1);
-  const thresh = 0.18;
+  const thresh = 0.16;
 
   const hasTop = top >= thresh;
   const hasBottom = bottom >= thresh;
   const hasLeft = left >= thresh;
   const hasRight = right >= thresh;
-  const count = [hasTop, hasBottom, hasLeft, hasRight].filter(Boolean).length;
-  if (count < 2) return 'center';
+  if ([hasTop, hasBottom, hasLeft, hasRight].filter(Boolean).length < 2) return 'center';
 
   if (hasTop && hasRight && !hasBottom && !hasLeft) return 'TR';
   if (hasTop && hasLeft && !hasBottom && !hasRight) return 'TL';
@@ -351,74 +241,83 @@ export function detectBorderCorner(
   return scores[0]?.corner ?? 'center';
 }
 
-/** ROI → 影像比例四角（局部失敗時至少對準盤面區塊，而非整張照片）。 */
-export function cornersFromBoardRoi(
-  roi: BoardRoi,
-  imageWidth: number,
-  imageHeight: number,
-): import('../../utils/photoBoardCorners').CornerFractions | null {
-  if (!(imageWidth > 0) || !(imageHeight > 0)) return null;
-  const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  return [
-    { x: clamp(roi.x0 / imageWidth), y: clamp(roi.y0 / imageHeight) },
-    { x: clamp(roi.x1 / imageWidth), y: clamp(roi.y0 / imageHeight) },
-    { x: clamp(roi.x1 / imageWidth), y: clamp(roi.y1 / imageHeight) },
-    { x: clamp(roi.x0 / imageWidth), y: clamp(roi.y1 / imageHeight) },
-  ];
-}
-
 /**
- * 從 ImageData 辨識局部死活題：先找子再推格。
+ * 從 ImageData 辨識局部死活題：先找子再推格；CCL 不足時改 ROI 網格採樣。
  */
 export function recognizeTsumegoFromImageData(
   image: ImageData,
   opts: TsumegoVisionOptions = {},
 ): BoardVisionResult {
+  const expected = opts.expectedBoardSize ?? 9;
   const roi = findBoardRoi(image);
-  const blobs = findStoneBlobs(image, roi);
   const detectedCorner = opts.expectedCorner ?? detectBorderCorner(image, 0.12, roi);
 
-  // 有找到子：用棋子間距推格（緊貼子群，必要時再 pad 到期望格數）
+  // A) CCL 找子 → 間距推格
+  const blobs = findStoneBlobs(image, roi);
   if (blobs.length >= 2) {
     const result = buildPartialBoardFromStonePoints(
       blobs.map((b) => ({ x: b.x, y: b.y, color: b.color })),
       {
         imageWidth: image.width,
         imageHeight: image.height,
-        expectedBoardSize: opts.expectedBoardSize,
+        expectedBoardSize: expected,
         detectedCorner,
         fitMode: 'stone-tight',
       },
     );
-    if (result.stones.some(Boolean)) return result;
+    if (result.stones.filter(Boolean).length >= 2 && result.confidence >= 0.25) {
+      return result;
+    }
   }
 
-  // 找不到子：若有木紋 ROI，至少把預覽框對準盤面（避免整張照片大外框）
+  // B) 有 ROI：在盤面矩形上鋪格採樣判子（螢幕題圖主備援）
   if (roi) {
+    const sampled = sampleStonesOnRoiGrid(image, roi, expected, detectedCorner);
+    if (sampled.stones.filter(Boolean).length >= 2) {
+      // 用採樣到的子座標再精煉一次間距網格
+      const points: Array<{ x: number; y: number; color: 'black' | 'white' }> = [];
+      for (let i = 0; i < sampled.stones.length; i++) {
+        const stone = sampled.stones[i];
+        if (!stone || !sampled.intersections?.[i]) continue;
+        points.push({
+          x: sampled.intersections[i]!.x,
+          y: sampled.intersections[i]!.y,
+          color: stone,
+        });
+      }
+      if (points.length >= 2) {
+        const refined = buildPartialBoardFromStonePoints(points, {
+          imageWidth: image.width,
+          imageHeight: image.height,
+          expectedBoardSize: expected,
+          detectedCorner,
+          fitMode: 'stone-tight',
+        });
+        if (refined.stones.filter(Boolean).length >= 2) {
+          return { ...refined, confidence: Math.max(refined.confidence, sampled.confidence) };
+        }
+      }
+      return sampled;
+    }
+
     return {
-      boardSize: opts.expectedBoardSize ?? 9,
-      stones: Array.from({ length: (opts.expectedBoardSize ?? 9) ** 2 }, () => null),
-      confidence: 0.05,
+      boardSize: expected,
+      stones: Array.from({ length: expected * expected }, () => null),
+      confidence: 0.08,
       method: 'tsumego-geometry',
       detectedCorner,
       corners: cornersFromBoardRoi(roi, image.width, image.height),
     };
   }
 
-  // 無木紋也無子：給畫面中央約 55% 的框，避免整張照片大外框
-  const inset = 0.225;
+  // C) 無 ROI：不要亂畫整圖大框；回傳空結果讓 UI 提示重拍
   return {
-    boardSize: opts.expectedBoardSize ?? 9,
-    stones: Array.from({ length: (opts.expectedBoardSize ?? 9) ** 2 }, () => null),
+    boardSize: expected,
+    stones: Array.from({ length: expected * expected }, () => null),
     confidence: 0,
     method: 'tsumego-geometry',
     detectedCorner,
-    corners: [
-      { x: inset, y: inset },
-      { x: 1 - inset, y: inset },
-      { x: 1 - inset, y: 1 - inset },
-      { x: inset, y: 1 - inset },
-    ],
+    corners: null,
   };
 }
 

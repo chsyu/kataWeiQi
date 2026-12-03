@@ -71,8 +71,8 @@ import {
 const PARTIAL_TARGET_FULL_SIZE: BoardSize = 19;
 /** 雙通道單次嘗試上限，逾時立即回退 Moku，避免 iPhone 卡死 */
 const DUAL_CHANNEL_TIMEOUT_MS = 8000;
-/** 局部幾何：有找到棋子即可採用（不再強求高信心後才放棄改走歪斜四角） */
-const PARTIAL_GEOMETRY_MIN_CONFIDENCE = 0.25;
+/** 局部幾何：有找到棋子即可採用 */
+const PARTIAL_GEOMETRY_MIN_CONFIDENCE = 0.2;
 /** 全盤雙通道自動定格最低信心；低於此則回退 Moku／手動四角 */
 const DUAL_CHANNEL_MIN_CONFIDENCE = 0.35;
 
