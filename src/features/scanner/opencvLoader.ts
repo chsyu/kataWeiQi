@@ -12,7 +12,7 @@ export type OpenCvModule = any;
 let cvPromise: Promise<OpenCvModule> | null = null;
 let cvFailed = false;
 
-/** iOS／iPhone 上 OpenCV.js 易卡住，全盤掃描應優先跳過改走 Moku。 */
+/** iOS／iPhone 上 OpenCV.js 易卡住，全盤掃描應跳過改走純 Canvas 網格擬合（非 Moku 四角）。 */
 export function shouldSkipOpenCvOnThisDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';

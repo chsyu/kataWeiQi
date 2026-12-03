@@ -7,10 +7,28 @@ import {
   clusterAxisPositions,
   fitGridFromAxes,
   intersectionsFromGrid,
+  type FittedGrid,
   type LineSegment,
 } from './gridFit';
 import { loadOpenCv, type OpenCvModule } from './opencvLoader';
 import type { BoardVisionResult, FullBoardVisionOptions, StoneColor } from './types';
+
+function cornersFromFittedGrid(
+  grid: FittedGrid,
+  imageWidth: number,
+  imageHeight: number,
+): BoardVisionResult['corners'] {
+  if (!(imageWidth > 0) || !(imageHeight > 0)) return null;
+  const last = grid.xs.length - 1;
+  if (last < 1 || grid.ys.length !== grid.xs.length) return null;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  return [
+    { x: clamp(grid.xs[0]! / imageWidth), y: clamp(grid.ys[0]! / imageHeight) },
+    { x: clamp(grid.xs[last]! / imageWidth), y: clamp(grid.ys[0]! / imageHeight) },
+    { x: clamp(grid.xs[last]! / imageWidth), y: clamp(grid.ys[last]! / imageHeight) },
+    { x: clamp(grid.xs[0]! / imageWidth), y: clamp(grid.ys[last]! / imageHeight) },
+  ];
+}
 
 function deleteMats(...mats: Array<{ delete: () => void } | null | undefined>) {
   for (const mat of mats) {
@@ -143,6 +161,7 @@ function recognizeWithCv(
       };
     }
 
+    const corners = cornersFromFittedGrid(grid, image.width, image.height);
     const inBounds = grid.xs.every((x) => x >= 0 && x < image.width)
       && grid.ys.every((y) => y >= 0 && y < image.height);
     if (!inBounds) {
@@ -152,6 +171,7 @@ function recognizeWithCv(
         confidence: 0.05,
         method: 'opencv-grid',
         intersections: intersectionsFromGrid(grid),
+        corners,
       };
     }
 
@@ -167,6 +187,7 @@ function recognizeWithCv(
       intersections: intersectionsFromGrid(grid),
       confidence,
       method: 'opencv-grid',
+      corners,
     };
   } finally {
     deleteMats(src, gray, blur, edges);

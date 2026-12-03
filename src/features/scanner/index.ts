@@ -25,6 +25,10 @@ export {
   recognizeAxisAlignedBoardFromImageData,
   recognizeAxisAlignedBoardFromImageUrl,
 } from './axisAlignedBoard';
+export {
+  recognizeCanvasFullBoardFromImageData,
+  recognizeCanvasFullBoardFromImageUrl,
+} from './canvasGridVision';
 export { loadOpenCv, resetOpenCvLoadState, shouldSkipOpenCvOnThisDevice } from './opencvLoader';
 export { withTimeout } from './withTimeout';
 export {

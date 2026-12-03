@@ -36,6 +36,7 @@ import { resolveUiLanguage } from '../utils/uiText';
 import { useGameStore } from '../store/gameStore';
 import {
   areCornersUsable,
+  cornersToImagePixels,
   defaultCornerFractions,
   type CornerFractions,
 } from '../utils/photoBoardCorners';
@@ -50,7 +51,7 @@ import {
 } from '../utils/partialBoardPlacement';
 import { PARTIAL_SCAN_SIZES } from '../utils/estimatePartialBoardSize';
 import {
-  recognizeAxisAlignedBoardFromImageUrl,
+  recognizeCanvasFullBoardFromImageUrl,
   recognizeFullBoardFromImageUrl,
   recognizeTsumegoFromImageUrl,
   PLACEMENT_TO_PARTIAL_CORNER,
@@ -476,45 +477,34 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             return;
           }
 
-          // —— 完整棋盤：軸對齊 ROI 優先（避免 Moku 透視四角跑掉）——
+          // —— 完整棋盤（對齊 qipancheck 通道 B）：網格擬合定格，禁止 Moku 自訂四角 ——
+          // iOS 跳過 OpenCV WASM → 改走純 Canvas ROI／格線；桌機可再試 OpenCV Hough。
           const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
-          setAutoTraceStatus(t('對準盤面並辨識棋子…', 'Aligning board and detecting stones...'));
-          let axisCorners: CornerFractions | null = null;
-          try {
-            const axis = await withTimeout(
-              recognizeAxisAlignedBoardFromImageUrl(targetUrl, size),
-              12000,
-              '軸對齊辨識逾時',
+          setAutoTraceStatus(t('網格擬合中（非 Moku 四角）…', 'Fitting grid (not Moku corners)...'));
+
+          const canvas = await withTimeout(
+            recognizeCanvasFullBoardFromImageUrl(targetUrl, size),
+            12000,
+            'Canvas 網格擬合逾時',
+          );
+          if (isStale()) return;
+          const canvasFilled = canvas.stones.filter(Boolean).length;
+          if (canvas.corners && areCornersUsable(canvas.corners) && canvasFilled >= 1) {
+            setHasMokuCache(false);
+            setCornerFractions(canvas.corners);
+            setStones(canvas.stones);
+            setStep('stones');
+            setAutoTraceStatus(
+              t(
+                `已用軸對齊網格定格（${canvasFilled} 子）。若偏差請拖曳「對齊角點」。`,
+                `Axis-aligned grid lock (${canvasFilled} stones). Drag Align corners if needed.`,
+              ),
             );
-            if (isStale()) return;
-            const axisFilled = axis.stones.filter(Boolean).length;
-            if (axis.corners && areCornersUsable(axis.corners)) {
-              axisCorners = axis.corners;
-            }
-            // 有可用矩形角點且至少辨到若干子 → 直接採用，絕不改走 Moku 透視
-            if (axisCorners && axisFilled >= 2) {
-              setHasMokuCache(false);
-              setCornerFractions(axisCorners);
-              setStones(axis.stones);
-              setStep('stones');
-              setAutoTraceStatus(
-                t(
-                  `已軸對齊定格（${axisFilled} 子）。若格線偏差可改用「對齊角點」微調。`,
-                  `Axis-aligned lock (${axisFilled} stones). Use Align corners if the grid is slightly off.`,
-                ),
-              );
-              return;
-            }
-            // 有角點但子太少：先鎖矩形角點，後續 AI 只做子採樣、不可覆寫角點
-            if (axisCorners) {
-              setCornerFractions(axisCorners);
-            }
-          } catch (axisError) {
-            console.warn('Axis-aligned board recognition failed', axisError);
+            return;
           }
 
           if (!shouldSkipOpenCvOnThisDevice()) {
-            setAutoTraceStatus(t('網格擬合中…', 'Fitting grid...'));
+            setAutoTraceStatus(t('OpenCV 網格擬合中…', 'OpenCV grid fitting...'));
             const vision = await withTimeout(
               recognizeFullBoardFromImageUrl(targetUrl, {
                 boardSize: size,
@@ -525,80 +515,56 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               '網格擬合逾時',
             );
             if (isStale()) return;
-            if (vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE && vision.stones.some(Boolean)) {
+            if (
+              vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE
+              && vision.stones.some(Boolean)
+              && vision.corners
+              && areCornersUsable(vision.corners)
+            ) {
               setHasMokuCache(false);
+              setCornerFractions(vision.corners);
               setStones(vision.stones);
-              // 優先保留軸對齊矩形角點，避免 OpenCV／後續路徑畫出歪斜透視
-              if (axisCorners) {
-                setCornerFractions(axisCorners);
-              } else if (vision.corners && areCornersUsable(vision.corners)) {
-                setCornerFractions(vision.corners);
-              } else {
-                ensureManualCorners();
-              }
               setStep('stones');
               setAutoTraceStatus(
                 t(
-                  `網格擬合完成（信心 ${Math.round(vision.confidence * 100)}%），請檢查棋子後匯入。`,
-                  `Grid fit done (${Math.round(vision.confidence * 100)}% confidence). Review before importing.`,
+                  `OpenCV 網格擬合完成（信心 ${Math.round(vision.confidence * 100)}%）。`,
+                  `OpenCV grid fit done (${Math.round(vision.confidence * 100)}% confidence).`,
                 ),
               );
               return;
             }
           }
 
-          // 已有軸對齊角點：用矩形角點呼叫 AI 只重採樣棋子，禁止 Moku 自訂歪斜四角
-          if (axisCorners) {
+          // Canvas 有矩形角點但子偏少：仍鎖角點，請使用者手動補子（绝不交给 Moku 四角）
+          if (canvas.corners && areCornersUsable(canvas.corners)) {
             setHasMokuCache(false);
-            setCornerFractions(axisCorners);
-            setAutoTraceStatus(t('以軸對齊角點辨識棋子…', 'Detecting stones with axis-aligned corners...'));
-            if (typeof Worker !== 'undefined') {
-              try {
-                const mokuWithCorners = await withTimeout(
-                  recognizePhotoBoardWithMoku(targetUrl, size, {
-                    sensitivity: mokuSensitivity,
-                    overrideCorners: axisCorners,
-                    onProgress: (event) => {
-                      if (isStale()) return;
-                      formatMokuProgress(event);
-                    },
-                  }),
-                  90000,
-                  'AI 辨識逾時',
-                );
-                if (isStale()) return;
-                setMokuDownloadPercent(null);
-                // 不設 hasMokuCache：避免後續 remap 用歪斜角蓋掉矩形
-                setCornerFractions(axisCorners);
-                setStones(mokuWithCorners.stones);
-                setStep('stones');
-                setAutoTraceStatus(
-                  t(
-                    '已用軸對齊格線辨識棋子，請檢查後匯入。',
-                    'Stones detected on axis-aligned grid. Review before importing.',
-                  ),
-                );
-                return;
-              } catch (mokuLockedError) {
-                console.warn('Moku with axis corners failed', mokuLockedError);
-                setMokuDownloadPercent(null);
-              }
-            }
-            // 至少鎖住矩形格線，讓使用者手動補子
-            setStones(makeEmptyStones(size));
+            setCornerFractions(canvas.corners);
+            setStones(canvas.stones.some(Boolean) ? canvas.stones : makeEmptyStones(size));
             setStep('stones');
             setAutoTraceStatus(
-              t('已鎖定盤面範圍，請手動標記棋子或重拍。', 'Board locked. Mark stones manually or retake.'),
+              t(
+                '已鎖定軸對齊盤面。棋子請手動點選校正，或重拍更清晰的圖。',
+                'Axis-aligned board locked. Tap to mark stones, or retake a clearer photo.',
+              ),
             );
             return;
           }
 
+          // 找不到盤面：進入手動對齊，不要跑 Moku 透視四角
+          setHasMokuCache(false);
+          ensureManualCorners();
+          setStones(makeEmptyStones(size));
+          setStep('corners');
           setAutoTraceStatus(
-            t('自動定格信心不足，改用 AI 備援…', 'Auto lock confidence low, falling back to AI...'),
+            t(
+              '無法自動鎖定盤面。請拖曳四角對準棋盤外緣後再「重新自動辨識」。',
+              'Could not lock the board. Drag the four corners onto the edges, then Re-detect.',
+            ),
           );
+          return;
         } catch (visionError) {
           if (isStale()) return;
-          console.warn('Dual-channel board vision failed, falling back', visionError);
+          console.warn('Dual-channel board vision failed', visionError);
           if (scanModeRef.current === 'partial') {
             setHasMokuCache(false);
             setCornerFractions(null);
@@ -612,27 +578,49 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             );
             return;
           }
+          // 完整盤：失敗也不改走 Moku 四角
+          setHasMokuCache(false);
+          ensureManualCorners();
+          setStones(makeEmptyStones(boardSize));
+          setStep('corners');
           setAutoTraceStatus(
-            t('自動擬合逾時或失敗，改用 AI 備援…', 'Auto grid fit timed out, falling back to AI...'),
+            t(
+              '自動網格擬合失敗。請拖曳四角對準棋盤後再「重新自動辨識」。',
+              'Auto grid fit failed. Drag corners onto the board, then Re-detect.',
+            ),
           );
+          return;
         }
       }
 
       if (isStale()) return;
-      // 局部題已在上方完整處理，不再進入 Moku 透視路徑
+      // 局部題已在上方完整處理
       if (scanModeRef.current === 'partial') return;
+
+      // 僅在使用者已手動對齊角點後，才用角點重採樣棋子（可選 Moku，但強制 overrideCorners）
+      const lockedCorners =
+        useCurrentCorners && cornerFractions && areCornersUsable(cornerFractions)
+          ? cornerFractions
+          : null;
+      if (!lockedCorners) {
+        ensureManualCorners();
+        setStep('corners');
+        setAutoTraceStatus(
+          t(
+            '請先拖曳四角對準棋盤，再按「重新自動辨識」。',
+            'Drag the four corners onto the board, then tap Re-detect.',
+          ),
+        );
+        return;
+      }
 
       if (typeof Worker !== 'undefined') {
         try {
-          setAutoTraceStatus(t('AI 自動辨識棋盤與棋子中…', 'Auto-detecting board and stones...'));
-          // 模型下載可較久，但仍設上限，避免永遠鎖住
+          setAutoTraceStatus(t('依已對齊角點辨識棋子中…', 'Detecting stones with locked corners...'));
           const mokuResult = await withTimeout(
             recognizePhotoBoardWithMoku(targetUrl, boardSize, {
               sensitivity: mokuSensitivity,
-              overrideCorners:
-                useCurrentCorners && cornerFractions && areCornersUsable(cornerFractions)
-                  ? cornerFractions
-                  : null,
+              overrideCorners: lockedCorners,
               onProgress: (event) => {
                 if (isStale()) return;
                 formatMokuProgress(event);
@@ -643,48 +631,28 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           );
           if (isStale()) return;
           setMokuDownloadPercent(null);
-
-          setHasMokuCache(true);
-          if (mokuResult.corners) {
-            setCornerFractions(mokuResult.corners);
-            const nextStones = mokuResult.stones;
-            setSizeSuggestion(null);
-            setStones(nextStones);
-            // 自動辨識成功後直接進入「校準棋子」，與 kayago 相同不必先手動拉角。
-            setStep('stones');
-            setAutoTraceStatus(
-              mokuResult.total > 0 || nextStones.some(Boolean)
-                ? t(
-                  'AI 已自動辨識棋盤與棋子，請檢查後再匯入。',
-                  'AI auto-detected the board and stones. Review before importing.',
-                )
-                : t(
-                  '已自動偵測到棋盤範圍，但未辨識到棋子。可調高靈敏度或手動標記。',
-                  'Board bounds detected, but no stones found. Try higher sensitivity or mark manually.',
-                )
-            );
-            return;
-          }
-          ensureManualCorners();
-          setStep('corners');
+          // 不採用 mokuResult.corners；角點維持使用者／網格擬合結果
+          setHasMokuCache(false);
+          setCornerFractions(lockedCorners);
+          setStones(mokuResult.stones);
+          setStep('stones');
           setAutoTraceStatus(
-            t(
-              'AI 未能自動鎖定棋盤四角，已改為手動對齊。請拖曳彩色角點對準棋盤外緣後再辨識。',
-              'Could not auto-lock board corners. Drag the colored handles onto the board edges, then re-detect.'
-            )
+            mokuResult.total > 0 || mokuResult.stones.some(Boolean)
+              ? t('已依對齊角點辨識棋子，請檢查後再匯入。', 'Stones detected with locked corners. Review before importing.')
+              : t('角點已鎖定，但未辨識到棋子。可調高靈敏度或手動標記。', 'Corners locked, but no stones found. Raise sensitivity or mark manually.'),
           );
           return;
         } catch (mokuError) {
           if (isStale()) return;
           const message = mokuError instanceof Error ? mokuError.message : String(mokuError);
-          console.warn('Moku AI board recognition failed, falling back to classic sampler', mokuError);
+          console.warn('Moku stone sampling with locked corners failed', mokuError);
           setMokuDownloadPercent(null);
           setHasMokuCache(false);
           setAutoTraceStatus(
             t(
-              `AI 辨識失敗（${message}），改用備援模式…`,
-              `AI recognition failed (${message}), using fallback…`
-            )
+              `角點採樣失敗（${message}），改用備援模式…`,
+              `Corner sampling failed (${message}), using fallback…`,
+            ),
           );
         }
       }
@@ -696,21 +664,24 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         ...getPhotoBoardRecognitionOptionsForSensitivity(
           Number.isFinite(classicSensitivity) ? classicSensitivity : DEFAULT_PHOTO_BOARD_RECOGNITION_SENSITIVITY
         ),
+        ...(photoNatural
+          ? { corners: cornersToImagePixels(lockedCorners, photoNatural.width, photoNatural.height) }
+          : {}),
       });
       if (isStale()) return;
-      ensureManualCorners();
+      setCornerFractions(lockedCorners);
       setStones(result.stones);
       setStep(result.total > 0 ? 'stones' : 'corners');
       setAutoTraceStatus(
         result.total > 0
           ? t(
-            `已使用備援模式辨識 ${result.total} 顆棋子。若格線未對準，請回到「對齊角點」調整後再辨識。`,
-            `Fallback traced ${result.total} stones. If the grid is off, align corners then re-detect.`
+            `已依對齊角點辨識 ${result.total} 顆棋子。`,
+            `Detected ${result.total} stones with locked corners.`,
           )
           : t(
-            '自動辨識未成功。請拖曳四個彩色角點對準棋盤，再按「重新自動辨識」。',
-            'Auto-detection failed. Drag the four colored corners onto the board, then tap Re-detect.'
-          )
+            '未辨識到棋子。請調整角點或手動標記。',
+            'No stones found. Adjust corners or mark manually.',
+          ),
       );
     } catch (error) {
       if (isStale()) return;
@@ -735,6 +706,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     formatMokuProgress,
     guideCorner,
     mokuSensitivity,
+    photoNatural,
     photoUrl,
     placementCorner,
     t,
