@@ -16,35 +16,36 @@ const CORNER_LABELS: Record<string, string> = {
   center: '中央',
 };
 
-type FramePlacement = {
-  justify: 'center' | 'start' | 'end';
-  align: 'center' | 'start' | 'end';
-  /** 正方形邊長佔預覽較短邊的比例 */
-  shortSideRatio: number;
-};
+type FrameRect = { x: number; y: number; w: number; h: number };
 
-function placementForMode(mode: ScanGuideMode): FramePlacement {
-  if (mode.kind === 'full') {
-    // 辨識需要棋盤幾乎佔滿取景；引導改為貼近邊緣的正方形，避免中間瘦長框誤導。
-    return { justify: 'center', align: 'center', shortSideRatio: 0.96 };
-  }
-  const shortSideRatio = 0.78;
-  switch (mode.corner) {
+/** 局部題：恢復原本角落／中央裁切框（約 72%），供幾何定格對齊。 */
+function partialFrameRect(corner: 'TL' | 'TR' | 'BL' | 'BR' | 'center'): FrameRect {
+  const size = 0.72;
+  const margin = 0.06;
+  switch (corner) {
     case 'TL':
-      return { justify: 'start', align: 'start', shortSideRatio };
+      return { x: margin, y: margin, w: size, h: size };
     case 'TR':
-      return { justify: 'end', align: 'start', shortSideRatio };
+      return { x: 1 - margin - size, y: margin, w: size, h: size };
     case 'BL':
-      return { justify: 'start', align: 'end', shortSideRatio };
+      return { x: margin, y: 1 - margin - size, w: size, h: size };
     case 'BR':
-      return { justify: 'end', align: 'end', shortSideRatio };
+      return { x: 1 - margin - size, y: 1 - margin - size, w: size, h: size };
     default:
-      return { justify: 'center', align: 'center', shortSideRatio };
+      return { x: (1 - size) / 2, y: (1 - size) / 2, w: size, h: size };
   }
 }
 
+type FullPlacement = {
+  justify: 'center';
+  align: 'center';
+  shortSideRatio: number;
+};
+
 /**
- * 半透明取景引導：正方形網格（匹配棋盤），全盤採近滿幅，局部採角落框。
+ * 半透明取景引導：
+ * - 全盤：近滿幅正方形（與辨識需求一致）
+ * - 局部：恢復原本角落裁切框（幾何定格依賴此取景）
  */
 export const CameraGuideOverlay: React.FC<CameraGuideOverlayProps> = ({
   mode,
@@ -60,43 +61,116 @@ export const CameraGuideOverlay: React.FC<CameraGuideOverlayProps> = ({
     return coords;
   }, [boardSize]);
 
-  const placement = placementForMode(mode);
   const cornerLabel = mode.kind === 'partial' ? CORNER_LABELS[mode.corner] : null;
 
-  const justifyClass =
-    placement.justify === 'start'
-      ? 'justify-start'
-      : placement.justify === 'end'
-        ? 'justify-end'
-        : 'justify-center';
-  const alignClass =
-    placement.align === 'start'
-      ? 'items-start'
-      : placement.align === 'end'
-        ? 'items-end'
-        : 'items-center';
+  // —— 局部題：原本 SVG 單位座標裁切框 ——
+  if (mode.kind === 'partial') {
+    const frame = partialFrameRect(mode.corner);
+    return (
+      <div
+        className={['pointer-events-none absolute inset-0', className].filter(Boolean).join(' ')}
+        data-camera-guide-overlay="true"
+        data-camera-guide-kind="partial"
+        aria-hidden="true"
+      >
+        <svg
+          className="absolute inset-0 h-full w-full"
+          viewBox="0 0 1 1"
+          preserveAspectRatio="none"
+        >
+          <defs>
+            <mask id="camera-guide-partial-frame-mask">
+              <rect x="0" y="0" width="1" height="1" fill="white" />
+              <rect
+                x={frame.x}
+                y={frame.y}
+                width={frame.w}
+                height={frame.h}
+                fill="black"
+              />
+            </mask>
+          </defs>
+          <rect
+            x="0"
+            y="0"
+            width="1"
+            height="1"
+            fill="rgba(0,0,0,0.45)"
+            mask="url(#camera-guide-partial-frame-mask)"
+          />
+          <rect
+            x={frame.x}
+            y={frame.y}
+            width={frame.w}
+            height={frame.h}
+            fill="none"
+            stroke="rgba(255,255,255,0.85)"
+            strokeWidth={0.006}
+          />
+          {lines.map((t, i) => {
+            const x = frame.x + t * frame.w;
+            const y = frame.y + t * frame.h;
+            return (
+              <React.Fragment key={`g-${i}`}>
+                <line
+                  x1={x}
+                  y1={frame.y}
+                  x2={x}
+                  y2={frame.y + frame.h}
+                  stroke="rgba(255,255,255,0.35)"
+                  strokeWidth={0.002}
+                />
+                <line
+                  x1={frame.x}
+                  y1={y}
+                  x2={frame.x + frame.w}
+                  y2={y}
+                  stroke="rgba(255,255,255,0.35)"
+                  strokeWidth={0.002}
+                />
+              </React.Fragment>
+            );
+          })}
+        </svg>
+        {(hint || cornerLabel) && (
+          <div className="absolute bottom-3 left-0 right-0 flex flex-col items-center gap-1 px-3 text-center">
+            {cornerLabel ? (
+              <span className="rounded bg-black/55 px-2 py-0.5 text-xs font-semibold text-white">
+                {cornerLabel}
+              </span>
+            ) : null}
+            {hint ? (
+              <span className="rounded bg-black/55 px-2 py-1 text-[0.6875rem] text-white/95">
+                {hint}
+              </span>
+            ) : null}
+          </div>
+        )}
+      </div>
+    );
+  }
 
+  // —— 全盤：近滿幅正方形 ——
+  const placement: FullPlacement = {
+    justify: 'center',
+    align: 'center',
+    shortSideRatio: 0.96,
+  };
   const side = `${(placement.shortSideRatio * 100).toFixed(2)}cqmin`;
 
   return (
     <div
       className={[
-        'pointer-events-none absolute inset-0 flex',
-        justifyClass,
-        alignClass,
+        'pointer-events-none absolute inset-0 flex justify-center items-center',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
       style={{ containerType: 'size' }}
       data-camera-guide-overlay="true"
-      data-camera-guide-kind={mode.kind}
+      data-camera-guide-kind="full"
       aria-hidden="true"
     >
-      {/*
-        以 cqmin（容器較短邊）決定正方形，全盤 ~96% 貼近邊緣。
-        box-shadow 做暗角，避免舊版 viewBox stretch 把直式預覽拉成瘦長誤導框。
-      */}
       <div
         className="relative"
         style={{
@@ -131,20 +205,13 @@ export const CameraGuideOverlay: React.FC<CameraGuideOverlayProps> = ({
         </svg>
       </div>
 
-      {(hint || cornerLabel) && (
+      {hint ? (
         <div className="absolute bottom-3 left-0 right-0 z-[1] flex flex-col items-center gap-1 px-3 text-center">
-          {cornerLabel ? (
-            <span className="rounded bg-black/55 px-2 py-0.5 text-xs font-semibold text-white">
-              {cornerLabel}
-            </span>
-          ) : null}
-          {hint ? (
-            <span className="rounded bg-black/55 px-2 py-1 text-[0.6875rem] text-white/95">
-              {hint}
-            </span>
-          ) : null}
+          <span className="rounded bg-black/55 px-2 py-1 text-[0.6875rem] text-white/95">
+            {hint}
+          </span>
         </div>
-      )}
+      ) : null}
     </div>
   );
 };

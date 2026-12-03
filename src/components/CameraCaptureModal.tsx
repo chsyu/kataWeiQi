@@ -184,8 +184,8 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
           'Fill the white frame with the board edges, then capture',
         )
       : t(
-          '請將題圖對齊白框後拍攝',
-          'Align the problem with the white frame, then capture',
+          '請將局部題圖對齊角落／中央白框後拍攝',
+          'Align the tsumego with the corner/center frame, then capture',
         )
     : undefined;
 
