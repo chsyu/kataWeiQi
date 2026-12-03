@@ -52,6 +52,14 @@ import {
   estimatePartialBoardSize,
   PARTIAL_SCAN_SIZES,
 } from '../utils/estimatePartialBoardSize';
+import {
+  recognizeFullBoardFromImageUrl,
+  recognizeTsumegoFromImageUrl,
+  PLACEMENT_TO_PARTIAL_CORNER,
+  partialCornerToPlacement,
+  type PartialScanCorner,
+  type ScanGuideMode,
+} from '../features/scanner';
 import { CameraCaptureModal } from './CameraCaptureModal';
 import {
   PhotoBoardCalibrationView,
@@ -59,6 +67,8 @@ import {
 } from './PhotoBoardCalibrationView';
 
 const PARTIAL_TARGET_FULL_SIZE: BoardSize = 19;
+/** 雙通道自動定格最低信心；低於此則回退 Moku／手動四角 */
+const DUAL_CHANNEL_MIN_CONFIDENCE = 0.35;
 
 type SizeSuggestion = {
   size: BoardSize;
@@ -98,13 +108,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   onClose,
   onImportSgf,
   onAddSetupStones,
-  defaultBoardSize: _defaultBoardSize,
+  // 拍照辨識固定以 19 路為預設，不沿用對局盤面大小
+  defaultBoardSize: _ignoredDefaultBoardSize,
   defaultKomi,
   currentBoard,
   currentPlayer,
   initialPhotoFile = null,
   returnFocus,
 }) => {
+  void _ignoredDefaultBoardSize;
   const appLocale = useGameStore((state) => state.settings.appLocale);
   const isEn = resolveUiLanguage(appLocale) === 'en';
   const t = React.useMemo(() => (zh: string, en: string): string => (isEn ? en : zh), [isEn]);
@@ -125,6 +137,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const [scanMode, setScanMode] = React.useState<'full' | 'partial'>('full');
   scanModeRef.current = scanMode;
   const [placementCorner, setPlacementCorner] = React.useState<BoardCornerPlacement>('top-left');
+  /** 相機局部取景引導角（含中央） */
+  const [guideCorner, setGuideCorner] = React.useState<PartialScanCorner>('TL');
   const [autoGuessCorner, setAutoGuessCorner] = React.useState(true);
   const [sizeSuggestion, setSizeSuggestion] = React.useState<SizeSuggestion | null>(null);
   const [komiText, setKomiText] = React.useState(() => String(defaultKomi));
@@ -355,14 +369,85 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     }
   }, [t]);
 
+  const cameraGuideMode = React.useMemo<ScanGuideMode>(() => {
+    if (scanMode === 'partial') {
+      return {
+        kind: 'partial',
+        corner: guideCorner,
+        visibleSize: boardSize,
+      };
+    }
+    const size = boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19;
+    return { kind: 'full', boardSize: size };
+  }, [boardSize, guideCorner, scanMode]);
+
   const autoTracePhoto = React.useCallback(async (overrideUrl?: string, useCurrentCorners = false) => {
     const targetUrl = overrideUrl ?? photoUrl;
     if (!targetUrl) return;
     setIsAutoTracing(true);
     setMokuDownloadPercent(null);
-    setAutoTraceStatus(t('AI 自動辨識棋盤與棋子中…', 'Auto-detecting board and stones...'));
+    setAutoTraceStatus(t('自動擬合棋盤格線中…', 'Fitting board grid...'));
     suppressRemapRef.current = true;
     try {
+      // 雙通道主路徑：全盤 OpenCV／局部 Canvas 幾何，成功則略過手動四角
+      if (!useCurrentCorners) {
+        try {
+          if (scanModeRef.current === 'partial') {
+            setAutoTraceStatus(t('局部題幾何辨識中…', 'Recognizing tsumego geometry...'));
+            const vision = await recognizeTsumegoFromImageUrl(targetUrl, {
+              expectedBoardSize: boardSize,
+              expectedCorner: autoGuessCorner ? undefined : PLACEMENT_TO_PARTIAL_CORNER[placementCorner],
+            });
+            if (vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE && vision.stones.some(Boolean)) {
+              if (vision.boardSize !== boardSize && sizeSourceRef.current !== 'manual') {
+                setBoardSize(vision.boardSize as BoardSize);
+                setSizeSuggestion({ size: vision.boardSize as BoardSize, applied: true });
+              }
+              if (vision.detectedCorner && vision.detectedCorner !== 'center') {
+                setPlacementCorner(partialCornerToPlacement(vision.detectedCorner));
+                setGuideCorner(vision.detectedCorner);
+              } else if (vision.detectedCorner === 'center') {
+                setGuideCorner('center');
+              }
+              setStones(vision.stones);
+              setCornerFractions(null);
+              setStep('stones');
+              setAutoTraceStatus(
+                t(
+                  `幾何辨識完成（信心 ${Math.round(vision.confidence * 100)}%），請檢查棋子後匯入。若格線偏差可改用「對齊角點」。`,
+                  `Geometry recognition done (${Math.round(vision.confidence * 100)}% confidence). Review stones, or use Align corners if the grid is off.`,
+                ),
+              );
+              return;
+            }
+          } else {
+            const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
+            setAutoTraceStatus(t('OpenCV 網格擬合中…', 'Fitting grid with OpenCV...'));
+            const vision = await recognizeFullBoardFromImageUrl(targetUrl, { boardSize: size });
+            if (vision.confidence >= DUAL_CHANNEL_MIN_CONFIDENCE && vision.stones.some(Boolean)) {
+              setStones(vision.stones);
+              setCornerFractions(null);
+              setStep('stones');
+              setAutoTraceStatus(
+                t(
+                  `網格擬合完成（信心 ${Math.round(vision.confidence * 100)}%），請檢查棋子後匯入。若偏差可改用「對齊角點」或 AI 備援。`,
+                  `Grid fit done (${Math.round(vision.confidence * 100)}% confidence). Review stones, or use Align corners / AI fallback.`,
+                ),
+              );
+              return;
+            }
+            setAutoTraceStatus(
+              t('網格擬合信心不足，改用 AI 備援…', 'Grid confidence low, falling back to AI...'),
+            );
+          }
+        } catch (visionError) {
+          console.warn('Dual-channel board vision failed, falling back', visionError);
+          setAutoTraceStatus(
+            t('自動擬合失敗，改用 AI 備援…', 'Auto grid fit failed, falling back to AI...'),
+          );
+        }
+      }
+
       if (typeof Worker !== 'undefined') {
         try {
           const mokuResult = await recognizePhotoBoardWithMoku(targetUrl, boardSize, {
@@ -492,7 +577,17 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       setIsAutoTracing(false);
       suppressRemapRef.current = false;
     }
-  }, [boardSize, cornerFractions, ensureManualCorners, formatMokuProgress, mokuSensitivity, photoUrl, t]);
+  }, [
+    autoGuessCorner,
+    boardSize,
+    cornerFractions,
+    ensureManualCorners,
+    formatMokuProgress,
+    mokuSensitivity,
+    photoUrl,
+    placementCorner,
+    t,
+  ]);
 
   React.useEffect(() => {
     if (!photoUrl) {
@@ -774,7 +869,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 <select
                   className="ui-input min-h-10 rounded-md px-2"
                   value={placementCorner}
-                  onChange={(event) => setPlacementCorner(event.target.value as BoardCornerPlacement)}
+                  onChange={(event) => {
+                    const next = event.target.value as BoardCornerPlacement;
+                    setPlacementCorner(next);
+                    setGuideCorner(PLACEMENT_TO_PARTIAL_CORNER[next]);
+                  }}
                   data-photo-board-placement-corner="true"
                 >
                   {BOARD_CORNER_PLACEMENTS.map((corner) => (
@@ -791,6 +890,25 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 </select>
               </label>
             ) : null}
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-[var(--ui-text-muted)]">{t('取景引導', 'Camera guide')}</span>
+              <select
+                className="ui-input min-h-10 rounded-md px-2"
+                value={guideCorner}
+                onChange={(event) => {
+                  const next = event.target.value as PartialScanCorner;
+                  setGuideCorner(next);
+                  if (next !== 'center') setPlacementCorner(partialCornerToPlacement(next));
+                }}
+                data-photo-board-guide-corner="true"
+              >
+                <option value="TL">{t('左上', 'Top-left')}</option>
+                <option value="TR">{t('右上', 'Top-right')}</option>
+                <option value="BL">{t('左下', 'Bottom-left')}</option>
+                <option value="BR">{t('右下', 'Bottom-right')}</option>
+                <option value="center">{t('中央', 'Center')}</option>
+              </select>
+            </label>
           </>
         ) : null}
         {scanMode === 'full' ? (
@@ -839,7 +957,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               data-photo-board-step-tab="corners"
             >
               <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">1</span>
-              <span>{t('對齊角點', 'Align corners')}</span>
+              <span>{t('對齊角點（進階）', 'Align corners (advanced)')}</span>
             </button>
             <button
               type="button"
@@ -1118,6 +1236,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
         <CameraCaptureModal
           onClose={() => setCameraCaptureOpen(false)}
           onCapture={handleCameraCapture}
+          guideMode={cameraGuideMode}
+          locale={isEn ? 'en' : 'zh'}
         />
       ) : null}
     </div>

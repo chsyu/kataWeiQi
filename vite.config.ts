@@ -183,6 +183,7 @@ export default defineConfig({
   // and reloaded the page, interrupting the game and the cold-cache browser QA.
   optimizeDeps: {
     include: ['@tensorflow/tfjs', '@tensorflow/tfjs-backend-webgpu', '@tensorflow/tfjs-backend-wasm'],
+    exclude: ['@techstark/opencv-js'],
   },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
@@ -210,6 +211,7 @@ export default defineConfig({
           if (id.includes('/react-icons/')) return 'icons';
           if (id.includes('/@tensorflow/')) return 'tfjs';
           if (id.includes('/onnxruntime-web/')) return 'ort';
+          if (id.includes('/@techstark/opencv-js') || id.includes('/opencv-js/')) return 'opencv';
           if (id.includes('/jszip/')) return 'jszip';
           return 'vendor';
         },

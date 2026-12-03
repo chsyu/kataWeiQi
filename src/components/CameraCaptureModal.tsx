@@ -2,16 +2,26 @@ import React from 'react';
 import { FaCamera, FaTimes } from 'react-icons/fa';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
+import { CameraGuideOverlay } from '../features/scanner/cameraGuideOverlay';
+import type { ScanGuideMode } from '../features/scanner/types';
 
 interface CameraCaptureModalProps {
   onCapture: (file: File) => void;
   onClose: () => void;
+  /** 取景 SVG 引導；未傳則不顯示網格 */
+  guideMode?: ScanGuideMode;
+  /** 介面語言：預設繁中 */
+  locale?: 'zh' | 'en';
 }
 
-const CAMERA_ACCESS_ERROR = 'Could not access the camera.';
-const CAMERA_UNAVAILABLE_ERROR = 'Live camera capture is unavailable in this browser.';
-const CAMERA_NOT_READY_ERROR = 'Camera preview is not ready yet.';
-const CAMERA_FRAME_ERROR = 'Could not capture a camera frame.';
+const CAMERA_ACCESS_ERROR_ZH = '無法存取相機。';
+const CAMERA_ACCESS_ERROR_EN = 'Could not access the camera.';
+const CAMERA_UNAVAILABLE_ERROR_ZH = '此瀏覽器不支援即時相機拍攝。';
+const CAMERA_UNAVAILABLE_ERROR_EN = 'Live camera capture is unavailable in this browser.';
+const CAMERA_NOT_READY_ERROR_ZH = '相機預覽尚未就緒。';
+const CAMERA_NOT_READY_ERROR_EN = 'Camera preview is not ready yet.';
+const CAMERA_FRAME_ERROR_ZH = '無法擷取相機畫面。';
+const CAMERA_FRAME_ERROR_EN = 'Could not capture a camera frame.';
 
 const stopCameraStream = (stream: MediaStream | null) => {
   stream?.getTracks().forEach((track) => track.stop());
@@ -19,7 +29,15 @@ const stopCameraStream = (stream: MediaStream | null) => {
 
 const makeCameraPhotoFileName = () => `board-photo-${Date.now()}.jpg`;
 
-export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCapture, onClose }) => {
+export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
+  onCapture,
+  onClose,
+  guideMode,
+  locale = 'zh',
+}) => {
+  const isEn = locale === 'en';
+  const t = React.useCallback((zh: string, en: string) => (isEn ? en : zh), [isEn]);
+
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const closedRef = React.useRef(false);
@@ -43,7 +61,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
     const mediaDevices = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
 
     if (!mediaDevices?.getUserMedia) {
-      setError(CAMERA_UNAVAILABLE_ERROR);
+      setError(isEn ? CAMERA_UNAVAILABLE_ERROR_EN : CAMERA_UNAVAILABLE_ERROR_ZH);
       return () => undefined;
     }
 
@@ -66,7 +84,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
         setStream(nextStream);
       })
       .catch(() => {
-        if (!cancelled) setError(CAMERA_ACCESS_ERROR);
+        if (!cancelled) setError(isEn ? CAMERA_ACCESS_ERROR_EN : CAMERA_ACCESS_ERROR_ZH);
       });
 
     return () => {
@@ -74,7 +92,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
       closedRef.current = true;
       stopCamera();
     };
-  }, [stopCamera]);
+  }, [isEn, stopCamera]);
 
   // 將串流綁到 <video> 並明確 play()：iOS Safari 常有 srcObject 已就緒但畫面全黑的情況。
   React.useEffect(() => {
@@ -106,7 +124,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
   const handleCapture = React.useCallback(() => {
     const video = videoRef.current;
     if (!video?.videoWidth || !video.videoHeight) {
-      setError(CAMERA_NOT_READY_ERROR);
+      setError(isEn ? CAMERA_NOT_READY_ERROR_EN : CAMERA_NOT_READY_ERROR_ZH);
       return;
     }
 
@@ -115,7 +133,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
     canvas.height = video.videoHeight;
     const context = canvas.getContext('2d');
     if (!context) {
-      setError(CAMERA_FRAME_ERROR);
+      setError(isEn ? CAMERA_FRAME_ERROR_EN : CAMERA_FRAME_ERROR_ZH);
       return;
     }
 
@@ -126,7 +144,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
         if (closedRef.current) return;
         setCapturing(false);
         if (!blob) {
-          setError(CAMERA_FRAME_ERROR);
+          setError(isEn ? CAMERA_FRAME_ERROR_EN : CAMERA_FRAME_ERROR_ZH);
           return;
         }
         closedRef.current = true;
@@ -136,9 +154,13 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
       'image/jpeg',
       0.92,
     );
-  }, [onCapture, stopCamera]);
+  }, [isEn, onCapture, stopCamera]);
 
   const canCapture = ready && !capturing && !error;
+
+  const guideHint = guideMode
+    ? t('請將棋盤大致平行對齊網格後拍攝', 'Align the board roughly with the grid, then capture')
+    : undefined;
 
   return (
     <div
@@ -154,13 +176,13 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
         <div className="ui-bar flex items-center justify-between border-b border-[var(--ui-border)] px-3 py-2">
           <h3 id="camera-capture-title" className="flex items-center gap-2 text-base font-semibold text-[var(--ui-text)]">
             <FaCamera aria-hidden="true" />
-            Camera
+            {t('相機拍攝', 'Camera')}
           </h3>
           <button
             type="button"
             className="ui-control grid place-items-center rounded-lg text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
             onClick={handleClose}
-            aria-label="Close camera"
+            aria-label={t('關閉相機', 'Close camera')}
           >
             <FaTimes aria-hidden="true" />
           </button>
@@ -184,17 +206,22 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
               </div>
             </div>
           ) : (
-            <video
-              ref={videoRef}
-              className="absolute inset-0 h-full w-full object-cover"
-              autoPlay
-              playsInline
-              muted
-              onLoadedMetadata={() => setReady(true)}
-              onCanPlay={() => setReady(true)}
-              onPlaying={() => setReady(true)}
-              data-camera-capture-video="true"
-            />
+            <>
+              <video
+                ref={videoRef}
+                className="absolute inset-0 h-full w-full object-cover"
+                autoPlay
+                playsInline
+                muted
+                onLoadedMetadata={() => setReady(true)}
+                onCanPlay={() => setReady(true)}
+                onPlaying={() => setReady(true)}
+                data-camera-capture-video="true"
+              />
+              {guideMode ? (
+                <CameraGuideOverlay mode={guideMode} hint={guideHint} />
+              ) : null}
+            </>
           )}
         </div>
 
@@ -204,17 +231,17 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onCaptur
             className="min-h-11 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-2 text-sm font-semibold text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
             onClick={handleClose}
           >
-            Cancel
+            {t('取消', 'Cancel')}
           </button>
           <button
             type="button"
             className="min-h-11 rounded-lg border border-[var(--ui-accent)] bg-[var(--ui-accent)] px-4 py-2 text-sm font-semibold text-[var(--ui-accent-contrast)] disabled:cursor-not-allowed disabled:opacity-50"
             onClick={handleCapture}
             disabled={!canCapture}
-            aria-label="Capture board photo"
+            aria-label={t('拍攝棋盤照片', 'Capture board photo')}
             data-camera-capture-shutter="true"
           >
-            {capturing ? 'Capturing...' : 'Capture'}
+            {capturing ? t('拍攝中…', 'Capturing...') : t('拍攝', 'Capture')}
           </button>
         </div>
       </div>
