@@ -64,6 +64,7 @@ export interface UiTextDictionary {
     muteSound: string;
     unmuteSound: string;
     allSettings: string;
+    aiEngineSettings: string;
     about: string;
     versionFooter: (version: string) => string;
   };
@@ -163,6 +164,7 @@ const ZH_TW: UiTextDictionary = {
     muteSound: '靜音',
     unmuteSound: '取消靜音',
     allSettings: '完整設定…',
+    aiEngineSettings: 'AI 引擎設定',
     about: '關於本程式',
     versionFooter: (version) => `版本：${version}`,
   },
@@ -262,6 +264,7 @@ const EN: UiTextDictionary = {
     muteSound: 'Mute',
     unmuteSound: 'Unmute',
     allSettings: 'All Settings…',
+    aiEngineSettings: 'AI Engine Settings',
     about: 'About',
     versionFooter: (version) => `Version: ${version}`,
   },

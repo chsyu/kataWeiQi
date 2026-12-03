@@ -47,11 +47,27 @@ describe('uiText 雙語切換與預設繁體中文', () => {
     expect(zhHtml).toContain('新建對局');
     expect(zhHtml).toContain('淺色模式');
     expect(zhHtml).toContain('靜音');
+    expect(zhHtml).not.toContain('AI 引擎設定');
+
+    const zhWithEngine = renderToStaticMarkup(
+      <MenuDrawer
+        {...drawerBaseProps}
+        onAiEngineSettings={() => undefined}
+        settings={{
+          soundEnabled: true,
+          uiTheme: 'noir',
+        }}
+        onUpdateSettings={() => undefined}
+      />,
+    );
+    expect(zhWithEngine).toContain('data-menu-ai-engine="true"');
+    expect(zhWithEngine).toContain('AI 引擎設定');
 
     const enHtml = renderToStaticMarkup(
       <MenuDrawer
         {...drawerBaseProps}
         appLocale="en"
+        onAiEngineSettings={() => undefined}
         settings={{ soundEnabled: true, uiTheme: 'noir' }}
         onUpdateSettings={() => undefined}
       />,
@@ -59,6 +75,7 @@ describe('uiText 雙語切換與預設繁體中文', () => {
     expect(enHtml).toContain('>kata圍棋<');
     expect(enHtml).toContain('New Game');
     expect(enHtml).toContain('Light Mode');
+    expect(enHtml).toContain('AI Engine Settings');
   });
 
   it('MobileTabBar 支援繁體中文與英語切換', () => {

@@ -30,8 +30,6 @@ type Props = {
   analysisControls: AnalysisControlsState;
   canUndo: boolean;
   canResign: boolean;
-  /** 對局進行中才顯示悔棋／認輸。 */
-  isGameInProgress?: boolean;
   engineOpponent: Player | null;
   hasRegionOfInterest?: boolean;
   isSelectingRegionOfInterest?: boolean;
@@ -53,7 +51,7 @@ type Props = {
 };
 
 /**
- * 棋盤上方工具列：Pass／點目／分析／編輯為主；對局進行中才顯示悔棋與認輸。
+ * 棋盤上方工具列：虛手／悔棋／認輸／點目／分析／編輯常駐。
  */
 export const BoardActionBar: React.FC<Props> = ({
   appLocale,
@@ -64,7 +62,6 @@ export const BoardActionBar: React.FC<Props> = ({
   analysisControls,
   canUndo,
   canResign,
-  isGameInProgress = false,
   engineOpponent,
   onPass,
   onResign,
@@ -117,35 +114,31 @@ export const BoardActionBar: React.FC<Props> = ({
         <FaForward size={12} />
         <span className="hidden xs:inline sm:inline">{isEn ? 'Pass' : '停著'}</span>
       </button>
-      {isGameInProgress ? (
-        <>
-          <button
-            type="button"
-            className={btn()}
-            onClick={onUndo}
-            disabled={!canUndo || scoringMode || isEditMode}
-            title={isEn ? 'Undo' : '悔棋'}
-            data-board-action="undo"
-          >
-            <FaUndo size={12} />
-            <span>{isEn ? 'Undo' : '悔棋'}</span>
-          </button>
-          <button
-            type="button"
-            className={[
-              btn(),
-              'border border-rose-500/40 text-rose-400 hover:bg-rose-500/15',
-            ].join(' ')}
-            onClick={onResign}
-            disabled={!canResign || scoringMode || isEditMode}
-            title={isEn ? 'Resign' : '認輸'}
-            data-board-action="resign"
-          >
-            <FaFlag size={12} />
-            <span>{isEn ? 'Resign' : '認輸'}</span>
-          </button>
-        </>
-      ) : null}
+      <button
+        type="button"
+        className={btn()}
+        onClick={onUndo}
+        disabled={!canUndo || scoringMode || isEditMode}
+        title={isEn ? 'Undo' : '悔棋'}
+        data-board-action="undo"
+      >
+        <FaUndo size={12} />
+        <span>{isEn ? 'Undo' : '悔棋'}</span>
+      </button>
+      <button
+        type="button"
+        className={[
+          btn(),
+          'border border-rose-500/40 text-rose-400 hover:bg-rose-500/15',
+        ].join(' ')}
+        onClick={onResign}
+        disabled={!canResign || scoringMode || isEditMode}
+        title={isEn ? 'Resign' : '認輸'}
+        data-board-action="resign"
+      >
+        <FaFlag size={12} />
+        <span>{isEn ? 'Resign' : '認輸'}</span>
+      </button>
       <button
         type="button"
         className={btn(scoringMode)}

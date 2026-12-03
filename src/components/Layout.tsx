@@ -13,7 +13,6 @@ import { copyBoardImage, downloadBoardImage } from '../utils/boardImageExport';
 import { buildShareUrl, decodeSgfFromFragment, hasSgfFragment, MAX_SHARE_FRAGMENT_LENGTH, MAX_SHARE_URL_LENGTH } from '../utils/shareLink';
 import { readLibraryPosition, writeLibraryPosition } from '../utils/libraryPositions';
 import { NOTHING_TO_TAKE_BACK_MESSAGE, getPlayerUndoSteps } from '../utils/playerUndo';
-import { isGameInProgress as computeGameInProgress } from '../utils/gameInProgress';
 import { getNodePath, resolveNodePath } from '../utils/pinnedVariations';
 import { pickSharedImportText, readSharedFromQuery } from '../utils/pwaOpen';
 import { AUTO_SAVE_MAX_LABEL, clearAutoSavedGame, readAutoSavedGame, writeAutoSavedGame, type AutoSavedGame } from '../utils/autoSave';
@@ -1858,11 +1857,6 @@ export const Layout: React.FC = () => {
     void treeVersion;
     return getCurrentLineMoveNumber(currentNode);
   }, [currentNode, treeVersion]);
-  const gameInProgress = computeGameInProgress({
-    moveCount: currentMoveNumber,
-    isAiPlaying,
-    isGameEnded: Boolean(endResult),
-  });
   const boardAnnouncement = useMemo(() => {
     void treeVersion;
     return formatBoardAnnouncement({
@@ -4277,6 +4271,7 @@ export const Layout: React.FC = () => {
         onCopy={handleCopySgf}
         onPaste={handlePasteSgf}
         onSettings={() => setIsSettingsOpen(true)}
+        onAiEngineSettings={openModelSettings}
         onAbout={openAbout}
         appLocale={settings.appLocale}
         onLocaleChange={(appLocale) => updateSettings({ appLocale })}
@@ -4512,7 +4507,6 @@ export const Layout: React.FC = () => {
             onUndo={handleUndo}
             onAiMove={requestAiMove}
             onResign={handleResign}
-            isGameInProgress={gameInProgress}
             onPlayBest={playBestAnalysisMove}
             engineOpponent={isAiPlaying ? aiColor : null}
             onPlayFromHere={handlePlayFromHere}
@@ -4675,6 +4669,7 @@ export const Layout: React.FC = () => {
               onPasteSgf={handlePasteSgf}
               onScanBoard={() => openPhotoBoard()}
               onSettings={() => setIsSettingsOpen(true)}
+              onAiEngineSettings={openModelSettings}
               onCommandPalette={() => setIsCommandPaletteOpen(true)}
               onKeyboardHelp={openKeyboardHelp}
               onAbout={openAbout}
@@ -4784,7 +4779,6 @@ export const Layout: React.FC = () => {
                 analysisControls={modeControls}
                 canUndo={getPlayerUndoSteps(useGameStore.getState()) > 0 || Boolean(currentNode.parent)}
                 canResign={!Boolean(currentNode.endState || readRecordedResult(rootNode.properties?.RE?.[0]))}
-                isGameInProgress={gameInProgress}
                 engineOpponent={isAiPlaying ? aiColor : null}
                 onPass={passTurn}
                 onResign={handleResign}

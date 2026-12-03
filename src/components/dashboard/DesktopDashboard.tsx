@@ -155,8 +155,6 @@ export interface DesktopDashboardProps {
   onUndo: () => void;
   onAiMove: () => void;
   onResign: () => void;
-  /** 對局進行中才顯示悔棋／認輸。 */
-  isGameInProgress: boolean;
   onPlayBest: () => void;
   /** The colour the engine is currently playing, or null when it is not. */
   engineOpponent: Player | null;
@@ -287,7 +285,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport, onOpenGameAnalysis,
     navigateBack, navigateForward, canNavigateBack, canNavigateForward, navigateStart, navigateEnd, navigateToMove,
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
-    passTurn, onUndo, onAiMove, onResign, isGameInProgress, onPlayBest, engineOpponent, onPlayFromHere,
+    passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
     isTeachMode, onToggleTeachMode,
     onNewGame, onLessons, onLearning, onSaveSgf, onCopySgf, onCopyBoardText, onCopyShareLink, onCopyBoardImage,
     onExportBoardImage, onPrintKifu, onSaveToLibrary, onLoadSgf, onPasteSgf, onScanBoard, onOpenTsumegoFrame,
@@ -747,6 +745,17 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
         </button>
         <button
           type="button"
+          className="tbtn"
+          data-ai-engine-settings="true"
+          title={isZh ? 'AI 引擎設定（模型／後端／思考次數）' : 'AI engine settings (model / backend / visits)'}
+          aria-label={isZh ? 'AI 引擎設定' : 'AI engine settings'}
+          onClick={chooseModel}
+        >
+          <Icon name="bot" size={14} />
+          <span className="vlabel">{isZh ? 'AI 引擎' : 'AI Engine'}</span>
+        </button>
+        <button
+          type="button"
           className="analyze-toggle"
           aria-pressed={isContinuousAnalysis}
           onClick={() => {
@@ -991,29 +1000,27 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
           {/* Nav bar */}
           <div className="navbar" ref={navbarRef}>
             <button type="button" className="pass-btn" title={isZh ? '虛手 (P)' : 'Pass (P)'} onClick={passTurn}>{isZh ? '虛手' : 'Pass'}</button>
-            {isGameInProgress ? (
-              <div className="pass-actions" role="group" aria-label={isZh ? '對局操作' : 'Match actions'}>
-                <button
-                  type="button"
-                  className="tbtn pass-action"
-                  title={canNavigateBack ? (isZh ? '悔棋' : 'Undo') : (isZh ? '目前無手可悔' : 'No move to undo')}
-                  onClick={onUndo}
-                  disabled={!canNavigateBack}
-                  data-dashboard-undo="true"
-                >
-                  <Icon name="undo" size={14} /><span className="tbtn-label">{isZh ? '悔棋' : 'Undo'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="tbtn danger pass-action"
-                  title={isZh ? '認輸' : 'Resign'}
-                  onClick={onResign}
-                  data-dashboard-resign="true"
-                >
-                  <Icon name="flag" size={14} /><span className="tbtn-label">{isZh ? '認輸' : 'Resign'}</span>
-                </button>
-              </div>
-            ) : null}
+            <div className="pass-actions" role="group" aria-label={isZh ? '對局操作' : 'Match actions'}>
+              <button
+                type="button"
+                className="tbtn pass-action"
+                title={canNavigateBack ? (isZh ? '悔棋' : 'Undo') : (isZh ? '目前無手可悔' : 'No move to undo')}
+                onClick={onUndo}
+                disabled={!canNavigateBack}
+                data-dashboard-undo="true"
+              >
+                <Icon name="undo" size={14} /><span className="tbtn-label">{isZh ? '悔棋' : 'Undo'}</span>
+              </button>
+              <button
+                type="button"
+                className="tbtn danger pass-action"
+                title={isZh ? '認輸' : 'Resign'}
+                onClick={onResign}
+                data-dashboard-resign="true"
+              >
+                <Icon name="flag" size={14} /><span className="tbtn-label">{isZh ? '認輸' : 'Resign'}</span>
+              </button>
+            </div>
             <div className="navgroup">
               <button type="button" className="navbtn navbtn-pair" title={canFindPreviousMistake ? 'Previous mistake' : 'No previous analyzed mistake'} aria-label="Previous mistake" onClick={() => findMistake(-1)} disabled={!canFindPreviousMistake}><Icon name="chevL" size={11} /><span className="mistake-dot" /></button>
             </div>

@@ -18,6 +18,7 @@ import {
   FaInfoCircle,
   FaBook,
   FaBolt,
+  FaRobot,
 } from 'react-icons/fa';
 import type { GameSettings, RegionOfInterest } from '../../types';
 import type { AnalysisControlsState } from './types';
@@ -129,6 +130,8 @@ interface TopControlBarProps {
   onPasteSgf: () => void;
   onScanBoard: () => void;
   onSettings: () => void;
+  /** 開啟設定並直接定位 AI 引擎／模型。 */
+  onAiEngineSettings?: () => void;
   onCommandPalette: () => void;
   onKeyboardHelp: () => void;
   onAbout: () => void;
@@ -168,6 +171,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   onPasteSgf,
   onScanBoard,
   onSettings,
+  onAiEngineSettings,
   onCommandPalette,
   onKeyboardHelp,
   onAbout,
@@ -667,18 +671,31 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         )}
       </div>
 
-      {/* 手機版頂部列精簡化：左側為漢堡選單（MenuDrawer），右側僅保留單一「完整設定」齒輪，避免與下方分析區及抽屜重複 */}
+      {/* 手機版頂部列：漢堡選單在左；右側為 AI 引擎捷徑＋完整設定齒輪 */}
       <div className="flex items-center gap-1.5 shrink-0" style={{ marginLeft: 'auto' }}>
         {isMobile ? (
-          <div data-mobile-settings-button="true">
-            <IconButton
-              title={settings.appLocale === 'en' ? 'Settings' : '完整設定'}
-              onClick={onSettings}
-              className={topIconClass}
-            >
-              <FaCog size={16} aria-hidden="true" />
-            </IconButton>
-          </div>
+          <>
+            {onAiEngineSettings ? (
+              <div data-mobile-ai-engine-button="true">
+                <IconButton
+                  title={settings.appLocale === 'en' ? 'AI Engine Settings' : 'AI 引擎設定'}
+                  onClick={onAiEngineSettings}
+                  className={topIconClass}
+                >
+                  <FaRobot size={16} aria-hidden="true" />
+                </IconButton>
+              </div>
+            ) : null}
+            <div data-mobile-settings-button="true">
+              <IconButton
+                title={settings.appLocale === 'en' ? 'Settings' : '完整設定'}
+                onClick={onSettings}
+                className={topIconClass}
+              >
+                <FaCog size={16} aria-hidden="true" />
+              </IconButton>
+            </div>
+          </>
         ) : (
           <>
             <div className="hidden 2xl:flex items-center gap-1.5">

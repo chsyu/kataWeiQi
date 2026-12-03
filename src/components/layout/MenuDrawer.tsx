@@ -17,6 +17,7 @@ import {
   FaPlus,
   FaGraduationCap,
   FaChartLine,
+  FaRobot,
 } from 'react-icons/fa';
 import { APP_INFO, APP_VERSION_LABEL } from '../../utils/appInfo';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
@@ -48,6 +49,8 @@ interface MenuDrawerProps {
   onCopy: () => void;
   onPaste: () => void;
   onSettings: () => void;
+  /** 開啟設定並直接定位 AI 引擎／模型。 */
+  onAiEngineSettings?: () => void;
   onAbout: () => void;
   appLocale?: AppLocaleId;
   onLocaleChange?: (locale: AppLocaleId) => void;
@@ -79,6 +82,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onCopy,
   onPaste,
   onSettings,
+  onAiEngineSettings,
   onAbout,
   appLocale = 'zh-TW',
   onLocaleChange,
@@ -430,6 +434,22 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   </button>
                 </>
               )}
+              {onAiEngineSettings ? (
+                <button
+                  type="button"
+                  className={menuAction}
+                  data-menu-ai-engine="true"
+                  onClick={() => {
+                    onAiEngineSettings();
+                    onClose();
+                  }}
+                  aria-label={ui.aiEngineSettings}
+                >
+                  <span className="flex items-center gap-2">
+                    <FaRobot aria-hidden="true" /> {ui.aiEngineSettings}
+                  </span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={`${menuAction} justify-between`}

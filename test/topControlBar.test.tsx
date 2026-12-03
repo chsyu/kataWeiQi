@@ -61,19 +61,29 @@ const baseProps = {
 };
 
 describe('TopControlBar', () => {
-  it('手機版頂部列精簡為左側漢堡與右側單一進階設定齒輪，不再重複音效、主題與 Tools 彈窗', () => {
-    const html = renderToStaticMarkup(<TopControlBar {...baseProps} isMobile={true} />);
+  it('手機版頂部列為左側漢堡、右側 AI 引擎捷徑與完整設定齒輪', () => {
+    const withoutEngine = renderToStaticMarkup(<TopControlBar {...baseProps} isMobile={true} />);
+    expect(withoutEngine).toContain('data-mobile-settings-button="true"');
+    expect(withoutEngine).not.toContain('data-mobile-ai-engine-button="true"');
+
+    const html = renderToStaticMarkup(
+      <TopControlBar {...baseProps} isMobile={true} onAiEngineSettings={noop} />,
+    );
 
     expect(html).toContain('data-mobile-settings-button="true"');
+    expect(html).toContain('data-mobile-ai-engine-button="true"');
     expect(html).not.toContain('data-mobile-sound-toggle="true"');
     expect(html).not.toContain('data-mobile-board-theme-cycle="true"');
     expect(html).not.toContain('data-mobile-tools-dialog="true"');
   });
 
   it('does not duplicate mobile quick toggles in the desktop header', () => {
-    const html = renderToStaticMarkup(<TopControlBar {...baseProps} isMobile={false} />);
+    const html = renderToStaticMarkup(
+      <TopControlBar {...baseProps} isMobile={false} onAiEngineSettings={noop} />,
+    );
 
     expect(html).not.toContain('data-mobile-settings-button="true"');
+    expect(html).not.toContain('data-mobile-ai-engine-button="true"');
     expect(html).not.toContain('data-mobile-sound-toggle="true"');
     expect(html).not.toContain('data-mobile-board-theme-cycle="true"');
   });
