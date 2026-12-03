@@ -3085,41 +3085,18 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     const pv = hoveredMove?.pv;
     if (!pvOverlayEnabled || !pv || pv.length === 0) return [];
 
-    // 停留探測：本手分數畫在 ghost 上，PV 從後續應手起編，避免「1」蓋住分數。
-    let start = 0;
-    if (
-      activeHoverProbe?.move &&
-      hoveredMove &&
-      activeHoverProbe.move.x === hoveredMove.x &&
-      activeHoverProbe.move.y === hoveredMove.y
-    ) {
-      const first = parseGtpMove(pv[0]!, boardSize);
-      if (first?.kind === 'move' && first.x === hoveredMove.x && first.y === hoveredMove.y) {
-        start = 1;
-      }
-    }
-
     const upToMove = typeof pvUpToMove === 'number' ? pvUpToMove : pv.length;
     const opp: typeof currentPlayer = currentPlayer === 'black' ? 'white' : 'black';
-    // start===0：PV 含本手，偶數 ply 為當前手方；start===1：已略過本手，偶數 ply 為對手應手。
-    const firstPlayer = start === 0 ? currentPlayer : opp;
-    const secondPlayer = start === 0 ? opp : currentPlayer;
     const moves: Array<{ x: number; y: number; player: typeof currentPlayer; idx: number }> = [];
-    for (let i = start; i < pv.length; i++) {
+    for (let i = 0; i < pv.length; i++) {
       if (i > upToMove) break;
       const m = parseGtpMove(pv[i]!, boardSize);
       if (!m || m.kind !== 'move') continue;
       const d = toDisplay(m.x, m.y);
-      const ply = i - start;
-      moves.push({
-        x: d.x,
-        y: d.y,
-        player: ply % 2 === 0 ? firstPlayer : secondPlayer,
-        idx: ply + 1,
-      });
+      moves.push({ x: d.x, y: d.y, player: i % 2 === 0 ? currentPlayer : opp, idx: i + 1 });
     }
     return moves;
-  }, [activeHoverProbe, boardSize, hoveredMove, pvOverlayEnabled, pvUpToMove, currentPlayer, toDisplay]);
+  }, [boardSize, hoveredMove, pvOverlayEnabled, pvUpToMove, currentPlayer, toDisplay]);
 
   useEffect(() => {
     const canvas = pvCanvasRef.current;
@@ -3601,7 +3578,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           />
         )}
 
-        {/* Ghost Stones — probe 分數需高於 PV／選點，否則停留探測會把多個選點蓋成「只剩一點」 */}
+        {/* Ghost Stones */}
         <canvas
           ref={ghostCanvasRef}
           className="absolute pointer-events-none"
@@ -3610,7 +3587,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             top: 0,
             width: boardWidth,
             height: boardHeight,
-            zIndex: activeHoverProbe ? 22 : 5,
+            zIndex: 5,
           }}
         />
 
@@ -3723,7 +3700,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             zIndex: 18,
           }}
         />
-        {/* PV Overlay (Hover) — 低於選點色圈，避免後續變化圖遮住其他候選 */}
+        {/* PV Overlay (Hover) — 必須高於選點，否則變化圖編號子會被色圈蓋住 */}
         <canvas
           ref={pvCanvasRef}
           className="absolute pointer-events-none"
@@ -3732,7 +3709,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             top: 0,
             width: boardWidth,
             height: boardHeight,
-            zIndex: 17,
+            zIndex: 20,
           }}
         />
 
@@ -3775,7 +3752,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           </div>
         )}
 
-        {/* Hints / Top Moves (E) — 高於 PV，選點開啟時應同時看到多個候選色圈 */}
+        {/* Hints / Top Moves (E) */}
         <canvas
           ref={hintsCanvasRef}
           className="absolute pointer-events-none"
@@ -3784,7 +3761,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             top: 0,
             width: boardWidth,
             height: boardHeight,
-            zIndex: 21,
+            zIndex: 16,
           }}
         />
 
