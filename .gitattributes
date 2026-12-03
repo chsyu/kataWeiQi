@@ -1,1 +1,2 @@
+public/models/b18c384nbt-uec.bin.gz filter=lfs diff=lfs merge=lfs -text
 public/models/kata1-b18c384nbt-s9996604416-d4316597426.bin.gz filter=lfs diff=lfs merge=lfs -text

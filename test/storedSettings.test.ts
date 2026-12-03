@@ -71,6 +71,14 @@ describe('normalizeStoredSettings', () => {
     expect('katagoModelUrl' in normalizeStoredSettings({ katagoModelUrl: 42 })!).toBe(false);
   });
 
+  it('remaps remote strong-b18 URLs onto the same-origin recommended path', () => {
+    const remote =
+      'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b18c384nbt-s9996604416-d4316597426.bin.gz';
+    expect(normalizeStoredSettings({ katagoModelUrl: remote })?.katagoModelUrl).toBe(
+      '/models/b18c384nbt-uec.bin.gz',
+    );
+  });
+
   it('survives the shapes a corrupt entry actually takes', () => {
     // Each of these was loaded into the running app first; none of them stopped
     // it starting, and none of them may start throwing here either.

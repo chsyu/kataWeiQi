@@ -9,7 +9,13 @@ import type { KataGoAnalysisPayload } from '../engine/katago/types';
 import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import { clampAnalysisVisits } from '../utils/visitPresets';
 import { DEFAULT_EVAL_THRESHOLDS } from '../utils/nodeAnalysis';
-import { KATAGO_HUMAN_MODEL_URL, KATAGO_RECOMMENDED_MODEL_URL, KATAGO_SMALL_MODEL_PATH } from '../engine/katago/modelDefaults';
+import {
+  KATAGO_HUMAN_MODEL_URL,
+  KATAGO_RECOMMENDED_MODEL_PATH,
+  KATAGO_SMALL_MODEL_PATH,
+  isRemoteRecommendedModelUrl,
+} from '../engine/katago/modelDefaults';
+import { describeModelDownloadError, isModelFetchFailureMessage } from '../utils/modelDownloadError';
 import { KATAGO_HUMAN_PROFILE_DEFAULT } from '../engine/katago/searchParams';
 import { decodeKaTrainKt, kaTrainAnalysisToAnalysisResult } from '../utils/katrainSgfAnalysis';
 import { decodeKayaKa } from '../utils/kayaSgfAnalysis';
@@ -349,7 +355,6 @@ const normalizeKataGoBackend = (value: unknown): KataGoBackendPreference | null 
 const isLegacyDefaultModelUrl = (value: string): boolean => {
   const legacyPath = `/${KATAGO_SMALL_MODEL_PATH}`;
   return (
-    value === KATAGO_RECOMMENDED_MODEL_URL ||
     value === publicUrl(KATAGO_SMALL_MODEL_PATH) ||
     value === KATAGO_SMALL_MODEL_PATH ||
     value === legacyPath ||
@@ -405,9 +410,15 @@ export function normalizeStoredSettings(
     if ('katagoModelUrl' in parsed) {
       const normalized = normalizeModelUrl((parsed as { katagoModelUrl?: unknown }).katagoModelUrl);
       if (normalized) {
-        (parsed as { katagoModelUrl: string }).katagoModelUrl = isLegacySettings && isLegacyDefaultModelUrl(normalized)
-          ? publicUrl(KATAGO_SMALL_MODEL_PATH)
-          : normalized;
+        // Remote "strong b18" URLs cannot be fetched by the worker (CORS/COEP).
+        // Remap them onto the same-origin recommended path fetched at build time.
+        if (isRemoteRecommendedModelUrl(normalized)) {
+          (parsed as { katagoModelUrl: string }).katagoModelUrl = publicUrl(KATAGO_RECOMMENDED_MODEL_PATH);
+        } else {
+          (parsed as { katagoModelUrl: string }).katagoModelUrl = isLegacySettings && isLegacyDefaultModelUrl(normalized)
+            ? publicUrl(KATAGO_SMALL_MODEL_PATH)
+            : normalized;
+        }
       } else {
         delete (parsed as { katagoModelUrl?: unknown }).katagoModelUrl;
       }
@@ -4144,8 +4155,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
         })
         .catch((err: unknown) => {
           if (isAnalysisCanceled(err)) return;
-          const msg = err instanceof Error ? err.message : String(err);
-          const notification = { message: `Analysis error: ${msg}`, type: 'error' as const };
+          const raw = err instanceof Error ? err.message : String(err);
+          const lang = useGameStore.getState().settings.appLocale === 'zh-TW' ? 'zh-TW' : 'en';
+          const msg = isModelFetchFailureMessage(raw) ? describeModelDownloadError(err, lang) : raw;
+          const notification = {
+            message: lang === 'zh-TW' ? `分析錯誤：${msg}` : `Analysis error: ${msg}`,
+            type: 'error' as const,
+          };
           set({
             engineStatus: 'error',
             engineError: msg,
@@ -4162,7 +4178,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   updateSettings: (newSettings) =>
     set((state) => {
-      const nextSettings: GameSettings = { ...state.settings, ...newSettings };
+      const patchedSettings = { ...newSettings };
+      if (
+        typeof patchedSettings.katagoModelUrl === 'string' &&
+        isRemoteRecommendedModelUrl(patchedSettings.katagoModelUrl)
+      ) {
+        patchedSettings.katagoModelUrl = publicUrl(KATAGO_RECOMMENDED_MODEL_PATH);
+      }
+      const nextSettings: GameSettings = { ...state.settings, ...patchedSettings };
       saveStoredSettings(nextSettings);
       const engineKeys: Array<keyof GameSettings> = [
         'katagoModelUrl',
@@ -4186,7 +4209,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         'humanSlBotStyle',
       ];
 
-      const engineChanged = engineKeys.some((k) => newSettings[k] !== undefined && newSettings[k] !== state.settings[k]);
+      const engineChanged = engineKeys.some((k) => patchedSettings[k] !== undefined && patchedSettings[k] !== state.settings[k]);
       if (!engineChanged) return { settings: nextSettings };
       analysisRevision++;
 
@@ -4198,7 +4221,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
       clearAnalysisInSubtree(state.rootNode);
 
-      const rulesChanged = newSettings.gameRules !== undefined && newSettings.gameRules !== state.settings.gameRules;
+      const rulesChanged = patchedSettings.gameRules !== undefined && patchedSettings.gameRules !== state.settings.gameRules;
       const history = rulesChanged ? pushEditHistory(state) : {};
       if (rulesChanged) {
         state.rootNode.properties = state.rootNode.properties ?? {};

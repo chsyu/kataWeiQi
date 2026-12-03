@@ -3,6 +3,17 @@ import path from 'node:path';
 
 const MODEL_URL =
   'https://raw.githubusercontent.com/lightvector/KataGo/master/cpp/tests/models/g170-b6c96-s175395328-d26788732.bin.gz';
+
+/**
+ * Same-origin strong b18 used by Settings → 強力 b18.
+ * Fetched from GitHub Releases because media.katagotraining.org has no CORS and
+ * often blocks non-browser clients with 403.
+ */
+const RECOMMENDED_MODEL_NAME = 'b18c384nbt-uec.bin.gz';
+const RECOMMENDED_MODEL_URL =
+  'https://github.com/lightvector/KataGo/releases/download/v1.12.1/b18c384nbt-uec.bin.gz';
+
+/** Optional heavier training.org network for developers who can reach that host. */
 const KATRAIN_MODEL_NAME = 'kata1-b18c384nbt-s9996604416-d4316597426.bin.gz';
 const KATRAIN_MODEL_URL =
   'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b18c384nbt-s9996604416-d4316597426.bin.gz';
@@ -11,6 +22,7 @@ const SHOULD_FETCH_KATRAIN_MODEL = process.env.FETCH_KATRAIN_MODEL === '1';
 const projectRoot = path.resolve(import.meta.dirname, '..');
 const outDir = path.join(projectRoot, 'public', 'models');
 const outPath = path.join(outDir, 'katago-small.bin.gz');
+const recommendedOutPath = path.join(outDir, RECOMMENDED_MODEL_NAME);
 const katrainSrcPath = path.resolve(projectRoot, '..', 'katrain-ref', 'katrain', 'models', KATRAIN_MODEL_NAME);
 const katrainOutPath = path.join(outDir, KATRAIN_MODEL_NAME);
 
@@ -49,6 +61,19 @@ async function downloadModel(url, destPath) {
 
 async function main() {
   await fs.mkdir(outDir, { recursive: true });
+
+  if (!(await exists(recommendedOutPath))) {
+    console.log(`Downloading recommended b18 from ${RECOMMENDED_MODEL_URL}`);
+    try {
+      await downloadModel(RECOMMENDED_MODEL_URL, recommendedOutPath);
+    } catch (err) {
+      // Strong b18 is optional at build time; Settings falls back to Download + Upload.
+      // Do not fail predev/prebuild when GitHub Releases is unreachable.
+      console.warn(`Recommended b18 download skipped: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  } else {
+    console.log(`Model already present: ${path.relative(projectRoot, recommendedOutPath)}`);
+  }
 
   if (SHOULD_FETCH_KATRAIN_MODEL) {
     // Optional local heavyweight model for developers. Do not fetch this during normal builds.

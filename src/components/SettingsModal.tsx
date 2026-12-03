@@ -9,7 +9,12 @@ import { ENGINE_MAX_TIME_MS, ENGINE_MAX_VISITS } from '../engine/katago/limits';
 import {
     KATAGO_HUMAN_MODEL_SIZE,
     KATAGO_HUMAN_MODEL_URL,
+    KATAGO_LEGACY_REMOTE_B18_MODEL_NAME,
+    KATAGO_LEGACY_REMOTE_B18_MODEL_SIZE,
+    KATAGO_LEGACY_REMOTE_B18_MODEL_UPLOADED,
+    KATAGO_LEGACY_REMOTE_B18_MODEL_URL,
     KATAGO_RECOMMENDED_MODEL_NAME,
+    KATAGO_RECOMMENDED_MODEL_PATH,
     KATAGO_RECOMMENDED_MODEL_SIZE,
     KATAGO_RECOMMENDED_MODEL_UPLOADED,
     KATAGO_RECOMMENDED_MODEL_URL,
@@ -104,6 +109,17 @@ const OFFICIAL_MODELS: Array<{
         uploaded: KATAGO_RECOMMENDED_MODEL_UPLOADED,
         size: KATAGO_RECOMMENDED_MODEL_SIZE,
         downloadAndLoad: true,
+        browserLoadable: true,
+    },
+    {
+        label: 'Training.org b18',
+        name: KATAGO_LEGACY_REMOTE_B18_MODEL_NAME,
+        url: KATAGO_LEGACY_REMOTE_B18_MODEL_URL,
+        badge: 'Manual',
+        uploaded: KATAGO_LEGACY_REMOTE_B18_MODEL_UPLOADED,
+        size: KATAGO_LEGACY_REMOTE_B18_MODEL_SIZE,
+        // Remote host has no CORS; Download + Upload Weights only.
+        downloadAndLoad: false,
         browserLoadable: true,
     },
     {
@@ -336,6 +352,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     const DEFAULT_ANIM_PV_TIME = 0.5;
     const DEFAULT_ANIM_PV_MOVES = 100;
     const SMALL_MODEL_URL = publicUrl(KATAGO_SMALL_MODEL_PATH);
+    const RECOMMENDED_MODEL_LOCAL_URL = publicUrl(KATAGO_RECOMMENDED_MODEL_PATH);
     const isUploadedModel = isUploadedModelUrl(settings.katagoModelUrl);
     const sectionClass = 'settings-section rounded-xl border ui-surface p-4 sm:p-5';
     const sectionTitleClass = 'text-xs font-semibold ui-text-muted tracking-[0.12em] uppercase';
@@ -590,11 +607,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                 setDownloadError('Loaded for this session, but browser storage could not save the download for reload.');
             }
         } catch (error) {
-            setDownloadError(describeModelDownloadError(error));
+            setDownloadError(describeModelDownloadError(error, isZh ? 'zh-TW' : 'en'));
         } finally {
             setDownloadingUrl(null);
             setDownloadProgress(null);
         }
+    };
+
+    /**
+     * Strong b18 must be same-origin (or an uploaded blob). Pointing the engine
+     * at media.katagotraining.org / other remote hosts only yields Failed to fetch.
+     */
+    const selectRecommendedB18Model = async () => {
+        setDownloadError(null);
+        try {
+            const probe = await fetch(RECOMMENDED_MODEL_LOCAL_URL, { method: 'HEAD' });
+            if (probe.ok) {
+                updateSettings({ katagoModelUrl: clearUploadedModelUrl(RECOMMENDED_MODEL_LOCAL_URL) });
+                return;
+            }
+        } catch {
+            // Fall through to the guided recovery path.
+        }
+
+        setOfficialModelsOpen(true);
+        setDownloadError(
+            isZh
+                ? `本機尚未準備強力 b18（${KATAGO_RECOMMENDED_MODEL_SIZE}）。請執行建置下載，或按下方「下載」後再「上傳權重檔」。遠端網址無法直接給引擎分析使用（CORS）。`
+                : `Strong b18 (${KATAGO_RECOMMENDED_MODEL_SIZE}) is not available locally yet. Finish a build fetch, or use Download then Upload Weights. Remote URLs cannot be loaded by the engine (CORS).`,
+        );
+        setPendingReveal('settings-katago-model-url');
     };
 
     return (
@@ -2435,8 +2477,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             <button
                                                 type="button"
                                                 className={pillButtonClass}
-                                                onClick={() => updateSettings({ katagoModelUrl: KATAGO_RECOMMENDED_MODEL_URL })}
-                                                title={isZh ? `較強的 b18 瀏覽器權重（${KATAGO_RECOMMENDED_MODEL_SIZE}）` : `Stronger b18 browser weights (${KATAGO_RECOMMENDED_MODEL_SIZE})`}
+                                                onClick={() => { void selectRecommendedB18Model(); }}
+                                                title={isZh ? `較強的 b18 瀏覽器權重（${KATAGO_RECOMMENDED_MODEL_SIZE}，本機路徑）` : `Stronger b18 browser weights (${KATAGO_RECOMMENDED_MODEL_SIZE}, same-origin)`}
                                             >
                                                 {isZh ? `強力 b18（${KATAGO_RECOMMENDED_MODEL_SIZE}）` : `Strong b18 (${KATAGO_RECOMMENDED_MODEL_SIZE})`}
                                             </button>
@@ -2451,11 +2493,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                         />
                                         <p className={subtextClass}>
                                             {isZh ? (
-                                                <>請使用 <span className="font-mono">{publicUrl('models/')}</span> 下的本機路徑，或可允許 CORS 的完整網址。</>
+                                                <>強力 b18 會使用本機 <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>。遠端權重（含 media.katagotraining.org）因 CORS 無法直接分析，請改「下載」後「上傳權重檔」。</>
                                             ) : (
-                                                <>Use a local path under <span className="font-mono">{publicUrl('models/')}</span> or a full URL (must allow CORS).</>
+                                                <>Strong b18 uses the same-origin path <span className="font-mono">{RECOMMENDED_MODEL_LOCAL_URL}</span>. Remote hosts (including media.katagotraining.org) cannot be fetched for analysis due to CORS — use Download, then Upload Weights.</>
                                             )}
                                         </p>
+                                        {downloadError ? (
+                                            <p className="text-xs text-[var(--ui-danger)] leading-relaxed">{downloadError}</p>
+                                        ) : null}
                                         <div className="space-y-1">
                                             <div className="text-xs text-[var(--ui-text-faint)]">{isZh ? '上傳權重檔（.bin.gz）' : 'Upload weights (.bin.gz)'}</div>
                                             <div className="flex flex-wrap gap-2">
