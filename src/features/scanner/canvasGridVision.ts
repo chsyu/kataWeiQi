@@ -1,6 +1,6 @@
 /**
  * 無 OpenCV 的完整盤 Canvas 網格擬合（手機預設路徑）。
- * 1) 先找子再推格  2) 不足再木紋 ROI 軸對齊採樣
+ * 1) 先找子推格距／角點  2) 鎖定後對所有交叉點做亮度判子（補齊 CCL 漏子）
  * 角點永遠是軸對齊矩形，絕不用 Moku 透視四角。
  */
 
@@ -14,6 +14,8 @@ import {
 } from './gridFit';
 import { loadImageDataFromUrl } from './imageData';
 import type { BoardVisionResult } from './types';
+import type { PhotoBoardStone } from '../../utils/photoBoard';
+import type { CornerFractions } from '../../utils/photoBoardCorners';
 
 /** 辨識階段（供 UI 狀態文案） */
 export type CanvasFullBoardStage = 'stones' | 'roi' | 'done' | 'empty';
@@ -62,8 +64,43 @@ function refineRoiWithStonePitch(
   };
 }
 
+function roiFromCorners(
+  corners: CornerFractions,
+  imageWidth: number,
+  imageHeight: number,
+): BoardRoi {
+  const xs = corners.map((c) => c.x * imageWidth);
+  const ys = corners.map((c) => c.y * imageHeight);
+  return {
+    x0: Math.round(Math.min(...xs)),
+    y0: Math.round(Math.min(...ys)),
+    x1: Math.round(Math.max(...xs)),
+    y1: Math.round(Math.max(...ys)),
+  };
+}
+
+/** CCL 找到的子與亮度採樣合併：兩者有共識或單方高對比時保留。 */
+function mergeStoneMaps(
+  primary: readonly PhotoBoardStone[],
+  secondary: readonly PhotoBoardStone[],
+): PhotoBoardStone[] {
+  const n = Math.min(primary.length, secondary.length);
+  const out: PhotoBoardStone[] = Array.from({ length: primary.length }, () => null);
+  for (let i = 0; i < n; i++) {
+    const a = primary[i] ?? null;
+    const b = secondary[i] ?? null;
+    if (a && b) {
+      out[i] = a === b ? a : a; // 衝突時信 CCL（圓形偵測）
+    } else {
+      out[i] = a ?? b;
+    }
+  }
+  for (let i = n; i < primary.length; i++) out[i] = primary[i] ?? null;
+  return out;
+}
+
 /**
- * 完整盤 Canvas 辨識：先找子再推格，不足再 ROI 採樣。
+ * 完整盤 Canvas 辨識：先找子定格，再對全交叉點亮度判子補漏。
  */
 export function recognizeCanvasFullBoardFromImageData(
   image: ImageData,
@@ -82,7 +119,7 @@ export function recognizeCanvasFullBoardFromImageData(
   const roi = findBoardRoi(image);
   const blobs = findStoneBlobs(image, roi);
 
-  // A) 先找子再推格
+  // A) 先找子再推格 → 鎖定角點後，再對全盤交叉點亮度採樣補齊漏子
   if (blobs.length >= 2) {
     const fromStones = buildPartialBoardFromStonePoints(
       blobs.map((b) => ({ x: b.x, y: b.y, color: b.color })),
@@ -94,17 +131,25 @@ export function recognizeCanvasFullBoardFromImageData(
         fitMode: 'stone-tight',
       },
     );
-    const filled = fromStones.stones.filter(Boolean).length;
+    const geomFilled = fromStones.stones.filter(Boolean).length;
     if (
-      filled >= 2
+      geomFilled >= 2
       && fromStones.corners
       && fromStones.stones.length === size * size
     ) {
+      const lockedRoi = roiFromCorners(fromStones.corners, image.width, image.height);
+      const sampled = sampleStonesOnRoiGrid(image, lockedRoi, size, 'center');
+      const merged = mergeStoneMaps(fromStones.stones, sampled.stones);
+      const filled = merged.filter(Boolean).length;
       return {
-        ...fromStones,
         boardSize: size,
+        stones: merged,
+        corners: fromStones.corners,
+        intersections: sampled.intersections ?? fromStones.intersections,
         confidence: Math.min(1, 0.5 + filled * 0.02),
+        method: 'tsumego-geometry',
         stage: 'stones',
+        detectedCorner: 'center',
       };
     }
   }
@@ -123,15 +168,35 @@ export function recognizeCanvasFullBoardFromImageData(
   }
 
   const sampled = sampleStonesOnRoiGrid(image, lockedRoi, size, 'center');
-  const filled = sampled.stones.filter(Boolean).length;
+  // 若有 CCL 子，合併進 ROI 採樣結果
+  let stones = sampled.stones;
+  if (blobs.length >= 2) {
+    const fromBlobs = buildPartialBoardFromStonePoints(
+      blobs.map((b) => ({ x: b.x, y: b.y, color: b.color })),
+      {
+        imageWidth: image.width,
+        imageHeight: image.height,
+        expectedBoardSize: size,
+        detectedCorner: 'center',
+        fitMode: 'pad-center',
+      },
+    );
+    if (fromBlobs.stones.length === size * size) {
+      stones = mergeStoneMaps(fromBlobs.stones, sampled.stones);
+    }
+  }
+
+  const filled = stones.filter(Boolean).length;
   const corners = cornersFromBoardRoi(lockedRoi, image.width, image.height);
 
   return {
-    ...sampled,
     boardSize: size,
+    stones,
     corners,
+    intersections: sampled.intersections,
     method: 'tsumego-geometry',
     stage: 'roi',
+    detectedCorner: 'center',
     confidence: filled >= 2
       ? Math.min(1, 0.45 + filled * 0.025)
       : filled === 1

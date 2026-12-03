@@ -96,8 +96,9 @@ export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): Sto
     y1: height - 1,
   };
   const woodMean = roiMeanLuminance(gray, width, roi);
-  const blackThresh = woodMean * 0.68;
-  const whiteThresh = Math.min(248, woodMean * 1.14 + 10);
+  // 螢幕題圖對比偏弱：黑／白相對木紋門檻略放寬
+  const blackThresh = woodMean * 0.72;
+  const whiteThresh = Math.min(248, woodMean * 1.1 + 8);
 
   const inRoi = (x: number, y: number) =>
     x >= roi.x0 && x <= roi.x1 && y >= roi.y0 && y <= roi.y1;
@@ -148,7 +149,7 @@ export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): Sto
       const shape = isCircularBlob(cells, width);
       if (!shape) continue;
       const core = sampleDiskMedianLuminance(image, shape.cx, shape.cy, shape.radius * 0.5);
-      if (!(core < woodMean - 28)) continue;
+      if (!(core < woodMean - 20)) continue;
       blobs.push({ x: shape.cx, y: shape.cy, radius: shape.radius, color: 'black', area: shape.area });
     }
   }
@@ -161,7 +162,7 @@ export function findStoneBlobs(image: ImageData, roiHint?: BoardRoi | null): Sto
       const shape = isCircularBlob(cells, width);
       if (!shape) continue;
       const core = sampleDiskMedianLuminance(image, shape.cx, shape.cy, shape.radius * 0.5);
-      if (!(core > woodMean + 18)) continue;
+      if (!(core > woodMean + 12)) continue;
       blobs.push({ x: shape.cx, y: shape.cy, radius: shape.radius, color: 'white', area: shape.area });
     }
   }
