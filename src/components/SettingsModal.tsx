@@ -80,10 +80,12 @@ import {
     MIB,
 } from '../utils/browserModelBudget';
 import {
+    describeOfficialLoadBlock,
     fetchStrongestOfficialNetwork,
     localizeOfficialBadge,
     localizeOfficialRecommend,
     mergeOfficialNetworkCatalog,
+    PRACTICAL_BROWSER_MODEL_MAX_BYTES,
     withBrowserLoadFlags,
     type OfficialNetworkCard,
 } from '../utils/katagoOfficialNetworks';
@@ -134,7 +136,6 @@ const BUILTIN_OFFICIAL_MODELS: OfficialNetworkCard[] = [
         name: 'kata1-zhizi-b40c768nbt-fdx6d',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-zhizi-b40c768nbt-fdx6d.bin.gz',
         badge: 'Desktop',
-        recommend: 'strong',
         uploaded: '2026-05-02',
         size: '~824 MB',
         sizeBytes: 824 * MIB,
@@ -650,25 +651,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         return model.url;
     };
 
+    const practicalLoadMaxBytes = Math.min(modelBudget.maxBytes, PRACTICAL_BROWSER_MODEL_MAX_BYTES);
+    const practicalLoadMaxLabel = `${Math.round(practicalLoadMaxBytes / MIB)} MB`;
+
     const handleDownloadAndLoad = async (model: OfficialNetworkCard) => {
         if (downloadingUrl) return;
         setDownloadError(null);
         setDownloadProgress(null);
 
-        if (model.browserUnsupported) {
-            setDownloadError(
-                isZh
-                    ? `「${model.name}」架構目前瀏覽器引擎無法解析，請改用桌面版 KataGo／KaTrain，或選「瀏覽器推薦」的 b18。`
-                    : `"${model.name}" is not supported by this browser engine. Use desktop KataGo / KaTrain, or the browser-recommended b18.`,
-            );
-            return;
-        }
-        if (model.browserLoadable === false) {
-            setDownloadError(
-                isZh
-                    ? `「${model.name}」（${model.size}）超過此裝置建議上限 ${modelBudget.maxLabel}，強行載入容易記憶體不足。請改用較小權重或桌面版。`
-                    : `"${model.name}" (${model.size}) exceeds this device budget (${modelBudget.maxLabel}). Prefer a smaller net or desktop KataGo.`,
-            );
+        const blocked = describeOfficialLoadBlock(model, practicalLoadMaxLabel, isZh ? 'zh-TW' : 'en');
+        if (blocked) {
+            setDownloadError(blocked);
             return;
         }
 
@@ -678,7 +671,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
             revokeUploadedModelUrl();
             const blob = await fetchBlobWithProgress(url, ({ percent }) => setDownloadProgress(percent));
             const downloadedFile = new File([blob], getModelFileNameFromUrl(model.url), { type: blob.type });
-            const sizeError = validateModelUploadFile(downloadedFile, modelBudget.maxBytes);
+            const sizeError = validateModelUploadFile(downloadedFile, practicalLoadMaxBytes);
             if (sizeError) {
                 setDownloadError(sizeError);
                 return;
@@ -694,12 +687,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                 );
             }
         } catch (error) {
-            const corsHint = describeModelDownloadError(error, isZh ? 'zh-TW' : 'en');
-            setDownloadError(
-                isZh
-                    ? `${corsHint}（iPhone 請優先用「下載並載入」；若遠端主機阻擋，改選「瀏覽器推薦」的本機 b18。）`
-                    : `${corsHint} (On iPhone prefer Download & Load; if the host blocks fetch, use the browser-recommended local b18.)`,
-            );
+            setDownloadError(describeModelDownloadError(error, isZh ? 'zh-TW' : 'en'));
         } finally {
             setDownloadingUrl(null);
             setDownloadProgress(null);
@@ -2720,8 +2708,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             <div id="settings-official-models" className="space-y-3">
                                             <p className="text-sm text-[var(--ui-text-muted)] leading-relaxed">
                                                 {isZh
-                                                    ? '手機（尤其 iPhone）請優先「下載並載入」。遠端主機若因 CORS 阻擋，請改用標有「瀏覽器推薦」的本機 b18。'
-                                                    : 'On phones (especially iPhone), prefer Download & Load. If a host blocks fetch (CORS), use the browser-recommended local b18.'}
+                                                    ? `瀏覽器可一鍵載入的只有同網域／允許跨域的小型權重（建議 ≤ ${practicalLoadMaxLabel}）。katagotraining.org 上的 b28／b40 因 CORS 無法直接「下載並載入」，且體積通常只適合桌面版；iPhone 請用「瀏覽器推薦」的本機 b18。`
+                                                    : `Only same-origin / CORS-friendly small nets can one-click load here (suggested ≤ ${practicalLoadMaxLabel}). katagotraining.org b28/b40 block browser fetch (CORS) and are for desktop KataGo; on iPhone use the browser-recommended local b18.`}
                                             </p>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 {officialModels.map((model) => {
@@ -2746,7 +2734,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             ? (isZh ? '下載中...' : 'Downloading...')
                                                             : (isZh ? `下載中 ${downloadProgress}%` : `Downloading ${downloadProgress}%`)
                                                         : (isZh ? '下載並載入' : 'Download & Load');
-                                                    const loadBlocked = model.browserUnsupported || model.browserLoadable === false;
+                                                    const loadBlocked =
+                                                        model.browserUnsupported ||
+                                                        model.browserLoadable === false ||
+                                                        model.corsBlocked === true;
+                                                    const loadHint = describeOfficialLoadBlock(
+                                                        model,
+                                                        practicalLoadMaxLabel,
+                                                        isZh ? 'zh-TW' : 'en',
+                                                    );
                                                     return (
                                                     <div
                                                         key={model.url}
@@ -2772,13 +2768,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                         <div className="mt-1 text-sm text-[var(--ui-text-faint)]">
                                                             {isZh ? `發布日期 ${model.uploaded}` : `Uploaded ${model.uploaded}`}
                                                         </div>
-                                                        {model.browserUnsupported ? (
+                                                        {model.corsBlocked ? (
+                                                            <p className="mt-1.5 text-sm text-[var(--ui-danger)]">
+                                                                {isZh ? '遠端主機禁止瀏覽器直接抓取（CORS）— 無法一鍵載入' : 'Host blocks browser fetch (CORS) — cannot one-click load'}
+                                                            </p>
+                                                        ) : model.browserUnsupported ? (
                                                             <p className="mt-1.5 text-sm text-[var(--ui-danger)]">
                                                                 {isZh ? '此架構瀏覽器引擎不支援（請用桌面版）' : 'Architecture unsupported in this browser engine'}
                                                             </p>
                                                         ) : model.browserLoadable === false ? (
                                                             <p className="mt-1.5 text-sm text-[var(--ui-danger)]">
-                                                                {isZh ? `超過此裝置建議上限（${modelBudget.maxLabel}）` : `Over this device budget (${modelBudget.maxLabel})`}
+                                                                {isZh ? `超過瀏覽器可安全載入範圍（建議 ≤ ${practicalLoadMaxLabel}）` : `Over safe browser load size (suggested ≤ ${practicalLoadMaxLabel})`}
                                                             </p>
                                                         ) : null}
                                                         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -2786,17 +2786,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                                 type="button"
                                                                 className={modelPrimaryActionClass}
                                                                 onClick={() => { void handleDownloadAndLoad(model); }}
-                                                                disabled={isDownloadingModel}
+                                                                disabled={isDownloadingModel || loadBlocked}
                                                                 aria-label={
                                                                     isDownloadingModel
                                                                         ? `${downloadLabel} ${model.name}`
                                                                         : (isZh ? `下載並載入 ${model.name}` : `Download and load ${model.name}`)
                                                                 }
-                                                                title={
-                                                                    loadBlocked
-                                                                        ? (isZh ? '此權重可能無法在此瀏覽器安全載入' : 'May not load safely in this browser')
-                                                                        : undefined
-                                                                }
+                                                                title={loadHint ?? undefined}
                                                             >
                                                                 {downloadLabel}
                                                             </button>
@@ -2864,8 +2860,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                             ) : null}
                                             <p className="text-sm text-[var(--ui-text-faint)] leading-relaxed">
                                                 {isZh
-                                                    ? '清單會嘗試帶入 katagotraining.org 最新最強網路並標示「最新／瀏覽器推薦／強力推薦」。超過預算或不支援的權重仍可看到按鈕，但會先提示風險；大型網路請用桌面版 KataGo／KaTrain。'
-                                                    : 'The list refreshes from katagotraining.org and marks Latest / Browser pick / Strong pick. Over-budget or unsupported nets still show Download & Load, but warn first; large nets need desktop KataGo / KaTrain.'}
+                                                    ? '「瀏覽器推薦」才適合此 App 一鍵載入。清單上的大型／遠端網路是給桌面版 KataGo／KaTrain 參考；灰色的「下載並載入」代表此瀏覽器無法直接完成。'
+                                                    : 'Only Browser pick is meant for one-click load in this app. Large / remote nets are listed for desktop KataGo / KaTrain; a disabled Download & Load means this browser cannot finish it.'}
                                             </p>
                                             </div>
                                             ) : null}
