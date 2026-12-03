@@ -435,14 +435,16 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   );
 
   const visibleAnalysis = analysisData ?? currentNode.analysis ?? null;
-  // Analysis mode owns the review overlays until the board temporarily changes
-  // verbs. Setup/markup, manual scoring and region selection all need an
-  // uncluttered targeting surface: candidate circles, policy heatmaps and eval
-  // dots otherwise look like editable/scoring marks. Keep analysis mode itself
-  // on so the overlays return as soon as the temporary tool closes. Scoring's
+  // Live analysis *or* the Analyze tab owns the review overlays. The desktop
+  // dashboard already exposes 選點／領地 toggles on that tab even when the
+  // engine ponder switch is off (stored node.analysis still paints). Setup,
+  // scoring and ROI need an uncluttered targeting surface instead. Scoring's
   // territory layer is derived separately below and remains visible.
   const hasAnalysisOverlay =
-    isAnalysisMode && !isEditMode && !scoringMode && !isSelectingRegionOfInterest;
+    (isAnalysisMode || uiMode === 'analyze') &&
+    !isEditMode &&
+    !scoringMode &&
+    !isSelectingRegionOfInterest;
   const pvOverlayEnabled = hasAnalysisOverlay || forcePvOverlay;
   const boardSize = normalizeBoardSize(board.length, DEFAULT_BOARD_SIZE);
   const hoshiPoints = useMemo(() => getHoshiPoints(boardSize), [boardSize]);
@@ -952,8 +954,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       ? hoverProbe
       : null;
 
-  // Desktop empty-point dwell: after 2s on a legal empty intersection, ask the
-  // store for score + PV (candidate reuse or off-tree probe). Touch never arms.
+  // Desktop play-mode empty-point dwell: after 2s, ask the store for score + PV.
+  // Disabled while analysis overlays own the board (選點／熱力圖 already answer
+  // the same question) and never armed for touch.
   useEffect(() => {
     if (hoverProbeTimerRef.current !== null) {
       window.clearTimeout(hoverProbeTimerRef.current);
@@ -972,6 +975,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     };
 
     if (
+      hasAnalysisOverlay ||
+      uiMode !== 'play' ||
       !hoverFromHoveringPointer ||
       !cursorPt ||
       isEditMode ||
@@ -1024,6 +1029,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     currentPlayer,
     cursorPt,
     drillAsking,
+    hasAnalysisOverlay,
     hoverFromHoveringPointer,
     hoverProbe,
     isEditMode,
@@ -1031,6 +1037,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     requestHoverProbe,
     scoringMode,
     settings.gameRules,
+    uiMode,
   ]);
 
   /**

@@ -1626,8 +1626,12 @@ export const Layout: React.FC = () => {
   // Candidate tiles follow the same ownership rule as the board canvases: a
   // temporary board tool gets a quiet targeting surface without switching the
   // user's analysis preference off.
+  // Match GoBoard: Analyze tab may show stored overlays without pondering on.
   const boardAnalysisOverlaysActive =
-    isAnalysisMode && !isEditMode && !scoringMode && !isSelectingRegionOfInterest;
+    (isAnalysisMode || mode === 'analyze') &&
+    !isEditMode &&
+    !scoringMode &&
+    !isSelectingRegionOfInterest;
   const allowExplicitPvPreview = !isEditMode && !scoringMode && !isSelectingRegionOfInterest;
   const forceExplicitPvPreview = (!!activeReportHoverMove || !!hoverProbeMove) && allowExplicitPvPreview;
   const pvOverlayEnabled = boardAnalysisOverlaysActive || forceExplicitPvPreview;
