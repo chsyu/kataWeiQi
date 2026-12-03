@@ -2935,13 +2935,13 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     // fine; spilling into the neighbour's label is not, and joseki candidates
     // cluster on adjacent points — the two labels overlapped into an
     // unreadable blob. Those pairs drop to the primary metric only.
+    //
+    // Score text is always on for the displayed hint set (already capped to the
+    // top few). Low visits only fade/shrink the marker; hiding the number made
+    // shallow searches look like a single scored 選點.
     const labelledPoints = new Set<string>();
     if (showText) {
       for (const move of moves) {
-        const isBest = move.order === 0;
-        const uncertain =
-          !altHeld && move.visits < lowVisitsThreshold && !isBest && !childMoveCoords.has(`${move.x},${move.y}`);
-        if (uncertain) continue;
         const d = toDisplay(move.x, move.y);
         labelledPoints.add(`${d.x},${d.y}`);
       }
@@ -2955,12 +2955,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     for (const move of moves) {
       const d = toDisplay(move.x, move.y);
       const isBest = move.order === 0;
-      // Alt held → treat every candidate as certain so low-visit hints render fully.
+      // Alt held → treat every candidate as certain (full-size marker).
       const uncertain =
         !altHeld && move.visits < lowVisitsThreshold && !isBest && !childMoveCoords.has(`${move.x},${move.y}`);
       const scale = isBest ? HINT_SCALE : uncertain ? UNCERTAIN_HINT_SCALE : ALTERNATIVE_HINT_SCALE;
       let singleLabel: string | null = null;
-      if (singleMetric && showText && !uncertain) {
+      if (singleMetric && showText) {
         setCanvasFont(ctx, baseFont);
         const candidate = getLabel(move, show[0] as typeof primary);
         const drop = shouldDropHintLabel(
@@ -2973,7 +2973,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           drawnHintLabels.add(`${d.x},${d.y}`);
         }
       }
-      const textOn = singleMetric ? singleLabel !== null : !uncertain && showText;
+      const textOn = singleMetric ? singleLabel !== null : showText;
       const alpha = uncertain ? HINTS_LO_ALPHA : HINTS_ALPHA;
       if (scale <= 0) continue;
 
