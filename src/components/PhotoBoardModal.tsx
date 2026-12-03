@@ -14,6 +14,7 @@ import {
 } from '../utils/photoBoard';
 import {
   clearMokuInferenceCache,
+  getCachedMokuRawDetections,
   recognizePhotoBoardWithMoku,
   refilterCachedMokuRecognition,
   type MokuProgressEvent,
@@ -52,9 +53,12 @@ import {
 import { PARTIAL_SCAN_SIZES } from '../utils/estimatePartialBoardSize';
 import {
   cancelFullBoardOpenCvWorker,
+  isAutoLockCornerQualityOk,
+  isNearFullFrameCorners,
   loadScannerPrefs,
   recognizeCanvasFullBoardFromImageUrl,
   recognizeFullBoardFromImageUrlInWorker,
+  recognizeStoneClusterBoardFromImageUrl,
   recognizeTsumegoFromImageUrl,
   resetOpenCvLoadState,
   setScannerEnableOpenCv,
@@ -296,13 +300,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     photoUrlRef.current = objectUrl;
     setPhotoName(file.name || t('相機照片', 'Camera photo'));
     setPhotoUrl(objectUrl);
-    // 先不要放預設大外框，等 AI 自動辨識完成再顯示角點（kayago 同款行為）。
+    // 先不要放預設大外框；成功後直進校準棋子（免拖角）。
     setCornerFractions(null);
     setPhotoNatural(null);
     setStones(makeEmptyStones(boardSize));
     setSizeSuggestion(null);
     sizeSourceRef.current = 'auto';
-    setStep('corners');
+    setStep('stones');
     setAutoTraceStatus(t('自動辨識棋盤中…', 'Detecting board...'));
   }, [boardSize, cancelAutoTrace, t]);
 
@@ -422,7 +426,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setAutoTraceStatus(t('自動辨識棋盤中…', 'Detecting board...'));
     suppressRemapRef.current = true;
     try {
-      // 主路徑：軸對齊 ROI 採樣（螢幕題圖）／局部幾何；避免一開始就用 Moku 透視四角
+      // 主路徑：完整盤 Moku 閘門→子團→ROI；局部題幾何。useCurrentCorners 時才依手動角點採樣。
       if (!useCurrentCorners) {
         try {
           if (scanModeRef.current === 'partial') {
@@ -490,16 +494,8 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             return;
           }
 
-          // —— 完整棋盤：先找子／ROI（手機預設）；OpenCV 僅在開關開啟且跑 Worker ——
+          // —— 完整棋盤：Moku 全自動（品質閘門）→ 棋子團 → Canvas／ROI → 可選 OpenCV ——
           const requestedSize = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
-          setAutoTraceStatus(t('尋找棋子並推算格線…', 'Finding stones and inferring grid...'));
-
-          const canvas = await withTimeout(
-            recognizeCanvasFullBoardFromImageUrl(targetUrl, requestedSize),
-            CANVAS_FULL_TIMEOUT_MS,
-            'Canvas 網格擬合逾時',
-          );
-          if (isStale()) return;
 
           const applyInferredSize = (inferred: number) => {
             if (inferred === boardSize) return;
@@ -511,29 +507,173 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             }
           };
 
+          const acceptAutoLock = (
+            corners: CornerFractions,
+            stones: PhotoBoardStone[],
+            size: number,
+            statusZh: string,
+            statusEn: string,
+            keepMokuCache: boolean,
+          ) => {
+            if (keepMokuCache) setHasMokuCache(true);
+            else setHasMokuCache(false);
+            applyInferredSize(size);
+            setCornerFractions(corners);
+            setStones(stones);
+            setStep('stones');
+            setAutoTraceStatus(t(statusZh, statusEn));
+          };
+
+          // 1) Moku 全自動抓角（通過閘門才採用）
+          let mokuSeedPoints: Array<{ x: number; y: number; color: 'black' | 'white'; score?: number }> = [];
+          if (typeof Worker !== 'undefined') {
+            try {
+              setAutoTraceStatus(t('AI 自動鎖定棋盤中…', 'AI auto-locking board...'));
+              const mokuResult = await withTimeout(
+                recognizePhotoBoardWithMoku(targetUrl, requestedSize, {
+                  sensitivity: mokuSensitivity,
+                  overrideCorners: null,
+                  onProgress: (event) => {
+                    if (isStale()) return;
+                    formatMokuProgress(event);
+                  },
+                }),
+                90000,
+                'AI 辨識逾時',
+              );
+              if (isStale()) return;
+              setMokuDownloadPercent(null);
+              mokuSeedPoints = [
+                ...mokuResult.rawBlackStones.map((p) => ({
+                  x: p.x,
+                  y: p.y,
+                  color: 'black' as const,
+                  score: p.score,
+                })),
+                ...mokuResult.rawWhiteStones.map((p) => ({
+                  x: p.x,
+                  y: p.y,
+                  color: 'white' as const,
+                  score: p.score,
+                })),
+              ];
+              const mokuFilled = mokuResult.stones.filter(Boolean).length;
+              const mokuCornersOk =
+                mokuResult.corners
+                && isAutoLockCornerQualityOk(mokuResult.corners)
+                && !isNearFullFrameCorners(mokuResult.corners)
+                && mokuFilled >= 2
+                && mokuResult.stones.length === requestedSize * requestedSize;
+              if (mokuCornersOk && mokuResult.corners) {
+                acceptAutoLock(
+                  mokuResult.corners,
+                  mokuResult.stones,
+                  requestedSize,
+                  `已自動鎖定 ${requestedSize}×${requestedSize}（${mokuFilled} 子）。請檢查棋子後匯入。`,
+                  `Auto-locked ${requestedSize}×${requestedSize} (${mokuFilled} stones). Review before importing.`,
+                  true,
+                );
+                return;
+              }
+              setAutoTraceStatus(
+                t('AI 角點未通過品質檢查，改以棋子團定盤…', 'AI corners rejected; locking via stone cluster...'),
+              );
+            } catch (mokuError) {
+              if (isStale()) return;
+              setMokuDownloadPercent(null);
+              console.warn('Moku auto-lock failed', mokuError);
+              const cached = getCachedMokuRawDetections();
+              if (cached) {
+                mokuSeedPoints = [
+                  ...cached.rawBlackStones.map((p) => ({
+                    x: p.x,
+                    y: p.y,
+                    color: 'black' as const,
+                    score: p.score,
+                  })),
+                  ...cached.rawWhiteStones.map((p) => ({
+                    x: p.x,
+                    y: p.y,
+                    color: 'white' as const,
+                    score: p.score,
+                  })),
+                ];
+              }
+              setAutoTraceStatus(
+                t('AI 辨識未完成，改以棋子團定盤…', 'AI unfinished; locking via stone cluster...'),
+              );
+            }
+          }
+
+          if (isStale()) return;
+
+          // 2) 棋子團定盤（可併用 Moku raw 點）
+          try {
+            const cluster = await withTimeout(
+              recognizeStoneClusterBoardFromImageUrl(targetUrl, requestedSize, {
+                seedPoints: mokuSeedPoints,
+              }),
+              CANVAS_FULL_TIMEOUT_MS,
+              '棋子團定盤逾時',
+            );
+            if (isStale()) return;
+            const clusterFilled = cluster.stones.filter(Boolean).length;
+            const clusterSize = (cluster.inferredBoardSize ?? cluster.boardSize) as 9 | 13 | 19;
+            if (
+              cluster.stage === 'stones'
+              && cluster.corners
+              && isAutoLockCornerQualityOk(cluster.corners)
+              && !isNearFullFrameCorners(cluster.corners)
+              && clusterFilled >= 2
+              && cluster.stones.length === clusterSize * clusterSize
+            ) {
+              acceptAutoLock(
+                cluster.corners,
+                cluster.stones,
+                clusterSize,
+                `已用棋子團定格為 ${clusterSize}×${clusterSize}（${clusterFilled} 子）。請檢查後匯入。`,
+                `Locked via stone cluster as ${clusterSize}×${clusterSize} (${clusterFilled} stones). Review before importing.`,
+                false,
+              );
+              return;
+            }
+          } catch (clusterError) {
+            if (isStale()) return;
+            console.warn('Stone cluster lock failed', clusterError);
+          }
+
+          if (isStale()) return;
+          setAutoTraceStatus(t('尋找棋子並推算格線…', 'Finding stones and inferring grid...'));
+
+          // 3) Canvas／強化 ROI
+          const canvas = await withTimeout(
+            recognizeCanvasFullBoardFromImageUrl(targetUrl, requestedSize),
+            CANVAS_FULL_TIMEOUT_MS,
+            'Canvas 網格擬合逾時',
+          );
+          if (isStale()) return;
+
           const canvasFilled = canvas.stones.filter(Boolean).length;
           const canvasSize = (canvas.inferredBoardSize ?? canvas.boardSize) as 9 | 13 | 19;
           const canvasOk =
             canvas.corners
-            && areCornersUsable(canvas.corners)
+            && isAutoLockCornerQualityOk(canvas.corners)
+            && !isNearFullFrameCorners(canvas.corners)
             && canvasFilled >= 2
             && canvas.confidence >= 0.35
             && canvas.stones.length === canvasSize * canvasSize;
 
           if (canvasOk && canvas.corners) {
-            setHasMokuCache(false);
-            applyInferredSize(canvasSize);
-            setCornerFractions(canvas.corners);
-            setStones(canvas.stones);
-            setStep('stones');
             const via = canvas.stage === 'stones'
               ? t('先找子', 'stone-first')
               : t('ROI 定格', 'ROI lock');
-            setAutoTraceStatus(
-              t(
-                `已用${via}定格為 ${canvasSize}×${canvasSize}（${canvasFilled} 子）。偏差請拖「對齊角點」。`,
-                `Locked via ${via} as ${canvasSize}×${canvasSize} (${canvasFilled} stones). Drag Align corners if off.`,
-              ),
+            acceptAutoLock(
+              canvas.corners,
+              canvas.stones,
+              canvasSize,
+              `已用${via}定格為 ${canvasSize}×${canvasSize}（${canvasFilled} 子）。請檢查後匯入。`,
+              `Locked via ${via} as ${canvasSize}×${canvasSize} (${canvasFilled} stones). Review before importing.`,
+              false,
             );
             return;
           }
@@ -542,6 +682,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             ? canvas.inferredBoardSize
             : requestedSize;
 
+          // 4) 可選 OpenCV
           if (enableOpenCvRef.current) {
             if (openCvDeviceWarning) {
               setAutoTraceStatus(
@@ -555,7 +696,6 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 t('OpenCV 網格擬合中（可取消）…', 'OpenCV grid fitting (cancellable)...'),
               );
             }
-            // 讓狀態文案先上屏，再啟動 Worker
             await new Promise<void>((resolve) => {
               self.setTimeout(() => resolve(), 40);
             });
@@ -571,18 +711,16 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 vision.confidence >= OPENCV_MIN_CONFIDENCE
                 && vision.stones.some(Boolean)
                 && vision.corners
-                && areCornersUsable(vision.corners)
+                && isAutoLockCornerQualityOk(vision.corners)
+                && !isNearFullFrameCorners(vision.corners)
               ) {
-                setHasMokuCache(false);
-                applyInferredSize(openCvSize);
-                setCornerFractions(vision.corners);
-                setStones(vision.stones);
-                setStep('stones');
-                setAutoTraceStatus(
-                  t(
-                    `OpenCV 網格擬合完成（${openCvSize}×${openCvSize}，信心 ${Math.round(vision.confidence * 100)}%）。`,
-                    `OpenCV grid fit done (${openCvSize}×${openCvSize}, ${Math.round(vision.confidence * 100)}% confidence).`,
-                  ),
+                acceptAutoLock(
+                  vision.corners,
+                  vision.stones,
+                  openCvSize,
+                  `OpenCV 網格擬合完成（${openCvSize}×${openCvSize}，信心 ${Math.round(vision.confidence * 100)}%）。`,
+                  `OpenCV grid fit done (${openCvSize}×${openCvSize}, ${Math.round(vision.confidence * 100)}% confidence).`,
+                  false,
                 );
                 return;
               }
@@ -590,52 +728,22 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               if (isStale()) return;
               console.warn('OpenCV full-board vision failed', cvError);
               cancelFullBoardOpenCvWorker();
-              const msg = cvError instanceof Error ? cvError.message : String(cvError);
-              setAutoTraceStatus(
-                t(
-                  `OpenCV 失敗或已取消（${msg}），改為手動對齊…`,
-                  `OpenCV failed or cancelled (${msg}); switch to manual corners...`,
-                ),
-              );
             }
           }
 
-          // Canvas 有角點但信心／子數不足：仍鎖角點供手動補子
-          if (canvas.corners && areCornersUsable(canvas.corners)) {
-            setHasMokuCache(false);
-            applyInferredSize(canvasSize);
-            setCornerFractions(canvas.corners);
-            setStones(
-              canvas.stones.length === canvasSize * canvasSize && canvas.stones.some(Boolean)
-                ? canvas.stones
-                : makeEmptyStones(canvasSize),
-            );
-            setStep('stones');
-            setAutoTraceStatus(
-              t(
-                enableOpenCvRef.current
-                  ? '自動定格信心不足。已鎖定盤面，請手動校正棋子，或重拍。'
-                  : '自動定格信心不足。可開啟「OpenCV 加強」再辨識，或手動校正。',
-                enableOpenCvRef.current
-                  ? 'Low confidence. Board locked — mark stones manually or retake.'
-                  : 'Low confidence. Enable OpenCV boost and re-detect, or mark manually.',
-              ),
-            );
-            return;
-          }
-
+          // 全部失敗：禁止整圖假大框；留在校準棋子並提示重拍／進階對齊
           setHasMokuCache(false);
-          ensureManualCorners();
+          setCornerFractions(null);
           setStones(makeEmptyStones(requestedSize));
-          setStep('corners');
+          setStep('stones');
           setAutoTraceStatus(
             t(
               enableOpenCvRef.current
-                ? '無法自動鎖定盤面。請拖曳四角後再「重新自動辨識」。'
-                : '無法自動鎖定。可開啟「OpenCV 加強」或拖曳四角後重試。',
+                ? '無法自動鎖定盤面。請重拍，或開啟「對齊角點（進階）」後再辨識。'
+                : '無法自動鎖定。請重拍、開啟「OpenCV 加強」，或用「對齊角點（進階）」後重試。',
               enableOpenCvRef.current
-                ? 'Could not lock the board. Drag corners, then Re-detect.'
-                : 'Could not lock. Enable OpenCV boost or drag corners, then retry.',
+                ? 'Could not auto-lock. Retake, or open Align corners (advanced) then re-detect.'
+                : 'Could not auto-lock. Retake, enable OpenCV boost, or use Align corners (advanced).',
             ),
           );
           return;
@@ -655,15 +763,14 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             );
             return;
           }
-          // 完整盤：失敗也不改走 Moku 四角
           setHasMokuCache(false);
-          ensureManualCorners();
+          setCornerFractions(null);
           setStones(makeEmptyStones(boardSize));
-          setStep('corners');
+          setStep('stones');
           setAutoTraceStatus(
             t(
-              '自動網格擬合失敗。請拖曳四角對準棋盤後再「重新自動辨識」。',
-              'Auto grid fit failed. Drag corners onto the board, then Re-detect.',
+              '自動鎖定失敗。請重拍，或開啟「對齊角點（進階）」後再「重新自動辨識」。',
+              'Auto-lock failed. Retake, or open Align corners (advanced) then Re-detect.',
             ),
           );
           return;
@@ -763,10 +870,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     } catch (error) {
       if (isStale()) return;
       console.warn('Photo board auto trace failed', error);
-      ensureManualCorners();
-      setStep('corners');
+      setCornerFractions(null);
+      setStep('stones');
       setAutoTraceStatus(
-        t('無法自動辨識這張照片，請手動拖曳角點對齊棋盤後再辨識。', 'Could not auto-detect this photo. Drag corners onto the board, then re-detect.')
+        t(
+          '無法自動辨識這張照片。請重拍，或開啟「對齊角點（進階）」後再辨識。',
+          'Could not auto-detect this photo. Retake, or open Align corners (advanced) then re-detect.',
+        ),
       );
     } finally {
       if (!isStale()) {
@@ -855,7 +965,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setCornerFractions(null);
     setSizeSuggestion(null);
     sizeSourceRef.current = 'auto';
-    setStep('corners');
+    setStep('stones');
     void autoTracePhoto(undefined, false);
   };
 
@@ -1162,24 +1272,29 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           <div className="grid grid-cols-2">
             <button
               type="button"
-              className={stepButtonClass(step === 'corners')}
-              onClick={() => setStep('corners')}
-              data-photo-board-mobile-tab="photo"
-              data-photo-board-step-tab="corners"
-            >
-              <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">1</span>
-              <span>{t('對齊角點（進階）', 'Align corners (advanced)')}</span>
-            </button>
-            <button
-              type="button"
               className={stepButtonClass(step === 'stones')}
               onClick={() => setStep('stones')}
               data-photo-board-mobile-tab="trace"
               data-photo-board-step-tab="stones"
             >
-              <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">2</span>
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">1</span>
               <span>{t('校準棋子', 'Calibrate stones')}</span>
               <span className="rounded-full bg-[var(--ui-surface)] px-1.5 py-0.5 text-[0.625rem] text-[var(--ui-text-muted)]">{counts.total}</span>
+            </button>
+            <button
+              type="button"
+              className={stepButtonClass(step === 'corners')}
+              onClick={() => {
+                if (!cornerFractions || !areCornersUsable(cornerFractions)) {
+                  ensureManualCorners();
+                }
+                setStep('corners');
+              }}
+              data-photo-board-mobile-tab="photo"
+              data-photo-board-step-tab="corners"
+            >
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-surface)] text-[0.6875rem]">2</span>
+              <span>{t('對齊角點（進階）', 'Align corners (advanced)')}</span>
             </button>
           </div>
         </div>
@@ -1250,12 +1365,12 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                   className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-danger)] px-3 text-sm text-[var(--ui-danger)]"
                   onClick={() => {
                     cancelAutoTrace(
-                      t('已取消自動辨識。可手動對齊角點、開關 OpenCV 後重試。', 'Cancelled. Align corners manually, or toggle OpenCV and retry.'),
+                      t(
+                        '已取消自動辨識。可重試，或開啟「對齊角點（進階）」後再辨識。',
+                        'Cancelled. Retry, or open Align corners (advanced) then re-detect.',
+                      ),
                     );
-                    if (!cornerFractions || !areCornersUsable(cornerFractions)) {
-                      ensureManualCorners();
-                      setStep('corners');
-                    }
+                    setStep('stones');
                   }}
                   data-photo-board-cancel-trace="true"
                 >
@@ -1265,7 +1380,14 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 <button
                   type="button"
                   className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 text-sm"
-                  onClick={() => void autoTracePhoto(undefined, Boolean(cornerFractions))}
+                  onClick={() => {
+                    // 進階手動角點存在時沿用；否則整段重跑自動鎖定（勿誤用整圖假大框）
+                    const reuseCorners =
+                      step === 'corners'
+                      && cornerFractions !== null
+                      && areCornersUsable(cornerFractions);
+                    void autoTracePhoto(undefined, reuseCorners);
+                  }}
                   data-photo-board-auto-trace="true"
                 >
                   {t('重新自動辨識', 'Re-detect')}
@@ -1386,7 +1508,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               </div>
             ) : (
               <p className="text-center text-sm text-[var(--ui-text-muted)]">
-                {t('對齊完成後切換到「校準棋子」檢查結果', 'After aligning corners, switch to Calibrate stones to review')}
+                {t(
+                  '進階：拖曳四角對準後按「重新自動辨識」，再回到「校準棋子」檢查。',
+                  'Advanced: align corners, tap Re-detect, then return to Calibrate stones.',
+                )}
               </p>
             )}
 

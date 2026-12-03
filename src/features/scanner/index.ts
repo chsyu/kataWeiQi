@@ -42,6 +42,16 @@ export {
   type CanvasFullBoardStage,
 } from './canvasGridVision';
 export {
+  recognizeStoneClusterBoardFromImageData,
+  recognizeStoneClusterBoardFromImageUrl,
+  type StoneClusterBoardResult,
+  type StoneClusterSeed,
+} from './stoneClusterBoard';
+export {
+  isAutoLockCornerQualityOk,
+  isNearFullFrameCorners,
+} from './cornerQuality';
+export {
   loadOpenCv,
   resetOpenCvLoadState,
   shouldSkipOpenCvOnThisDevice,

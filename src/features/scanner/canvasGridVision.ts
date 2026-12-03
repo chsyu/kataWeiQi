@@ -4,6 +4,7 @@
  */
 
 import { findBoardRoi, cornersFromBoardRoi, type BoardRoi } from './boardRoi';
+import { isAutoLockCornerQualityOk, isNearFullFrameCorners } from './cornerQuality';
 import { sampleStonesOnRoiGrid } from './roiGridSample';
 import { findStoneBlobs } from './tsumegoVision';
 import { buildPartialBoardFromStonePoints } from './partialGeometry';
@@ -20,6 +21,14 @@ import { loadImageDataFromUrl } from './imageData';
 import type { BoardVisionResult } from './types';
 import type { PhotoBoardStone } from '../../utils/photoBoard';
 import type { CornerFractions } from '../../utils/photoBoardCorners';
+
+function cornersOkForAutoLock(corners: CornerFractions | null | undefined): boolean {
+  return Boolean(
+    corners
+    && isAutoLockCornerQualityOk(corners)
+    && !isNearFullFrameCorners(corners),
+  );
+}
 
 export type CanvasFullBoardStage = 'stones' | 'roi' | 'done' | 'empty';
 
@@ -167,6 +176,7 @@ export function recognizeCanvasFullBoardFromImageData(
       geomFilled >= 2
       && fromStones.corners
       && fromStones.stones.length === size * size
+      && cornersOkForAutoLock(fromStones.corners)
     ) {
       const lockedRoi = roiFromCorners(fromStones.corners, image.width, image.height);
       const sampled = sampleStonesOnRoiGrid(image, lockedRoi, size, 'center');
@@ -198,6 +208,11 @@ export function recognizeCanvasFullBoardFromImageData(
     );
   }
 
+  const roiCorners = cornersFromBoardRoi(lockedRoi, image.width, image.height);
+  if (!cornersOkForAutoLock(roiCorners)) {
+    return empty();
+  }
+
   const sampled = sampleStonesOnRoiGrid(image, lockedRoi, size, 'center');
   let stones = sampled.stones;
   if (blobs.length >= 2) {
@@ -211,7 +226,10 @@ export function recognizeCanvasFullBoardFromImageData(
         fitMode: 'pad-center',
       },
     );
-    if (fromBlobs.stones.length === size * size) {
+    if (
+      fromBlobs.stones.length === size * size
+      && cornersOkForAutoLock(fromBlobs.corners)
+    ) {
       stones = mergeStoneMaps(fromBlobs.stones, sampled.stones);
     }
   }
@@ -221,7 +239,7 @@ export function recognizeCanvasFullBoardFromImageData(
     boardSize: size,
     inferredBoardSize: size,
     stones,
-    corners: cornersFromBoardRoi(lockedRoi, image.width, image.height),
+    corners: roiCorners,
     intersections: sampled.intersections,
     method: 'tsumego-geometry',
     stage: 'roi',

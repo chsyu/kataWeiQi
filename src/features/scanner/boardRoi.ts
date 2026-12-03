@@ -1,5 +1,6 @@
 /**
  * 盤面 ROI：以區塊投票找木紋／米色區域，避免棋子與格線把連通域切碎。
+ * 多候選時偏好畫面中心、近似方形、面積合理者（避免整圖／邊角雜訊）。
  */
 
 export type BoardRoi = {
@@ -19,8 +20,53 @@ function isWoodish(r: number, g: number, b: number): boolean {
   return r - b >= 8 || (r >= 140 && g >= 110 && b <= 200) || (lum >= 160 && r >= g && g >= b - 5);
 }
 
+function scoreRoiCandidate(
+  cellCount: number,
+  minBx: number,
+  maxBx: number,
+  minBy: number,
+  maxBy: number,
+  cols: number,
+  rows: number,
+): number {
+  const bw = maxBx - minBx + 1;
+  const bh = maxBy - minBy + 1;
+  if (bw < 2 || bh < 2) return -Infinity;
+
+  const aspect = Math.max(bw, bh) / Math.min(bw, bh);
+  // 棋盤接近方形；過扁／過長降分
+  const squareScore = aspect <= 1.35 ? 1 : aspect <= 1.7 ? 0.55 : 0.15;
+
+  const cx = (minBx + maxBx) / 2;
+  const cy = (minBy + maxBy) / 2;
+  const imgCx = (cols - 1) / 2;
+  const imgCy = (rows - 1) / 2;
+  const distNorm =
+    Math.hypot(cx - imgCx, cy - imgCy) / Math.max(1, Math.hypot(imgCx, imgCy));
+  const centerScore = 1 - Math.min(1, distNorm);
+
+  const areaFrac = (bw * bh) / Math.max(1, cols * rows);
+  // 太小（雜訊）或幾乎整圖（假大框）都扣分
+  let areaScore = 1;
+  if (areaFrac < 0.04) areaScore = 0.2;
+  else if (areaFrac < 0.08) areaScore = 0.55;
+  else if (areaFrac > 0.92) areaScore = 0.1;
+  else if (areaFrac > 0.8) areaScore = 0.45;
+
+  const fill = cellCount / Math.max(1, bw * bh);
+  const fillScore = fill >= 0.35 ? 1 : fill >= 0.2 ? 0.6 : 0.25;
+
+  return (
+    cellCount * 0.35
+    + squareScore * 80
+    + centerScore * 70
+    + areaScore * 60
+    + fillScore * 40
+  );
+}
+
 /**
- * 區塊化木紋投票 → 最大連通區塊外接矩形。
+ * 區塊化木紋投票 → 最佳連通區塊外接矩形（中心／方形優先）。
  */
 export function findBoardRoi(image: ImageData): BoardRoi | null {
   const { width, height, data } = image;
@@ -68,6 +114,7 @@ export function findBoardRoi(image: ImageData): BoardRoi | null {
 
   const visited = new Uint8Array(closed.length);
   let bestCells: number[] | null = null;
+  let bestScore = -Infinity;
 
   for (let start = 0; start < closed.length; start++) {
     if (!closed[start] || visited[start]) continue;
@@ -92,7 +139,25 @@ export function findBoardRoi(image: ImageData): BoardRoi | null {
         stack.push(nIdx);
       }
     }
-    if (!bestCells || cells.length > bestCells.length) bestCells = cells;
+    if (cells.length < 4) continue;
+
+    let minBx = cols;
+    let maxBx = 0;
+    let minBy = rows;
+    let maxBy = 0;
+    for (const idx of cells) {
+      const bx = idx % cols;
+      const by = (idx / cols) | 0;
+      minBx = Math.min(minBx, bx);
+      maxBx = Math.max(maxBx, bx);
+      minBy = Math.min(minBy, by);
+      maxBy = Math.max(maxBy, by);
+    }
+    const score = scoreRoiCandidate(cells.length, minBx, maxBx, minBy, maxBy, cols, rows);
+    if (score > bestScore) {
+      bestScore = score;
+      bestCells = cells;
+    }
   }
 
   if (!bestCells || bestCells.length < 4) return null;
@@ -125,6 +190,13 @@ export function findBoardRoi(image: ImageData): BoardRoi | null {
 
   const area = (x1 - x0) * (y1 - y0);
   if (area < width * height * 0.015) return null;
+  // 幾乎整張圖的暖色（常見於失敗回退）視為無效，交給上游其他路徑
+  if (area > width * height * 0.9) return null;
+  const rw = x1 - x0;
+  const rh = y1 - y0;
+  const aspect = Math.max(rw, rh) / Math.max(1, Math.min(rw, rh));
+  if (aspect > 2.2) return null;
+
   return { x0, y0, x1, y1 };
 }
 
