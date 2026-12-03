@@ -92,7 +92,6 @@ export const isKataGoModelWeightsFile = (file: ModelFileLike): boolean => {
 
 export const modelUploadTooLargeMessage = (
   size: number,
-  maxBytes: number = getBrowserModelBudget().maxBytes,
   maxLabel: string = getBrowserModelBudget().maxLabel,
 ): string =>
   `This model is too large for this browser (${(size / MIB).toFixed(0)} MB compressed). ` +
@@ -127,7 +126,7 @@ export const validateModelUploadFile = (
   }
   const size = typeof file.size === 'number' && Number.isFinite(file.size) ? file.size : 0;
   if (size > maxBytes) {
-    return modelUploadTooLargeMessage(size, maxBytes, `${Math.round(maxBytes / MIB)} MB`);
+    return modelUploadTooLargeMessage(size, `${Math.round(maxBytes / MIB)} MB`);
   }
   return null;
 };
