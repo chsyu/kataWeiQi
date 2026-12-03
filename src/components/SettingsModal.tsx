@@ -81,7 +81,10 @@ import {
 } from '../utils/browserModelBudget';
 import {
     fetchStrongestOfficialNetwork,
+    localizeOfficialBadge,
+    localizeOfficialRecommend,
     mergeOfficialNetworkCatalog,
+    withBrowserLoadFlags,
     type OfficialNetworkCard,
 } from '../utils/katagoOfficialNetworks';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -108,11 +111,10 @@ const BUILTIN_OFFICIAL_MODELS: OfficialNetworkCard[] = [
         label: 'Strong Browser (b18)',
         name: KATAGO_RECOMMENDED_MODEL_NAME,
         url: KATAGO_RECOMMENDED_MODEL_URL,
-        badge: 'Recommended',
+        recommend: 'browser',
         uploaded: KATAGO_RECOMMENDED_MODEL_UPLOADED,
         size: KATAGO_RECOMMENDED_MODEL_SIZE,
         sizeBytes: 93 * MIB,
-        downloadAndLoad: true,
         browserLoadable: true,
         source: 'builtin',
     },
@@ -124,8 +126,6 @@ const BUILTIN_OFFICIAL_MODELS: OfficialNetworkCard[] = [
         uploaded: KATAGO_LEGACY_REMOTE_B18_MODEL_UPLOADED,
         size: KATAGO_LEGACY_REMOTE_B18_MODEL_SIZE,
         sizeBytes: 96 * MIB,
-        // Remote host has no CORS; Download then「選擇本機權重檔」only.
-        downloadAndLoad: false,
         browserLoadable: true,
         source: 'builtin',
     },
@@ -134,6 +134,7 @@ const BUILTIN_OFFICIAL_MODELS: OfficialNetworkCard[] = [
         name: 'kata1-zhizi-b40c768nbt-fdx6d',
         url: 'https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-zhizi-b40c768nbt-fdx6d.bin.gz',
         badge: 'Desktop',
+        recommend: 'strong',
         uploaded: '2026-05-02',
         size: '~824 MB',
         sizeBytes: 824 * MIB,
@@ -301,15 +302,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     const [officialModelsOpen, setOfficialModelsOpen] = React.useState(false);
     const modelBudget = React.useMemo(() => getBrowserModelBudget(), []);
     const [officialModels, setOfficialModels] = React.useState<OfficialNetworkCard[]>(() =>
-        BUILTIN_OFFICIAL_MODELS.map((model) => ({
-            ...model,
-            browserLoadable:
-                model.browserUnsupported === true
-                    ? false
-                    : model.sizeBytes == null
-                      ? model.browserLoadable !== false
-                      : model.sizeBytes <= modelBudget.maxBytes,
-        })),
+        withBrowserLoadFlags(BUILTIN_OFFICIAL_MODELS, modelBudget.maxBytes),
     );
     const [advancedEngineOpen, setAdvancedEngineOpen] = React.useState(false);
 
@@ -393,11 +386,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
     const pillButtonClass =
         'px-3 py-2 rounded-lg ui-surface-2 text-xs font-mono text-[var(--ui-text)] border transition-colors hover:brightness-110';
     const modelCardClass =
-        'w-full text-left rounded-lg border px-3 py-2 bg-[var(--ui-surface)] border-[var(--ui-border)] text-[var(--ui-text)]';
+        'w-full text-left rounded-lg border px-3.5 py-3 bg-[var(--ui-surface)] border-[var(--ui-border)] text-[var(--ui-text)]';
     const modelBadgeClass =
-        'text-[0.625rem] uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--ui-surface-2)] text-[var(--ui-text-muted)] border border-[var(--ui-border)]';
+        'text-[0.6875rem] sm:text-xs font-medium tracking-wide px-1.5 py-0.5 rounded bg-[var(--ui-surface-2)] text-[var(--ui-text-muted)] border border-[var(--ui-border)]';
+    const modelRecommendBadgeClass =
+        'text-[0.6875rem] sm:text-xs font-semibold tracking-wide px-1.5 py-0.5 rounded border border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]';
     const modelActionClass =
-        'px-2 py-1 text-xs rounded bg-[var(--ui-surface-2)] border border-[var(--ui-border)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface)] hover:text-[var(--ui-text)]';
+        'inline-flex min-h-9 items-center px-2.5 py-1.5 text-sm rounded bg-[var(--ui-surface-2)] border border-[var(--ui-border)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-surface)] hover:text-[var(--ui-text)]';
+    const modelPrimaryActionClass =
+        'inline-flex min-h-9 items-center px-2.5 py-1.5 text-sm rounded ui-accent-soft border not-disabled:hover:brightness-110 disabled:opacity-60';
     const backendCardClass = (active: boolean, available: boolean) => [
         'min-h-20 rounded-lg border px-3 py-3 text-left transition-colors',
         'flex items-start gap-3',
@@ -528,15 +525,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         void fetchStrongestOfficialNetwork(modelBudget.maxBytes).then((strongest) => {
             if (cancelled || !strongest) return;
             setOfficialModels(
-                mergeOfficialNetworkCatalog(BUILTIN_OFFICIAL_MODELS, strongest).map((model) => ({
-                    ...model,
-                    browserLoadable:
-                        model.browserUnsupported === true
-                            ? false
-                            : model.sizeBytes == null
-                              ? model.browserLoadable !== false
-                              : model.sizeBytes <= modelBudget.maxBytes,
-                })),
+                withBrowserLoadFlags(
+                    mergeOfficialNetworkCatalog(BUILTIN_OFFICIAL_MODELS, strongest),
+                    modelBudget.maxBytes,
+                ),
             );
         });
         return () => {
@@ -652,15 +644,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
         updateSettings({ katagoModelUrl: clearUploadedModelUrl(SMALL_MODEL_URL) });
     };
 
-    const handleDownloadAndLoad = async (url: string) => {
+    const resolveOfficialModelFetchUrl = (model: OfficialNetworkCard): string => {
+        // Prefer same-origin bundled b18 so iPhone / COEP can actually fetch it.
+        if (model.name === KATAGO_RECOMMENDED_MODEL_NAME) return RECOMMENDED_MODEL_LOCAL_URL;
+        return model.url;
+    };
+
+    const handleDownloadAndLoad = async (model: OfficialNetworkCard) => {
         if (downloadingUrl) return;
         setDownloadError(null);
         setDownloadProgress(null);
-        setDownloadingUrl(url);
+
+        if (model.browserUnsupported) {
+            setDownloadError(
+                isZh
+                    ? `「${model.name}」架構目前瀏覽器引擎無法解析，請改用桌面版 KataGo／KaTrain，或選「瀏覽器推薦」的 b18。`
+                    : `"${model.name}" is not supported by this browser engine. Use desktop KataGo / KaTrain, or the browser-recommended b18.`,
+            );
+            return;
+        }
+        if (model.browserLoadable === false) {
+            setDownloadError(
+                isZh
+                    ? `「${model.name}」（${model.size}）超過此裝置建議上限 ${modelBudget.maxLabel}，強行載入容易記憶體不足。請改用較小權重或桌面版。`
+                    : `"${model.name}" (${model.size}) exceeds this device budget (${modelBudget.maxLabel}). Prefer a smaller net or desktop KataGo.`,
+            );
+            return;
+        }
+
+        const url = resolveOfficialModelFetchUrl(model);
+        setDownloadingUrl(model.url);
         try {
             revokeUploadedModelUrl();
             const blob = await fetchBlobWithProgress(url, ({ percent }) => setDownloadProgress(percent));
-            const downloadedFile = new File([blob], getModelFileNameFromUrl(url), { type: blob.type });
+            const downloadedFile = new File([blob], getModelFileNameFromUrl(model.url), { type: blob.type });
             const sizeError = validateModelUploadFile(downloadedFile, modelBudget.maxBytes);
             if (sizeError) {
                 setDownloadError(sizeError);
@@ -677,7 +694,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                 );
             }
         } catch (error) {
-            setDownloadError(describeModelDownloadError(error, isZh ? 'zh-TW' : 'en'));
+            const corsHint = describeModelDownloadError(error, isZh ? 'zh-TW' : 'en');
+            setDownloadError(
+                isZh
+                    ? `${corsHint}（iPhone 請優先用「下載並載入」；若遠端主機阻擋，改選「瀏覽器推薦」的本機 b18。）`
+                    : `${corsHint} (On iPhone prefer Download & Load; if the host blocks fetch, use the browser-recommended local b18.)`,
+            );
         } finally {
             setDownloadingUrl(null);
             setDownloadProgress(null);
@@ -2686,8 +2708,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 onClick={() => setOfficialModelsOpen((open) => !open)}
                                             >
                                                 <span className="min-w-0 flex-1">
-                                                    <span className="block text-sm font-medium text-[var(--ui-text)]">{isZh ? '官方模型下載清單' : 'Official model downloads'}</span>
-                                                    <span className="block text-xs text-[var(--ui-text-faint)]">{isZh ? `${officialModels.length} 個可選 KataGo 網路權重` : `${officialModels.length} optional KataGo networks`}</span>
+                                                    <span className="block text-base font-semibold text-[var(--ui-text)]">{isZh ? '官方模型下載清單' : 'Official model downloads'}</span>
+                                                    <span className="block text-sm text-[var(--ui-text-faint)]">{isZh ? `${officialModels.length} 個可選 KataGo 網路權重` : `${officialModels.length} optional KataGo networks`}</span>
                                                 </span>
                                                 <FaChevronDown
                                                     aria-hidden="true"
@@ -2695,106 +2717,131 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                 />
                                             </button>
                                             {officialModelsOpen ? (
-                                            <div id="settings-official-models" className="space-y-2">
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                {officialModels.map((model) => (
+                                            <div id="settings-official-models" className="space-y-3">
+                                            <p className="text-sm text-[var(--ui-text-muted)] leading-relaxed">
+                                                {isZh
+                                                    ? '手機（尤其 iPhone）請優先「下載並載入」。遠端主機若因 CORS 阻擋，請改用標有「瀏覽器推薦」的本機 b18。'
+                                                    : 'On phones (especially iPhone), prefer Download & Load. If a host blocks fetch (CORS), use the browser-recommended local b18.'}
+                                            </p>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {officialModels.map((model) => {
+                                                    const recommendLabel = localizeOfficialRecommend(
+                                                        model.recommend,
+                                                        isZh ? 'zh-TW' : 'en',
+                                                    );
+                                                    const badgeLabel = localizeOfficialBadge(
+                                                        model.badge,
+                                                        isZh ? 'zh-TW' : 'en',
+                                                    );
+                                                    const isDownloadingModel = downloadingUrl === model.url;
+                                                    const isActiveLocal =
+                                                        isUploadedModel &&
+                                                        !!uploadedModelInfo?.name &&
+                                                        (uploadedModelInfo.name.includes(model.name) ||
+                                                            model.name.includes(
+                                                                uploadedModelInfo.name.replace(/\.(?:bin|txt)(?:\.gz)?$/i, ''),
+                                                            ));
+                                                    const downloadLabel = isDownloadingModel
+                                                        ? downloadProgress === null
+                                                            ? (isZh ? '下載中...' : 'Downloading...')
+                                                            : (isZh ? `下載中 ${downloadProgress}%` : `Downloading ${downloadProgress}%`)
+                                                        : (isZh ? '下載並載入' : 'Download & Load');
+                                                    const loadBlocked = model.browserUnsupported || model.browserLoadable === false;
+                                                    return (
                                                     <div
                                                         key={model.url}
                                                         className={modelCardClass}
                                                     >
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="text-sm font-semibold">{model.label}</span>
-                                                            {model.badge ? (
-                                                                <span className={modelBadgeClass}>
-                                                                    {model.badge}
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="text-base font-semibold leading-snug">{model.label}</span>
+                                                            {recommendLabel ? (
+                                                                <span className={modelRecommendBadgeClass}>
+                                                                    {recommendLabel}
                                                                 </span>
                                                             ) : null}
-                                                            <span className="ml-auto text-[0.625rem] text-[var(--ui-text-muted)]">{model.size}</span>
+                                                            {badgeLabel ? (
+                                                                <span className={modelBadgeClass}>
+                                                                    {badgeLabel}
+                                                                </span>
+                                                            ) : null}
+                                                            <span className="ml-auto text-sm text-[var(--ui-text-muted)] tabular-nums">{model.size}</span>
                                                         </div>
-                                                        <div className="text-[0.6875rem] text-[var(--ui-text-muted)] font-mono truncate">
+                                                        <div className="mt-1.5 text-sm text-[var(--ui-text-muted)] font-mono truncate">
                                                             {model.name}
                                                         </div>
-                                                        <div className="text-[0.625rem] text-[var(--ui-text-faint)]">
+                                                        <div className="mt-1 text-sm text-[var(--ui-text-faint)]">
                                                             {isZh ? `發布日期 ${model.uploaded}` : `Uploaded ${model.uploaded}`}
                                                         </div>
-                                                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                        {model.browserUnsupported ? (
+                                                            <p className="mt-1.5 text-sm text-[var(--ui-danger)]">
+                                                                {isZh ? '此架構瀏覽器引擎不支援（請用桌面版）' : 'Architecture unsupported in this browser engine'}
+                                                            </p>
+                                                        ) : model.browserLoadable === false ? (
+                                                            <p className="mt-1.5 text-sm text-[var(--ui-danger)]">
+                                                                {isZh ? `超過此裝置建議上限（${modelBudget.maxLabel}）` : `Over this device budget (${modelBudget.maxLabel})`}
+                                                            </p>
+                                                        ) : null}
+                                                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                                                            <button
+                                                                type="button"
+                                                                className={modelPrimaryActionClass}
+                                                                onClick={() => { void handleDownloadAndLoad(model); }}
+                                                                disabled={isDownloadingModel}
+                                                                aria-label={
+                                                                    isDownloadingModel
+                                                                        ? `${downloadLabel} ${model.name}`
+                                                                        : (isZh ? `下載並載入 ${model.name}` : `Download and load ${model.name}`)
+                                                                }
+                                                                title={
+                                                                    loadBlocked
+                                                                        ? (isZh ? '此權重可能無法在此瀏覽器安全載入' : 'May not load safely in this browser')
+                                                                        : undefined
+                                                                }
+                                                            >
+                                                                {downloadLabel}
+                                                            </button>
+                                                            {isDownloadingModel ? (
+                                                                <span
+                                                                    className="shrink-0 min-w-[5.5rem] overflow-hidden rounded-full border border-[var(--ui-accent)] bg-[var(--ui-surface)] text-xs text-[var(--ui-accent)]"
+                                                                    role="progressbar"
+                                                                    aria-label={isZh ? `正在下載 ${model.name}` : `Downloading ${model.name}`}
+                                                                    aria-valuemin={downloadProgress === null ? undefined : 0}
+                                                                    aria-valuemax={downloadProgress === null ? undefined : 100}
+                                                                    aria-valuenow={downloadProgress === null ? undefined : downloadProgress}
+                                                                    data-katago-model-download-progress="true"
+                                                                >
+                                                                    <span className="relative block h-6">
+                                                                        <span
+                                                                            className={[
+                                                                                'absolute inset-y-0 left-0 bg-[var(--ui-accent-soft)]',
+                                                                                downloadProgress === null ? 'w-full animate-pulse' : '',
+                                                                            ].join(' ')}
+                                                                            style={
+                                                                                downloadProgress === null
+                                                                                    ? undefined
+                                                                                    : { width: `${downloadProgress}%` }
+                                                                            }
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                        <span className="relative z-10 flex h-full items-center justify-center px-2 font-mono">
+                                                                            {downloadProgress === null ? '...' : `${downloadProgress}%`}
+                                                                        </span>
+                                                                    </span>
+                                                                </span>
+                                                            ) : isActiveLocal ? (
+                                                                <span className="text-sm text-[var(--ui-accent)]">
+                                                                    {isZh ? '目前使用中' : 'In use'}
+                                                                </span>
+                                                            ) : null}
                                                             <a
                                                                 href={model.url}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
-                                                                className={modelActionClass}
-                                                                title={isZh ? `下載 ${model.name}` : `Download ${model.name}`}
+                                                                className={`${modelActionClass} max-sm:hidden`}
+                                                                title={isZh ? `另開分頁下載 ${model.name}` : `Open download for ${model.name}`}
                                                             >
-                                                                {isZh ? '下載' : 'Download'}
+                                                                {isZh ? '另開下載' : 'Open download'}
                                                             </a>
-                                                            {model.downloadAndLoad ? (
-                                                                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                                                    {(() => {
-                                                                        const isDownloadingModel = downloadingUrl === model.url;
-                                                                        const downloadLabel = isDownloadingModel
-                                                                            ? downloadProgress === null
-                                                                                ? (isZh ? '下載中...' : 'Downloading...')
-                                                                                : (isZh ? `下載中 ${downloadProgress}%` : `Downloading ${downloadProgress}%`)
-                                                                            : (isZh ? '下載並載入' : 'Download & Load');
-                                                                        return (
-                                                                            <>
-                                                                                <button
-                                                                                    type="button"
-                                                                                    className="px-2 py-1 text-xs rounded ui-accent-soft border not-disabled:hover:brightness-110 disabled:opacity-60"
-                                                                                    onClick={() => handleDownloadAndLoad(model.url)}
-                                                                                    disabled={isDownloadingModel}
-                                                                                    aria-label={
-                                                                                        isDownloadingModel
-                                                                                            ? `${downloadLabel} ${model.name}`
-                                                                                            : (isZh ? `下載並載入 ${model.name}` : `Download and load ${model.name}`)
-                                                                                    }
-                                                                                >
-                                                                                    {downloadLabel}
-                                                                                </button>
-                                                                                {isDownloadingModel ? (
-                                                                                    <span
-                                                                                        className="shrink-0 min-w-[5.5rem] overflow-hidden rounded-full border border-[var(--ui-accent)] bg-[var(--ui-surface)] text-[0.625rem] text-[var(--ui-accent)]"
-                                                                                        role="progressbar"
-                                                                                        aria-label={isZh ? `正在下載 ${model.name}` : `Downloading ${model.name}`}
-                                                                                        aria-valuemin={downloadProgress === null ? undefined : 0}
-                                                                                        aria-valuemax={downloadProgress === null ? undefined : 100}
-                                                                                        aria-valuenow={downloadProgress === null ? undefined : downloadProgress}
-                                                                                        data-katago-model-download-progress="true"
-                                                                                    >
-                                                                                        <span className="relative block h-5">
-                                                                                            <span
-                                                                                                className={[
-                                                                                                    'absolute inset-y-0 left-0 bg-[var(--ui-accent-soft)]',
-                                                                                                    downloadProgress === null ? 'w-full animate-pulse' : '',
-                                                                                                ].join(' ')}
-                                                                                                style={
-                                                                                                    downloadProgress === null
-                                                                                                        ? undefined
-                                                                                                        : { width: `${downloadProgress}%` }
-                                                                                                }
-                                                                                                aria-hidden="true"
-                                                                                            />
-                                                                                            <span className="relative z-10 flex h-full items-center justify-center px-2 font-mono">
-                                                                                                {downloadProgress === null ? '...' : `${downloadProgress}%`}
-                                                                                            </span>
-                                                                                        </span>
-                                                                                    </span>
-                                                                                ) : (
-                                                                                    <span className="text-[0.625rem] text-[var(--ui-accent)]">{isZh ? '已存於瀏覽器' : 'Saved in browser'}</span>
-                                                                                )}
-                                                                            </>
-                                                                        );
-                                                                    })()}
-                                                                </div>
-                                                            ) : model.browserUnsupported ? (
-                                                                <span className="text-[0.625rem] text-[var(--ui-danger)]">
-                                                                    {isZh ? '此架構瀏覽器引擎不支援（請用桌面版）' : 'Architecture unsupported in this browser engine'}
-                                                                </span>
-                                                            ) : model.browserLoadable === false ? (
-                                                                <span className="text-[0.625rem] text-[var(--ui-danger)]">
-                                                                    {isZh ? `超過此裝置建議上限（${modelBudget.maxLabel}）` : `Over this device budget (${modelBudget.maxLabel})`}
-                                                                </span>
-                                                            ) : null}
                                                             <button
                                                                 type="button"
                                                                 className={modelActionClass}
@@ -2809,15 +2856,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, focusMode
                                                             </button>
                                                         </div>
                                                     </div>
-                                                ))}
+                                                    );
+                                                })}
                                             </div>
                                             {downloadError ? (
-                                                <p className="text-xs text-[var(--ui-danger)]">{downloadError}</p>
+                                                <p className="text-sm text-[var(--ui-danger)] leading-relaxed">{downloadError}</p>
                                             ) : null}
-                                            <p className={subtextClass}>
+                                            <p className="text-sm text-[var(--ui-text-faint)] leading-relaxed">
                                                 {isZh
-                                                    ? '清單會嘗試帶入 katagotraining.org 最新最強網路；若標示不支援／超過預算，請用桌面版。瀏覽器適合的權重請下載後按「選擇本機權重檔」（僅存 IndexedDB）。'
-                                                    : 'The list refreshes from katagotraining.org get_strongest when possible. Unsupported / over-budget nets need desktop KataGo. Browser-sized files: Download, then Choose local weights (IndexedDB only).'}
+                                                    ? '清單會嘗試帶入 katagotraining.org 最新最強網路並標示「最新／瀏覽器推薦／強力推薦」。超過預算或不支援的權重仍可看到按鈕，但會先提示風險；大型網路請用桌面版 KataGo／KaTrain。'
+                                                    : 'The list refreshes from katagotraining.org and marks Latest / Browser pick / Strong pick. Over-budget or unsupported nets still show Download & Load, but warn first; large nets need desktop KataGo / KaTrain.'}
                                             </p>
                                             </div>
                                             ) : null}

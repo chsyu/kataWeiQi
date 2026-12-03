@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { MIB } from '../src/utils/browserModelBudget';
 import {
   fetchStrongestOfficialNetwork,
+  localizeOfficialRecommend,
   mapStrongestApiNetwork,
   mergeOfficialNetworkCatalog,
+  withBrowserLoadFlags,
 } from '../src/utils/katagoOfficialNetworks';
 
 describe('katagoOfficialNetworks', () => {
@@ -20,6 +22,7 @@ describe('katagoOfficialNetworks', () => {
     expect(card).toMatchObject({
       browserUnsupported: true,
       browserLoadable: false,
+      recommend: 'latest',
       badge: 'Latest',
       uploaded: '2026-03-01',
     });
@@ -37,6 +40,7 @@ describe('katagoOfficialNetworks', () => {
     );
     expect(card?.browserLoadable).toBe(true);
     expect(card?.browserUnsupported).toBe(false);
+    expect(card?.recommend).toBe('latest');
   });
 
   it('merges get_strongest ahead of builtins without duplicating names', () => {
@@ -71,6 +75,32 @@ describe('katagoOfficialNetworks', () => {
     );
     expect(merged[0]?.url).toBe('https://example.test/new.bin.gz');
     expect(merged).toHaveLength(2);
+  });
+
+  it('localizes KaTrain-style recommend labels', () => {
+    expect(localizeOfficialRecommend('browser', 'zh-TW')).toBe('瀏覽器推薦');
+    expect(localizeOfficialRecommend('latest', 'zh-TW')).toBe('最新');
+    expect(localizeOfficialRecommend('strong', 'zh-TW')).toBe('強力推薦');
+  });
+
+  it('applies budget flags without removing cards', () => {
+    const flagged = withBrowserLoadFlags(
+      [
+        {
+          label: 'Huge',
+          name: 'huge-b40',
+          url: 'https://example.test/huge.bin.gz',
+          uploaded: '2026-01-01',
+          size: '~824 MB',
+          sizeBytes: 824 * MIB,
+          recommend: 'strong',
+          source: 'builtin',
+        },
+      ],
+      256 * MIB,
+    );
+    expect(flagged[0]?.browserLoadable).toBe(false);
+    expect(flagged[0]?.recommend).toBe('strong');
   });
 
   it('returns null when the strongest API is unreachable', async () => {

@@ -273,7 +273,7 @@ describe('SettingsModal', () => {
     expect(source).toContain("event.key === 'ArrowLeft'");
     expect(source).toContain('tabIndex={active ? 0 : -1}');
     expect(source).toContain('onKeyDown={(event) => handleBackendOptionKeyDown(event, option.value)}');
-    expect(source).toContain('getModelFileNameFromUrl(url)');
+    expect(source).toContain('getModelFileNameFromUrl(model.url)');
     expect(source).toContain('role="progressbar"');
     expect(source).toContain('Active local browser weights');
   });
