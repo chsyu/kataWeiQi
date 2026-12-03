@@ -60,6 +60,7 @@ import {
   recognizeFullBoardFromImageUrlInWorker,
   recognizeStoneClusterBoardFromImageUrl,
   recognizeTsumegoFromImageUrl,
+  refineStonesOnLockedCorners,
   resetOpenCvLoadState,
   setScannerEnableOpenCv,
   shouldWarnOpenCvOnThisDevice,
@@ -507,21 +508,41 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             }
           };
 
-          const acceptAutoLock = (
+          const acceptAutoLock = async (
             corners: CornerFractions,
             stones: PhotoBoardStone[],
             size: number,
-            statusZh: string,
-            statusEn: string,
             keepMokuCache: boolean,
           ) => {
-            if (keepMokuCache) setHasMokuCache(true);
-            else setHasMokuCache(false);
             applyInferredSize(size);
             setCornerFractions(corners);
-            setStones(stones);
             setStep('stones');
-            setAutoTraceStatus(t(statusZh, statusEn));
+            setAutoTraceStatus(t('依鎖定角點重判棋子中…', 'Re-classifying stones on locked corners...'));
+            let finalStones = stones;
+            let usedMoku = keepMokuCache;
+            try {
+              const refined = await refineStonesOnLockedCorners(targetUrl, corners, size as BoardSize, {
+                sensitivity: mokuSensitivity,
+              });
+              if (isStale()) return;
+              if (refined.filled >= 2) {
+                finalStones = refined.stones;
+                usedMoku = refined.source !== 'luminance' || keepMokuCache;
+              }
+            } catch (refineError) {
+              if (isStale()) return;
+              console.warn('Corner stone refine failed', refineError);
+            }
+            if (isStale()) return;
+            setHasMokuCache(usedMoku);
+            setStones(finalStones);
+            const filled = finalStones.filter(Boolean).length;
+            setAutoTraceStatus(
+              t(
+                `已鎖定盤面並重判棋子（${filled} 子）。請檢查後匯入。`,
+                `Board locked and stones re-classified (${filled}). Review before importing.`,
+              ),
+            );
           };
 
           // 1) Moku 全自動抓角（通過閘門才採用）
@@ -565,12 +586,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 && mokuFilled >= 2
                 && mokuResult.stones.length === requestedSize * requestedSize;
               if (mokuCornersOk && mokuResult.corners) {
-                acceptAutoLock(
+                await acceptAutoLock(
                   mokuResult.corners,
                   mokuResult.stones,
                   requestedSize,
-                  `已自動鎖定 ${requestedSize}×${requestedSize}（${mokuFilled} 子）。請檢查棋子後匯入。`,
-                  `Auto-locked ${requestedSize}×${requestedSize} (${mokuFilled} stones). Review before importing.`,
                   true,
                 );
                 return;
@@ -627,13 +646,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               && clusterFilled >= 2
               && cluster.stones.length === clusterSize * clusterSize
             ) {
-              acceptAutoLock(
+              await acceptAutoLock(
                 cluster.corners,
                 cluster.stones,
                 clusterSize,
-                `已用棋子團定格為 ${clusterSize}×${clusterSize}（${clusterFilled} 子）。請檢查後匯入。`,
-                `Locked via stone cluster as ${clusterSize}×${clusterSize} (${clusterFilled} stones). Review before importing.`,
-                false,
+                Boolean(mokuSeedPoints.length),
               );
               return;
             }
@@ -664,16 +681,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             && canvas.stones.length === canvasSize * canvasSize;
 
           if (canvasOk && canvas.corners) {
-            const via = canvas.stage === 'stones'
-              ? t('先找子', 'stone-first')
-              : t('ROI 定格', 'ROI lock');
-            acceptAutoLock(
+            await acceptAutoLock(
               canvas.corners,
               canvas.stones,
               canvasSize,
-              `已用${via}定格為 ${canvasSize}×${canvasSize}（${canvasFilled} 子）。請檢查後匯入。`,
-              `Locked via ${via} as ${canvasSize}×${canvasSize} (${canvasFilled} stones). Review before importing.`,
-              false,
+              Boolean(getCachedMokuRawDetections()),
             );
             return;
           }
@@ -714,13 +726,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 && isAutoLockCornerQualityOk(vision.corners)
                 && !isNearFullFrameCorners(vision.corners)
               ) {
-                acceptAutoLock(
+                await acceptAutoLock(
                   vision.corners,
                   vision.stones,
                   openCvSize,
-                  `OpenCV 網格擬合完成（${openCvSize}×${openCvSize}，信心 ${Math.round(vision.confidence * 100)}%）。`,
-                  `OpenCV grid fit done (${openCvSize}×${openCvSize}, ${Math.round(vision.confidence * 100)}% confidence).`,
-                  false,
+                  Boolean(getCachedMokuRawDetections()),
                 );
                 return;
               }

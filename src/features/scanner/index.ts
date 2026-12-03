@@ -52,6 +52,11 @@ export {
   isNearFullFrameCorners,
 } from './cornerQuality';
 export {
+  refineStonesOnLockedCorners,
+  sampleStonesOnCornerFractions,
+  type RefineStonesOnCornersResult,
+} from './cornerStoneSample';
+export {
   loadOpenCv,
   resetOpenCvLoadState,
   shouldSkipOpenCvOnThisDevice,

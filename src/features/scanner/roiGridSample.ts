@@ -3,7 +3,7 @@
  * 以「木紋基準亮度」分類，避免子很多時全域中位數被棋子拉歪而漏判。
  */
 
-import { sampleDiskMedianLuminance } from './imageData';
+import { sampleAnnularLuminanceStats, type AnnularLuminanceStats } from './imageData';
 import type { BoardRoi } from './boardRoi';
 import type { PhotoBoardStone } from '../../utils/photoBoard';
 import { cornersFromBoardRoi } from './boardRoi';
@@ -42,30 +42,39 @@ export function sampleStonesOnRoiGrid(
   // 略縮小採樣半徑，減少吃到鄰格／格線
   const radius = Math.max(2, Math.min(pitchX, pitchY) * 0.28);
 
-  const samples: number[] = [];
+  const stats: AnnularLuminanceStats[] = [];
   const coords: Array<{ x: number; y: number }> = [];
   for (let gy = 0; gy < size; gy++) {
     for (let gx = 0; gx < size; gx++) {
       const x = roi.x0 + gx * pitchX;
       const y = roi.y0 + gy * pitchY;
       coords.push({ x, y });
-      samples.push(sampleDiskMedianLuminance(image, x, y, radius));
+      stats.push(
+        sampleAnnularLuminanceStats(image, x, y, radius, {
+          innerRatio: 0.4,
+          darkBelow: 105,
+          brightAbove: 195,
+        }),
+      );
     }
   }
 
+  const samples = stats.map((s) => s.median);
   const wood = estimateWoodLuminance(samples);
   const sorted = [...samples].sort((a, b) => a - b);
   const p15 = sorted[Math.floor(sorted.length * 0.15)] ?? wood;
   const p85 = sorted[Math.floor(sorted.length * 0.85)] ?? wood;
+  const minBody = 0.4;
 
   const classify = (blackDelta: number, whiteDelta: number): PhotoBoardStone[] =>
-    samples.map((lum) => {
+    samples.map((lum, i) => {
+      const body = stats[i]!;
       // 相對木紋 + 分位雙重條件：降低反光／摩尔紋誤判
       if (lum <= wood - blackDelta || (lum <= p15 && lum < wood - blackDelta * 0.55)) {
-        return 'black';
+        return body.darkFraction >= minBody ? 'black' : null;
       }
       if (lum >= wood + whiteDelta || (lum >= p85 && lum > wood + whiteDelta * 0.55)) {
-        return 'white';
+        return body.brightFraction >= minBody ? 'white' : null;
       }
       return null;
     });
@@ -106,11 +115,12 @@ export function sampleStonesOnRoiGrid(
   const merged: PhotoBoardStone[] = best.map((stone, i) => {
     if (stone) return stone;
     const lum = samples[i]!;
+    const body = stats[i]!;
     const fill = moderate[i] ?? loose[i];
     if (!fill) return null;
-    // 空點補子需相對木紋仍有足夠差距
-    if (fill === 'black' && lum <= wood - 10) return 'black';
-    if (fill === 'white' && lum >= wood + 9) return 'white';
+    // 空點補子需相對木紋仍有足夠差距，且環帶夠「實心」
+    if (fill === 'black' && lum <= wood - 10 && body.darkFraction >= minBody) return 'black';
+    if (fill === 'white' && lum >= wood + 9 && body.brightFraction >= minBody) return 'white';
     return null;
   });
 

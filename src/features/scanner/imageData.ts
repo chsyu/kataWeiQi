@@ -84,3 +84,72 @@ export function sampleDiskMedianLuminance(
   values.sort((a, b) => a - b);
   return values[Math.floor(values.length / 2)]!;
 }
+
+export type AnnularLuminanceStats = {
+  median: number;
+  /** 偏暗像素佔比（相對木紋門檻） */
+  darkFraction: number;
+  /** 偏亮像素佔比 */
+  brightFraction: number;
+  sampleCount: number;
+};
+
+/**
+ * 環形採樣：避開交叉點中心（譜字／標記常在正中），改讀棋子本體環帶。
+ * 外框細線的 darkFraction 通常偏低，可與實心棋子區隔。
+ */
+export function sampleAnnularLuminanceStats(
+  data: ImageData,
+  cx: number,
+  cy: number,
+  radius: number,
+  options?: { innerRatio?: number; darkBelow?: number; brightAbove?: number },
+): AnnularLuminanceStats {
+  const rOuter = Math.max(2, Math.round(radius));
+  const innerRatio = options?.innerRatio ?? 0.38;
+  const rInner = Math.max(1, Math.floor(rOuter * innerRatio));
+  const rOuter2 = rOuter * rOuter;
+  const rInner2 = rInner * rInner;
+  const darkBelow = options?.darkBelow ?? 110;
+  const brightAbove = options?.brightAbove ?? 190;
+
+  const values: number[] = [];
+  let dark = 0;
+  let bright = 0;
+  const x0 = Math.max(0, Math.floor(cx - rOuter));
+  const x1 = Math.min(data.width - 1, Math.ceil(cx + rOuter));
+  const y0 = Math.max(0, Math.floor(cy - rOuter));
+  const y1 = Math.min(data.height - 1, Math.ceil(cy + rOuter));
+
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > rOuter2 || d2 < rInner2) continue;
+      const lum = luminanceAt(data, x, y);
+      values.push(lum);
+      if (lum <= darkBelow) dark += 1;
+      if (lum >= brightAbove) bright += 1;
+    }
+  }
+
+  if (values.length === 0) {
+    const lum = sampleDiskMedianLuminance(data, cx, cy, radius);
+    return {
+      median: lum,
+      darkFraction: lum <= darkBelow ? 1 : 0,
+      brightFraction: lum >= brightAbove ? 1 : 0,
+      sampleCount: 1,
+    };
+  }
+
+  values.sort((a, b) => a - b);
+  const median = values[Math.floor(values.length / 2)]!;
+  return {
+    median,
+    darkFraction: dark / values.length,
+    brightFraction: bright / values.length,
+    sampleCount: values.length,
+  };
+}

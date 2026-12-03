@@ -97,15 +97,23 @@ const TRANSPARENT_BACKDROP_LUMINANCE = luminance(0xd7, 0xad, 0x68);
 
 function samplePatchLuminance(image: PhotoBoardRecognitionImage, cx: number, cy: number, radius: number): number {
   const { width, height, data } = image;
-  let sum = 0;
-  let count = 0;
-  const left = Math.max(0, Math.round(cx - radius));
-  const right = Math.min(width - 1, Math.round(cx + radius));
-  const top = Math.max(0, Math.round(cy - radius));
-  const bottom = Math.min(height - 1, Math.round(cy + radius));
+  // 環形採樣：避開中心譜字；外框細線對平均影響也較小
+  const rOuter = Math.max(2, Math.round(radius));
+  const rInner = Math.max(1, Math.floor(rOuter * 0.38));
+  const rOuter2 = rOuter * rOuter;
+  const rInner2 = rInner * rInner;
+  const values: number[] = [];
+  const left = Math.max(0, Math.floor(cx - rOuter));
+  const right = Math.min(width - 1, Math.ceil(cx + rOuter));
+  const top = Math.max(0, Math.floor(cy - rOuter));
+  const bottom = Math.min(height - 1, Math.ceil(cy + rOuter));
 
   for (let y = top; y <= bottom; y++) {
     for (let x = left; x <= right; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > rOuter2 || d2 < rInner2) continue;
       const offset = (y * width + x) * 4;
       // Transparency is seen over a wooden board, not skipped: a diagram PNG
       // with a transparent background left every empty point with no pixels,
@@ -113,12 +121,28 @@ function samplePatchLuminance(image: PhotoBoardRecognitionImage, cx: number, cy:
       // median fell to 0 and no black stone could be darker than it.
       const alpha = (data[offset + 3] ?? 255) / 255;
       const pixel = luminance(data[offset] ?? 0, data[offset + 1] ?? 0, data[offset + 2] ?? 0);
-      sum += pixel * alpha + TRANSPARENT_BACKDROP_LUMINANCE * (1 - alpha);
-      count += 1;
+      values.push(pixel * alpha + TRANSPARENT_BACKDROP_LUMINANCE * (1 - alpha));
     }
   }
 
-  return count > 0 ? sum / count : 0;
+  if (values.length === 0) {
+    // 退化：整圓平均
+    let sum = 0;
+    let count = 0;
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        const offset = (y * width + x) * 4;
+        const alpha = (data[offset + 3] ?? 255) / 255;
+        const pixel = luminance(data[offset] ?? 0, data[offset + 1] ?? 0, data[offset + 2] ?? 0);
+        sum += pixel * alpha + TRANSPARENT_BACKDROP_LUMINANCE * (1 - alpha);
+        count += 1;
+      }
+    }
+    return count > 0 ? sum / count : 0;
+  }
+
+  values.sort((a, b) => a - b);
+  return values[Math.floor(values.length / 2)]!;
 }
 
 const normalizeCorners = (corners: PhotoBoardCorners | undefined): PhotoBoardCorners | null => {
