@@ -3601,7 +3601,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           />
         )}
 
-        {/* Ghost Stones */}
+        {/* Ghost Stones — probe 分數需高於 PV／選點，否則停留探測會把多個選點蓋成「只剩一點」 */}
         <canvas
           ref={ghostCanvasRef}
           className="absolute pointer-events-none"
@@ -3610,7 +3610,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             top: 0,
             width: boardWidth,
             height: boardHeight,
-            zIndex: 5,
+            zIndex: activeHoverProbe ? 22 : 5,
           }}
         />
 
@@ -3723,7 +3723,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             zIndex: 18,
           }}
         />
-        {/* PV Overlay (Hover) */}
+        {/* PV Overlay (Hover) — 低於選點色圈，避免後續變化圖遮住其他候選 */}
         <canvas
           ref={pvCanvasRef}
           className="absolute pointer-events-none"
@@ -3732,7 +3732,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             top: 0,
             width: boardWidth,
             height: boardHeight,
-            zIndex: 20,
+            zIndex: 17,
           }}
         />
 
@@ -3775,7 +3775,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           </div>
         )}
 
-        {/* Hints / Top Moves (E) */}
+        {/* Hints / Top Moves (E) — 高於 PV，選點開啟時應同時看到多個候選色圈 */}
         <canvas
           ref={hintsCanvasRef}
           className="absolute pointer-events-none"
@@ -3784,7 +3784,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             top: 0,
             width: boardWidth,
             height: boardHeight,
-            zIndex: 16,
+            zIndex: 21,
           }}
         />
 
