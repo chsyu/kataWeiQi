@@ -45,6 +45,13 @@ import { fuzzyStoneOffset } from '../utils/fuzzyPlacement';
 import { formatBoardMoveLabel, parseGtpMove } from '../lib/gtp';
 import { setTimedNotification, type TimedNotificationType } from '../utils/timedNotification';
 import { getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type TapConfirmPoint } from '../utils/tapConfirm';
+import {
+  formatHoverProbeLabel,
+  HOVER_PROBE_DWELL_MS,
+} from '../utils/hoverProbe';
+import { isValidMove } from '../utils/gameLogic';
+import { koReferenceBoard } from '../utils/positionHistory';
+import { isSuicideLegal } from '../utils/goRules';
 import { playNavigationHaptic, playStoneHaptic } from '../utils/haptics';
 import { getResizeObserverConstructor } from '../utils/resizeObserver';
 import { getBoardTooltipPlacement } from '../utils/boardTooltipPlacement';
@@ -257,6 +264,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     aiColor,
     treeVersion,
     tenukiAnalysis,
+    hoverProbe,
+    requestHoverProbe,
+    clearHoverProbe,
     navigateBack,
     navigateForward,
     navigateNextMistake,
@@ -293,6 +303,9 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       aiColor: state.aiColor,
       treeVersion: state.treeVersion,
       tenukiAnalysis: state.tenukiAnalysis,
+      hoverProbe: state.hoverProbe,
+      requestHoverProbe: state.requestHoverProbe,
+      clearHoverProbe: state.clearHoverProbe,
       navigateBack: state.navigateBack,
       navigateForward: state.navigateForward,
       navigateNextMistake: state.navigateNextMistake,
@@ -310,12 +323,14 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const wheelDeltaRef = useRef(0);
   const wheelThrottleRef = useRef<number | null>(null);
   const tapConfirmTimerRef = useRef<number | null>(null);
+  const hoverProbeTimerRef = useRef<number | null>(null);
   const editDragRef = useRef<EditDragState | null>(null);
 
   useEffect(() => {
     return () => {
       if (wheelThrottleRef.current !== null) window.clearTimeout(wheelThrottleRef.current);
       if (tapConfirmTimerRef.current !== null) window.clearTimeout(tapConfirmTimerRef.current);
+      if (hoverProbeTimerRef.current !== null) window.clearTimeout(hoverProbeTimerRef.current);
     };
   }, []);
 
@@ -928,6 +943,95 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   // the moment before a tap, so showing them there flashes a tooltip over the
   // stone the player is trying to place.
   const [hoverFromHoveringPointer, setHoverFromHoveringPointer] = useState(false);
+
+  const activeHoverProbe =
+    hoverProbe &&
+    hoverProbe.nodeId === currentNode.id &&
+    hoverProbe.status === 'ready' &&
+    hoverProbe.move
+      ? hoverProbe
+      : null;
+
+  // Desktop empty-point dwell: after 2s on a legal empty intersection, ask the
+  // store for score + PV (candidate reuse or off-tree probe). Touch never arms.
+  useEffect(() => {
+    if (hoverProbeTimerRef.current !== null) {
+      window.clearTimeout(hoverProbeTimerRef.current);
+      hoverProbeTimerRef.current = null;
+    }
+
+    const clearIfStaleProbe = () => {
+      if (!hoverProbe) return;
+      if (hoverProbe.nodeId !== currentNode.id) {
+        clearHoverProbe();
+        return;
+      }
+      if (!cursorPt || hoverProbe.x !== cursorPt.x || hoverProbe.y !== cursorPt.y) {
+        clearHoverProbe();
+      }
+    };
+
+    if (
+      !hoverFromHoveringPointer ||
+      !cursorPt ||
+      isEditMode ||
+      scoringMode ||
+      isSelectingRegionOfInterest ||
+      drillAsking
+    ) {
+      clearIfStaleProbe();
+      return;
+    }
+
+    const occupied = !!board[cursorPt.y]?.[cursorPt.x];
+    const legal =
+      !occupied &&
+      isValidMove(board, cursorPt.x, cursorPt.y, currentPlayer, koReferenceBoard(currentNode), {
+        multiStoneSuicideLegal: isSuicideLegal(settings.gameRules),
+      });
+    if (!legal) {
+      clearIfStaleProbe();
+      return;
+    }
+
+    if (
+      hoverProbe &&
+      hoverProbe.nodeId === currentNode.id &&
+      hoverProbe.x === cursorPt.x &&
+      hoverProbe.y === cursorPt.y &&
+      (hoverProbe.status === 'running' || hoverProbe.status === 'ready')
+    ) {
+      return;
+    }
+
+    const x = cursorPt.x;
+    const y = cursorPt.y;
+    hoverProbeTimerRef.current = window.setTimeout(() => {
+      hoverProbeTimerRef.current = null;
+      requestHoverProbe(x, y);
+    }, HOVER_PROBE_DWELL_MS);
+
+    return () => {
+      if (hoverProbeTimerRef.current !== null) {
+        window.clearTimeout(hoverProbeTimerRef.current);
+        hoverProbeTimerRef.current = null;
+      }
+    };
+  }, [
+    board,
+    clearHoverProbe,
+    currentNode,
+    currentPlayer,
+    cursorPt,
+    drillAsking,
+    hoverFromHoveringPointer,
+    hoverProbe,
+    isEditMode,
+    isSelectingRegionOfInterest,
+    requestHoverProbe,
+    scoringMode,
+    settings.gameRules,
+  ]);
 
   /**
    * The move number of the stone under the cursor, when hovering one is
@@ -1581,7 +1685,46 @@ export const GoBoard: React.FC<GoBoardProps> = ({
         drawGhost(nextMove.x, nextMove.y, nextMove.player, 0.35);
       }
     }
+
+    // 停留探測就緒：在預覽子上疊勝負分數（對齊選點主指標格式）
+    const probeMove = activeHoverProbe?.move ?? null;
+    if (
+      probeMove &&
+      cursorPt &&
+      probeMove.x === cursorPt.x &&
+      probeMove.y === cursorPt.y &&
+      !board[cursorPt.y]?.[cursorPt.x]
+    ) {
+      const label = formatHoverProbeLabel({
+        move: probeMove,
+        metric: settings.trainerTopMovesShow,
+        currentPlayer,
+        rootWinRate: (analysisData ?? currentNode.analysis)?.rootWinRate,
+        extraPrecision: !!settings.trainerExtraPrecision,
+      });
+      if (label) {
+        const d = toDisplay(probeMove.x, probeMove.y);
+        const cx = originX + d.x * cellSize;
+        const cy = originY + d.y * cellSize;
+        const fontSize = Math.max(10, Math.min(14, cellSize * 0.34));
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        setCanvasFont(
+          ctx,
+          `800 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace`
+        );
+        ctx.lineWidth = Math.max(2, cellSize * 0.04);
+        ctx.strokeStyle = currentPlayer === 'black' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.85)';
+        ctx.fillStyle = currentPlayer === 'black' ? '#fff' : '#111';
+        ctx.strokeText(label, cx, cy + 1);
+        ctx.fillText(label, cx, cy + 1);
+        ctx.restore();
+      }
+    }
   }, [
+    activeHoverProbe,
+    analysisData,
     drillAsking,
     board,
     cellSize,
@@ -1604,6 +1747,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     currentNode,
     activeBranchChildIds,
     settings.showNextMovePreview,
+    settings.trainerExtraPrecision,
+    settings.trainerTopMovesShow,
     scoringMode,
   ]);
 
@@ -2366,6 +2511,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const handlePointerLeave = () => {
     setCursorPt(null);
     if (hoveredMove) onHoverMove(null);
+    if (hoverProbe) clearHoverProbe();
   };
 
   const ownershipTexture = useMemo(() => {
@@ -2936,18 +3082,41 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     const pv = hoveredMove?.pv;
     if (!pvOverlayEnabled || !pv || pv.length === 0) return [];
 
+    // 停留探測：本手分數畫在 ghost 上，PV 從後續應手起編，避免「1」蓋住分數。
+    let start = 0;
+    if (
+      activeHoverProbe?.move &&
+      hoveredMove &&
+      activeHoverProbe.move.x === hoveredMove.x &&
+      activeHoverProbe.move.y === hoveredMove.y
+    ) {
+      const first = parseGtpMove(pv[0]!, boardSize);
+      if (first?.kind === 'move' && first.x === hoveredMove.x && first.y === hoveredMove.y) {
+        start = 1;
+      }
+    }
+
     const upToMove = typeof pvUpToMove === 'number' ? pvUpToMove : pv.length;
     const opp: typeof currentPlayer = currentPlayer === 'black' ? 'white' : 'black';
+    // start===0：PV 含本手，偶數 ply 為當前手方；start===1：已略過本手，偶數 ply 為對手應手。
+    const firstPlayer = start === 0 ? currentPlayer : opp;
+    const secondPlayer = start === 0 ? opp : currentPlayer;
     const moves: Array<{ x: number; y: number; player: typeof currentPlayer; idx: number }> = [];
-    for (let i = 0; i < pv.length; i++) {
+    for (let i = start; i < pv.length; i++) {
       if (i > upToMove) break;
       const m = parseGtpMove(pv[i]!, boardSize);
       if (!m || m.kind !== 'move') continue;
       const d = toDisplay(m.x, m.y);
-      moves.push({ x: d.x, y: d.y, player: i % 2 === 0 ? currentPlayer : opp, idx: i + 1 });
+      const ply = i - start;
+      moves.push({
+        x: d.x,
+        y: d.y,
+        player: ply % 2 === 0 ? firstPlayer : secondPlayer,
+        idx: ply + 1,
+      });
     }
     return moves;
-  }, [boardSize, hoveredMove, pvOverlayEnabled, pvUpToMove, currentPlayer, toDisplay]);
+  }, [activeHoverProbe, boardSize, hoveredMove, pvOverlayEnabled, pvUpToMove, currentPlayer, toDisplay]);
 
   useEffect(() => {
     const canvas = pvCanvasRef.current;

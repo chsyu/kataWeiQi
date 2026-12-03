@@ -350,6 +350,7 @@ export const Layout: React.FC = () => {
     notification,
     clearNotification,
     analysisData,
+    hoverProbe,
     board,
     currentNode,
     activeBranchChildIds,
@@ -439,6 +440,7 @@ export const Layout: React.FC = () => {
       notification: state.notification,
       clearNotification: state.clearNotification,
       analysisData: state.analysisData,
+      hoverProbe: state.hoverProbe,
       board: state.board,
       currentNode: state.currentNode,
       activeBranchChildIds: state.activeBranchChildIds,
@@ -1613,14 +1615,22 @@ export const Layout: React.FC = () => {
   }, [currentNode.id, isAnalysisMode, runAnalysis]);
 
   // PV animation
-  const activeHoverMove = activeReportHoverMove ?? resolveCandidatePreview(hoveredSelection?.context === previewContext ? hoveredSelection : null, candidates);
+  const hoverProbeMove =
+    hoverProbe?.nodeId === currentNode.id && hoverProbe.status === 'ready' && hoverProbe.move
+      ? hoverProbe.move
+      : null;
+  const activeHoverMove =
+    activeReportHoverMove ??
+    hoverProbeMove ??
+    resolveCandidatePreview(hoveredSelection?.context === previewContext ? hoveredSelection : null, candidates);
   // Candidate tiles follow the same ownership rule as the board canvases: a
   // temporary board tool gets a quiet targeting surface without switching the
   // user's analysis preference off.
   const boardAnalysisOverlaysActive =
     isAnalysisMode && !isEditMode && !scoringMode && !isSelectingRegionOfInterest;
   const allowExplicitPvPreview = !isEditMode && !scoringMode && !isSelectingRegionOfInterest;
-  const pvOverlayEnabled = boardAnalysisOverlaysActive || (!!activeReportHoverMove && allowExplicitPvPreview);
+  const forceExplicitPvPreview = (!!activeReportHoverMove || !!hoverProbeMove) && allowExplicitPvPreview;
+  const pvOverlayEnabled = boardAnalysisOverlaysActive || forceExplicitPvPreview;
   const pvKey = useMemo(() => {
     const pv = activeHoverMove?.pv;
     if (!pvOverlayEnabled || !pv || pv.length === 0) return null;
@@ -4367,7 +4377,7 @@ export const Layout: React.FC = () => {
                   onPvCommit={pvOverlayEnabled ? handlePvCommit : undefined}
                   pvScrollHint={pvScrollHint}
                   uiMode={boardUiMode}
-                  forcePvOverlay={!!activeReportHoverMove && allowExplicitPvPreview}
+                  forcePvOverlay={forceExplicitPvPreview}
                   scoringMode={scoringMode}
                   scoreTerritory={manualScoreEstimate.territory}
                   deadStones={manualDeadStones}
@@ -4833,7 +4843,7 @@ export const Layout: React.FC = () => {
                 onPvCommit={pvOverlayEnabled ? handlePvCommit : undefined}
                 pvScrollHint={pvScrollHint}
                 uiMode={boardUiMode}
-                forcePvOverlay={!!activeReportHoverMove && allowExplicitPvPreview}
+                forcePvOverlay={forceExplicitPvPreview}
                 scoringMode={scoringMode}
                 scoreTerritory={manualScoreEstimate.territory}
                 deadStones={manualDeadStones}

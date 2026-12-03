@@ -27,6 +27,14 @@ import { createEmptyBoard, getHandicapPoints, getMaxHandicap, normalizeBoardSize
 import { makeAnalysisPositionKey, makeGameStateAnalysisPositionKey } from '../utils/analysisPositionKey';
 import { computeTenukiValue, opponentFollowUp, type TenukiAnalysisState } from '../utils/tenukiValue';
 import {
+  findHoverProbeCandidate,
+  HOVER_PROBE_MAX_TIME_MS,
+  HOVER_PROBE_VISITS,
+  simulateHoverProbeMove,
+  synthesizeHoverProbeMove,
+  type HoverProbeState,
+} from '../utils/hoverProbe';
+import {
   collectDrillMistakes,
   drillSummaryText,
   findNodeOnLine,
@@ -154,6 +162,11 @@ interface GameStore extends GameState {
    */
   tenukiAnalysis: TenukiAnalysisState | null;
   /**
+   * 桌機滑鼠停留空點後的勝負／PV 探測。不掛樹上、不覆寫節點分析。
+   * 攜帶 nodeId，換節點或移開游標時由 clearHoverProbe 清掉。
+   */
+  hoverProbe: HoverProbeState | null;
+  /**
    * A run through the mistakes on the line being reviewed, one position at a
    * time, with the engine's answer hidden until the player commits to a move.
    * Null when no drill is running.
@@ -190,6 +203,9 @@ interface GameStore extends GameState {
   /** Evaluate the position after the side to move passes; see `tenukiAnalysis`. */
   analyzeTenuki: () => void;
   clearTenukiAnalysis: () => void;
+  /** 桌機空點停留探測：快路徑重用候選，慢路徑離樹輕量分析。 */
+  requestHoverProbe: (x: number, y: number) => void;
+  clearHoverProbe: () => void;
   clearAnalysisCache: () => void;
   toggleTeachMode: () => void;
   clearNotification: () => void;
@@ -1779,7 +1795,9 @@ const refuseWhileAwaitingAi = (
 const afterBoardEdit = (get: () => GameStore): void => {
   analysisQueue.cancelGroup('interactive');
   analysisQueue.cancelGroup('tenuki');
+  analysisQueue.cancelGroup('hover-probe');
   tenukiToken++;
+  hoverProbeToken++;
   const state = get();
   // The token bump stops a pending answer from landing, but the pending
   // marker itself stayed -- "Checking..." for good -- and a finished price
@@ -1791,6 +1809,9 @@ const afterBoardEdit = (get: () => GameStore): void => {
     if (!tenukiNode || tenukiNode === state.currentNode || isNodeDescendantOf(tenukiNode, state.currentNode)) {
       useGameStore.setState({ tenukiAnalysis: null });
     }
+  }
+  if (state.hoverProbe) {
+    useGameStore.setState({ hoverProbe: null });
   }
   if (state.isAnalysisMode && !state.isSelfplayToEnd) {
     scheduleAnalysis(() => void get().runAnalysis({ force: true }), 0);
@@ -1846,6 +1867,8 @@ let gameAnalysisToken = 0;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** Bumped per play-elsewhere request; see `analyzeTenuki`. */
 let tenukiToken = 0;
+/** Bumped per hover-probe request; see `requestHoverProbe`. */
+let hoverProbeToken = 0;
 
 const ANALYSIS_QUEUE_PRIORITY = {
   interactive: 100,
@@ -1853,6 +1876,8 @@ const ANALYSIS_QUEUE_PRIORITY = {
   // Asked for explicitly, so it should feel responsive -- but not at the cost
   // of stalling a move the AI owes the user in a live game.
   tenuki: 60,
+  // Desktop hover dwell: never preempt interactive / AI / tenuki.
+  hoverProbe: 40,
   selfplay: 55,
   fullGame: 20,
   fastGame: 15,
@@ -1956,6 +1981,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   sgfLoadWarning: null,
   analysisData: null,
   tenukiAnalysis: null,
+  hoverProbe: null,
   mistakeDrill: null,
   punishQuizArmedNodeId: null,
   setPunishQuizArmedNodeId: (nodeId) => {
@@ -2101,14 +2127,221 @@ export const useGameStore = create<GameStore>((set, get) => ({
       cancelScheduledAnalysis();
       analysisQueue.cancelGroup('interactive');
       analysisQueue.cancelGroup('tenuki');
+      analysisQueue.cancelGroup('hover-probe');
       // Clear the readout immediately, without waiting for the cancellation
       // promise chain. Its token also prevents a late rejection from replacing
       // a new play-elsewhere request made after Stop.
       tenukiToken++;
-      set({ isContinuousAnalysis: false, engineStatus: 'idle', engineError: null, tenukiAnalysis: null });
+      hoverProbeToken++;
+      set({
+        isContinuousAnalysis: false,
+        engineStatus: 'idle',
+        engineError: null,
+        tenukiAnalysis: null,
+        hoverProbe: null,
+      });
   },
 
   clearTenukiAnalysis: () => set({ tenukiAnalysis: null }),
+
+  clearHoverProbe: () => {
+    hoverProbeToken++;
+    analysisQueue.cancelGroup('hover-probe');
+    set({ hoverProbe: null });
+  },
+
+  /**
+   * Desktop empty-point dwell: show score + PV for (x,y) without committing.
+   * Fast path reuses a root candidate; slow path analyzes the post-move
+   * position off-tree (same discipline as analyzeTenuki).
+   */
+  requestHoverProbe: (x, y) => {
+    const state = get();
+    const node = state.currentNode;
+    const existing = state.hoverProbe;
+    if (
+      existing &&
+      existing.nodeId === node.id &&
+      existing.x === x &&
+      existing.y === y &&
+      (existing.status === 'running' || existing.status === 'ready')
+    ) {
+      return;
+    }
+
+    const boardSize = getBoardSizeFromBoard(state.board);
+    if (x < 0 || y < 0 || x >= boardSize || y >= boardSize) {
+      get().clearHoverProbe();
+      return;
+    }
+    if (state.board[y]?.[x]) {
+      get().clearHoverProbe();
+      return;
+    }
+
+    const cached = findHoverProbeCandidate(
+      state.analysisData?.moves ?? node.analysis?.moves,
+      x,
+      y
+    );
+    if (cached) {
+      hoverProbeToken++;
+      analysisQueue.cancelGroup('hover-probe');
+      set({
+        hoverProbe: {
+          nodeId: node.id,
+          x,
+          y,
+          status: 'ready',
+          move: cached,
+        },
+      });
+      return;
+    }
+
+    const rules = state.settings.gameRules;
+    const simulated = simulateHoverProbeMove({
+      node,
+      board: state.board,
+      currentPlayer: state.currentPlayer,
+      moveHistory: state.moveHistory,
+      x,
+      y,
+      suicideLegal: isSuicideLegal(rules),
+      koRule: rulesOf(rules).ko,
+    });
+    if (!simulated) {
+      get().clearHoverProbe();
+      return;
+    }
+
+    const sideToMove = state.currentPlayer;
+    const komi = komiWithHandicapBonus(state.rootNode.gameState.board, rules, state.komi);
+    const modelUrl = resolveModelUrlForFetch(state.settings.katagoModelUrl);
+    const visits = clampAnalysisVisits(HOVER_PROBE_VISITS);
+    const maxTimeMs = Math.max(25, Math.min(HOVER_PROBE_MAX_TIME_MS, ENGINE_MAX_TIME_MS));
+    const beforeRepetition = repetitionHistoryForNode(node, rules);
+    const repetitionHistory = beforeRepetition
+      ? [...new Set([...beforeRepetition, situationalKey(simulated.board, simulated.currentPlayer)])].sort()
+      : undefined;
+    const positionKey = makeAnalysisPositionKey({
+      board: simulated.board,
+      currentPlayer: simulated.currentPlayer,
+      moveHistory: simulated.moveHistory,
+      repetitionHistory,
+      komi,
+      rules,
+    });
+
+    const requestToken = ++hoverProbeToken;
+    const ownsResult = (s: GameStore) =>
+      requestToken === hoverProbeToken &&
+      s.hoverProbe?.nodeId === node.id &&
+      s.hoverProbe.x === x &&
+      s.hoverProbe.y === y;
+
+    analysisQueue.cancelGroup('hover-probe');
+    set({
+      hoverProbe: {
+        nodeId: node.id,
+        x,
+        y,
+        status: 'running',
+        move: null,
+      },
+    });
+
+    const rootBefore = state.analysisData ?? node.analysis ?? null;
+
+    void analysisQueue
+      .enqueue<KataGoAnalysisPayload>({
+        id: `hover-probe:${node.id}:${x},${y}`,
+        label: 'Hover probe',
+        group: 'hover-probe',
+        priority: ANALYSIS_QUEUE_PRIORITY.hoverProbe,
+        staleKey: 'hover-probe',
+        cacheKey: analysisCacheKey('hover-probe', positionKey, modelUrl, state.settings.katagoBackend, visits),
+        run: (ctx) =>
+          getKataGoEngineClient().analyze({
+            signal: ctx.signal,
+            positionId: `${node.id}:hover:${x},${y}`,
+            positionKey,
+            modelUrl,
+            backend: state.settings.katagoBackend,
+            board: simulated.board,
+            previousBoard: simulated.previousBoard,
+            previousPreviousBoard: simulated.previousPreviousBoard,
+            currentPlayer: simulated.currentPlayer,
+            moveHistory: simulated.moveHistory,
+            repetitionHistory,
+            komi,
+            rules,
+            topK: Math.max(1, Math.min(state.settings.katagoTopK, 8)),
+            analysisPvLen: state.settings.katagoAnalysisPvLen,
+            visits,
+            maxTimeMs,
+            batchSize: Math.max(1, Math.min(state.settings.katagoBatchSize, 64)),
+            maxChildren: Math.max(4, Math.min(state.settings.katagoMaxChildren, boardSize * boardSize)),
+            reuseTree: false,
+            ownershipMode: 'none',
+            analysisGroup: 'background',
+            conservativePass: state.settings.katagoConservativePass,
+            rootPolicyTemperature: state.settings.katagoRootPolicyTemperature,
+            fillDameBeforePass: state.settings.katagoFillDameBeforePass,
+          }),
+      })
+      .then((payload) => {
+        const afterMove: AnalysisResult = {
+          rootWinRate: payload.rootWinRate,
+          rootScoreLead: payload.rootScoreLead,
+          rootVisits: payload.rootVisits,
+          moves: payload.moves,
+          territory: createEmptyTerritory(boardSize),
+        };
+        const move = synthesizeHoverProbeMove({
+          x,
+          y,
+          boardSize,
+          sideToMove,
+          afterMove,
+          rootBefore,
+        });
+        set((s) =>
+          ownsResult(s)
+            ? {
+                hoverProbe: {
+                  nodeId: node.id,
+                  x,
+                  y,
+                  status: 'ready',
+                  move,
+                },
+              }
+            : {}
+        );
+      })
+      .catch((err: unknown) => {
+        if (isAnalysisCanceled(err)) {
+          set((s) => (ownsResult(s) ? { hoverProbe: null } : {}));
+          return;
+        }
+        const message = err instanceof Error ? err.message : String(err);
+        set((s) =>
+          ownsResult(s)
+            ? {
+                hoverProbe: {
+                  nodeId: node.id,
+                  x,
+                  y,
+                  status: 'error',
+                  move: null,
+                  error: message,
+                },
+              }
+            : {}
+        );
+      });
+  },
 
   /**
    * Ask what the move here is worth, by evaluating the same position after the
@@ -4497,6 +4730,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   playMove: (x: number, y: number, isLoad = false) => {
     const state = get();
+    if (state.hoverProbe) get().clearHoverProbe();
     if (!isLoad && isAwaitingAiReply(state)) {
       refuseWhileAwaitingAi(set, get);
       return;
@@ -6060,7 +6294,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       };
   }),
 
-  jumpToNode: (node: GameNode) => set((state) => {
+  jumpToNode: (node: GameNode) => {
+    hoverProbeToken++;
+    analysisQueue.cancelGroup('hover-probe');
+    set((state) => {
       // Just set current node and sync state
       return {
           currentNode: node,
@@ -6071,8 +6308,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
           capturedWhite: node.gameState.capturedWhite,
           analysisData: node.analysis || null,
           activeBranchChildIds: rememberActiveBranchPath(state.activeBranchChildIds, node),
+          hoverProbe: null,
       };
-  }),
+    });
+  },
 
   pinCurrentVariation: () => set((state) => {
     const node = state.currentNode;
@@ -6832,6 +7071,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   passTurn: () => {
       const state = get();
+      if (state.hoverProbe) get().clearHoverProbe();
       if (isAwaitingAiReply(state)) {
         refuseWhileAwaitingAi(set, get);
         return;

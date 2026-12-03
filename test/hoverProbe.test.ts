@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import {
+  findHoverProbeCandidate,
+  formatHoverProbeLabel,
+  synthesizeHoverProbeMove,
+} from '../src/utils/hoverProbe';
+import type { CandidateMove } from '../src/types';
+
+const sampleMove = (over: Partial<CandidateMove> = {}): CandidateMove => ({
+  x: 3,
+  y: 3,
+  winRate: 0.62,
+  scoreLead: 2.5,
+  visits: 40,
+  pointsLost: 0.4,
+  order: 0,
+  pv: ['D16', 'Q4', 'D4'],
+  ...over,
+});
+
+describe('hoverProbe', () => {
+  it('finds a candidate by coordinate', () => {
+    const moves = [sampleMove({ x: 2, y: 2 }), sampleMove({ x: 5, y: 5, order: 1 })];
+    expect(findHoverProbeCandidate(moves, 5, 5)?.order).toBe(1);
+    expect(findHoverProbeCandidate(moves, 1, 1)).toBeNull();
+  });
+
+  it('synthesizes a candidate whose PV starts with the probed move', () => {
+    const move = synthesizeHoverProbeMove({
+      x: 3,
+      y: 3,
+      boardSize: 19,
+      sideToMove: 'black',
+      afterMove: {
+        rootWinRate: 0.55,
+        rootScoreLead: 1.2,
+        rootVisits: 48,
+        moves: [
+          {
+            x: 15,
+            y: 3,
+            winRate: 0.45,
+            scoreLead: -1.2,
+            visits: 20,
+            pointsLost: 0,
+            order: 0,
+            pv: ['Q16', 'D4'],
+          },
+        ],
+      },
+      rootBefore: { rootWinRate: 0.6, rootScoreLead: 2.0 },
+    });
+    expect(move.pv?.[0]).toBe('D16');
+    expect(move.pv?.slice(1)).toEqual(['Q16', 'D4']);
+    expect(move.winRate).toBe(0.55);
+    expect(move.scoreLead).toBe(1.2);
+    expect(move.pointsLost).toBeCloseTo(0.8, 5);
+  });
+
+  it('formats hover labels with the trainer metric', () => {
+    const move = sampleMove({ pointsLost: 1.5, winRate: 0.58, scoreLead: 3 });
+    expect(
+      formatHoverProbeLabel({
+        move,
+        metric: 'top_move_score',
+        currentPlayer: 'black',
+      })
+    ).toBe('3.0');
+    expect(
+      formatHoverProbeLabel({
+        move,
+        metric: 'top_move_winrate',
+        currentPlayer: 'white',
+      })
+    ).toBe('42.0');
+    expect(
+      formatHoverProbeLabel({
+        move,
+        metric: 'top_move_delta_score',
+        currentPlayer: 'black',
+      })
+    ).toBe('-1.5');
+  });
+});

@@ -1,0 +1,211 @@
+import { formatGtpMove } from '../lib/gtp';
+import type { AnalysisResult, BoardState, CandidateMove, GameNode, GameSettings, Move, Player } from '../types';
+import { applyCapturesInPlace, applySelfCaptureInPlace, boardsEqual, getLiberties, isValidMove } from './gameLogic';
+import type { KoRule } from './goRules';
+import { koReferenceBoard } from './positionHistory';
+import { lineViolatesSuperko } from './treeSuperko';
+
+/** 桌機棋盤空點停留多久後才觸發勝負／PV 探測。 */
+export const HOVER_PROBE_DWELL_MS = 2000;
+
+/** 冷門點離樹分析的輕量 visits（不覆寫節點分析）。 */
+export const HOVER_PROBE_VISITS = 48;
+
+/** 冷門點探測的時間上限（毫秒）。 */
+export const HOVER_PROBE_MAX_TIME_MS = 1500;
+
+export type HoverProbeStatus = 'running' | 'ready' | 'error';
+
+/**
+ * 滑鼠停留探測的短暫狀態。不掛在棋譜樹上：描述的是「若下在此」的假設局面。
+ */
+export type HoverProbeState = {
+  nodeId: string;
+  x: number;
+  y: number;
+  status: HoverProbeStatus;
+  move: CandidateMove | null;
+  error?: string;
+};
+
+/** 不掛樹的落子模擬結果，供引擎分析假設局面。 */
+export type SimulatedHoverProbePosition = {
+  board: BoardState;
+  /** 落子後輪到的一方（對手）。 */
+  currentPlayer: Player;
+  moveHistory: Move[];
+  /** 探測手前的盤面（= 目前盤面）。 */
+  previousBoard: BoardState;
+  previousPreviousBoard: BoardState | undefined;
+};
+
+/**
+ * 在不修改 GameNode 樹的前提下模擬一手。非法著手回傳 null。
+ */
+export function simulateHoverProbeMove(args: {
+  node: GameNode;
+  board: BoardState;
+  currentPlayer: Player;
+  moveHistory: Move[];
+  x: number;
+  y: number;
+  suicideLegal: boolean;
+  koRule: KoRule;
+}): SimulatedHoverProbePosition | null {
+  const { node, board, currentPlayer, moveHistory, x, y, suicideLegal, koRule } = args;
+  const koBoard = koReferenceBoard(node);
+  if (!isValidMove(board, x, y, currentPlayer, koBoard, { multiStoneSuicideLegal: suicideLegal })) {
+    return null;
+  }
+
+  const tentativeBoard = board.map((row) => [...row]);
+  tentativeBoard[y]![x] = currentPlayer;
+  const captured = applyCapturesInPlace(tentativeBoard, x, y, currentPlayer);
+  let selfCaptured = 0;
+  if (captured.length === 0) {
+    const { liberties, group } = getLiberties(tentativeBoard, x, y);
+    if (liberties === 0) {
+      if (!suicideLegal || group.length <= 1) return null;
+      selfCaptured = applySelfCaptureInPlace(tentativeBoard, x, y).length;
+    }
+  }
+  if (koBoard && boardsEqual(tentativeBoard, koBoard)) return null;
+
+  const nextPlayer: Player = currentPlayer === 'black' ? 'white' : 'black';
+  if (lineViolatesSuperko(node, tentativeBoard, nextPlayer, koRule)) return null;
+
+  void selfCaptured;
+  const move: Move = { x, y, player: currentPlayer };
+  return {
+    board: tentativeBoard,
+    currentPlayer: nextPlayer,
+    moveHistory: [...moveHistory, move],
+    previousBoard: board,
+    previousPreviousBoard: koBoard,
+  };
+}
+
+/** 從既有根節點候選清單取出同座標著手（快路徑）。 */
+export function findHoverProbeCandidate(
+  moves: readonly CandidateMove[] | null | undefined,
+  x: number,
+  y: number
+): CandidateMove | null {
+  if (!moves) return null;
+  return moves.find((m) => m.x === x && m.y === y) ?? null;
+}
+
+/**
+ * 以「落子後局面」的分析結果合成一筆 CandidateMove，供棋盤顯示分數與 PV。
+ * PV 以本手 GTP 起頭，接上對手最佳應手變化。
+ */
+export function synthesizeHoverProbeMove(args: {
+  x: number;
+  y: number;
+  boardSize: number;
+  sideToMove: Player;
+  afterMove: Pick<AnalysisResult, 'rootWinRate' | 'rootScoreLead' | 'rootVisits' | 'moves'>;
+  rootBefore?: Pick<AnalysisResult, 'rootWinRate' | 'rootScoreLead'> | null;
+}): CandidateMove {
+  const { x, y, boardSize, sideToMove, afterMove, rootBefore } = args;
+  const ourGtp = formatGtpMove(x, y, boardSize);
+  const best = afterMove.moves.find((m) => m.order === 0) ?? afterMove.moves[0] ?? null;
+  const followPv =
+    best?.pv && best.pv.length > 0
+      ? best.pv
+      : best && best.x >= 0 && best.y >= 0
+        ? [formatGtpMove(best.x, best.y, boardSize)]
+        : best
+          ? ['pass']
+          : [];
+
+  const scoreLead = afterMove.rootScoreLead;
+  const winRate = afterMove.rootWinRate;
+  const sign = sideToMove === 'black' ? 1 : -1;
+  let pointsLost = 0;
+  if (rootBefore && Number.isFinite(rootBefore.rootScoreLead)) {
+    pointsLost = Math.max(0, sign * (rootBefore.rootScoreLead - scoreLead));
+  }
+  let winRateLost: number | undefined;
+  if (rootBefore && Number.isFinite(rootBefore.rootWinRate)) {
+    winRateLost = Math.max(0, sign * (rootBefore.rootWinRate - winRate));
+  }
+
+  return {
+    x,
+    y,
+    winRate,
+    winRateLost,
+    scoreLead,
+    visits: afterMove.rootVisits ?? best?.visits ?? 0,
+    pointsLost,
+    order: 0,
+    prior: best?.prior,
+    pv: [ourGtp, ...followPv],
+  };
+}
+
+function formatVisits(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 100_000) return `${(n / 1000).toFixed(1)}k`;
+  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
+  return `${Math.round(n / 1_000_000)}M`;
+}
+
+function formatLoss(x: number, extraPrecision: boolean): string {
+  if (extraPrecision) {
+    if (Math.abs(x) < 0.005) return '0.0';
+    if (0 < x && x <= 0.995) return `+${x.toFixed(2).slice(1)}`;
+    if (-0.995 <= x && x < 0) return `-${x.toFixed(2).slice(2)}`;
+  }
+  const v = x.toFixed(1);
+  return x >= 0 ? `+${v}` : v;
+}
+
+function formatScore(x: number): string {
+  return x.toFixed(1);
+}
+
+function formatWinrate(x: number): string {
+  return (x * 100).toFixed(1);
+}
+
+function formatDeltaWinrate(x: number): string {
+  const pct = x * 100;
+  const sign = pct >= 0 ? '+' : '-';
+  return `${sign}${Math.abs(pct).toFixed(1)}%`;
+}
+
+/** 預覽子上的勝負標籤，格式對齊選點提示的主指標。 */
+export function formatHoverProbeLabel(args: {
+  move: CandidateMove;
+  metric: GameSettings['trainerTopMovesShow'];
+  currentPlayer: Player;
+  rootWinRate?: number;
+  extraPrecision?: boolean;
+}): string {
+  const { move, metric, currentPlayer, rootWinRate, extraPrecision = false } = args;
+  const sign = currentPlayer === 'black' ? 1 : -1;
+  switch (metric) {
+    case 'top_move_delta_score':
+      return formatLoss(-move.pointsLost, extraPrecision);
+    case 'top_move_score':
+      return formatScore(sign * move.scoreLead);
+    case 'top_move_winrate': {
+      const playerWinRate = currentPlayer === 'black' ? move.winRate : 1 - move.winRate;
+      return formatWinrate(playerWinRate);
+    }
+    case 'top_move_delta_winrate': {
+      const winRateLost =
+        move.winRateLost ??
+        (typeof rootWinRate === 'number' ? sign * (rootWinRate - move.winRate) : 0);
+      return formatDeltaWinrate(-winRateLost);
+    }
+    case 'top_move_visits':
+      return formatVisits(move.visits);
+    case 'top_move_nothing':
+      return '';
+    default:
+      return formatScore(sign * move.scoreLead);
+  }
+}
