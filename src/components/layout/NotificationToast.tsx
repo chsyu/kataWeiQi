@@ -2,6 +2,8 @@ import React from 'react';
 import { FaCheck, FaCheckCircle, FaCopy, FaExclamationTriangle, FaInfoCircle, FaTimes } from 'react-icons/fa';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { useDocumentFlag } from '../../hooks/useDocumentFlag';
+import { useGameStore } from '../../store/gameStore';
+import { resolveUiLanguage } from '../../utils/uiText';
 
 export type NotificationToastType = 'info' | 'error' | 'success';
 
@@ -27,19 +29,22 @@ interface NotificationToastProps {
 const notificationMeta = {
   info: {
     Icon: FaInfoCircle,
-    label: 'Info',
+    labelZh: '提示',
+    labelEn: 'Info',
     role: 'status',
     live: 'polite',
   },
   success: {
     Icon: FaCheckCircle,
-    label: 'Success',
+    labelZh: '成功',
+    labelEn: 'Success',
     role: 'status',
     live: 'polite',
   },
   error: {
     Icon: FaExclamationTriangle,
-    label: 'Error',
+    labelZh: '錯誤',
+    labelEn: 'Error',
     role: 'alert',
     live: 'assertive',
   },
@@ -53,8 +58,11 @@ export function NotificationToast({
   onHoldChange,
   onUndo,
 }: NotificationToastProps) {
+  const appLocale = useGameStore((state) => state.settings.appLocale);
+  const isZh = resolveUiLanguage(appLocale) === 'zh-TW';
   const meta = notificationMeta[notification.type];
   const Icon = meta.Icon;
+  const typeLabel = isZh ? meta.labelZh : meta.labelEn;
   const [copyState, setCopyState] = React.useState<'idle' | 'copied' | 'failed'>('idle');
   const canCopy = notification.type === 'error';
   // Tells the install card to step aside while a toast is up (index.css).
@@ -67,6 +75,19 @@ export function NotificationToast({
   const handleCopy = async () => {
     setCopyState((await copyTextToClipboard(notification.copyText ?? notification.message)) ? 'copied' : 'failed');
   };
+
+  const copyAriaLabel =
+    copyState === 'copied'
+      ? (isZh ? '已複製通知內容' : 'Notification copied')
+      : copyState === 'failed'
+        ? (isZh ? '複製通知失敗' : 'Copy notification failed')
+        : (isZh ? '複製通知內容' : 'Copy notification');
+  const copyTitle =
+    copyState === 'copied'
+      ? (isZh ? '已複製' : 'Copied')
+      : copyState === 'failed'
+        ? (isZh ? '複製失敗' : 'Copy failed')
+        : (isZh ? '複製通知內容' : 'Copy notification');
 
   return (
     <div
@@ -95,7 +116,7 @@ export function NotificationToast({
           <Icon size={16} />
         </span>
         <span className="notification-toast-message" title={notification.message}>
-          <span className="sr-only">{meta.label}: </span>
+          <span className="sr-only">{typeLabel}: </span>
           {notification.message}
         </span>
         {notification.undoable && onUndo && (
@@ -105,7 +126,7 @@ export function NotificationToast({
             onClick={onUndo}
             data-notification-undo="true"
           >
-            Undo
+            {isZh ? '復原' : 'Undo'}
           </button>
         )}
         {canCopy && (
@@ -113,14 +134,8 @@ export function NotificationToast({
             type="button"
             className={['notification-toast-action', copyState === 'copied' ? 'copied' : ''].join(' ')}
             onClick={() => void handleCopy()}
-            aria-label={
-              copyState === 'copied'
-                ? 'Notification copied'
-                : copyState === 'failed'
-                  ? 'Copy notification failed'
-                  : 'Copy notification'
-            }
-            title={copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy notification'}
+            aria-label={copyAriaLabel}
+            title={copyTitle}
             data-notification-copy="true"
           >
             {copyState === 'copied' ? <FaCheck size={13} /> : <FaCopy size={13} />}
@@ -130,8 +145,8 @@ export function NotificationToast({
           type="button"
           className="notification-toast-close"
           onClick={onClose}
-          aria-label="Dismiss notification"
-          title="Dismiss notification"
+          aria-label={isZh ? '關閉通知' : 'Dismiss notification'}
+          title={isZh ? '關閉通知' : 'Dismiss notification'}
         >
           <FaTimes size={13} />
         </button>

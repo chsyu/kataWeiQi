@@ -13,13 +13,13 @@ describe('NotificationToast undo action', () => {
     const html = render({ message: 'Removed setup stone.', type: 'info', undoable: true }, noop);
 
     expect(html).toContain('data-notification-undo="true"');
-    expect(html).toContain('>Undo<');
+    expect(html).toContain('>復原<');
   });
 
   it('says Undo in words rather than leaving it to an icon', () => {
     const html = render({ message: 'Cleared markers, labels and drawings on this node.', type: 'info', undoable: true }, noop);
 
-    expect(html).toContain('>Undo<');
+    expect(html).toContain('>復原<');
   });
 
   it('does not offer Undo for a toast that reports no edit', () => {

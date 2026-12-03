@@ -2021,7 +2021,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
           if (!anyOverlayVisible) get().updateSettings({ analysisShowHints: true });
       }
       if (!quiet) {
-          const notification = { message: next ? 'Continuous analysis on' : 'Continuous analysis off', type: 'info' as const };
+          const isZh = get().settings.appLocale !== 'en';
+          const notification = {
+            message: next
+              ? (isZh ? '已開啟持續分析' : 'Continuous analysis on')
+              : (isZh ? '已關閉持續分析' : 'Continuous analysis off'),
+            type: 'info' as const,
+          };
           set({ notification });
       }
       if (!next) {

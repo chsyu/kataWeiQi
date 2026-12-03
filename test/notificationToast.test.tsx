@@ -14,7 +14,7 @@ describe('NotificationToast', () => {
 
     expect(html).toContain('role="alert"');
     expect(html).toContain('data-notification-copy="true"');
-    expect(html).toContain('aria-label="Copy notification"');
+    expect(html).toContain('aria-label="複製通知內容"');
   });
 
   it('supports detailed copy text without rendering it in the toast body', () => {
