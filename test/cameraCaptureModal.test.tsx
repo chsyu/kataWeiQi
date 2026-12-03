@@ -9,6 +9,7 @@ describe('CameraCaptureModal', () => {
       <CameraCaptureModal
         onCapture={() => undefined}
         onClose={() => undefined}
+        locale="en"
       />,
     );
 
@@ -30,6 +31,7 @@ describe('CameraCaptureModal', () => {
     expect(source).toContain('if (closedRef.current) return;');
     expect(source).toContain('facingMode: { ideal: \'environment\' }');
     expect(source).toContain('stopCameraStream(streamRef.current)');
+    expect(source).toContain('getObjectCoverSourceRect');
     expect(source).toContain("canvas.toBlob(");
     expect(source).toContain("new File([blob], makeCameraPhotoFileName(), { type: 'image/jpeg' })");
     expect(source).toContain("track.stop()");

@@ -4,6 +4,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { CameraGuideOverlay } from '../features/scanner/cameraGuideOverlay';
 import type { ScanGuideMode } from '../features/scanner/types';
+import { getObjectCoverSourceRect } from '../utils/objectCoverCrop';
 
 interface CameraCaptureModalProps {
   onCapture: (file: File) => void;
@@ -39,6 +40,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   const t = React.useCallback((zh: string, en: string) => (isEn ? en : zh), [isEn]);
 
   const videoRef = React.useRef<HTMLVideoElement>(null);
+  const previewRef = React.useRef<HTMLDivElement>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
   const closedRef = React.useRef(false);
   const [stream, setStream] = React.useState<MediaStream | null>(null);
@@ -128,9 +130,16 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
       return;
     }
 
+    // 與 object-cover 預覽一致：只輸出畫面上看到的區域，避免「對齊引導框卻拍進大量框外空白」。
+    const viewW = previewRef.current?.clientWidth || video.clientWidth || video.videoWidth;
+    const viewH = previewRef.current?.clientHeight || video.clientHeight || video.videoHeight;
+    const crop = getObjectCoverSourceRect(video.videoWidth, video.videoHeight, viewW, viewH);
+    const outW = Math.max(1, Math.round(crop.sw));
+    const outH = Math.max(1, Math.round(crop.sh));
+
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = outW;
+    canvas.height = outH;
     const context = canvas.getContext('2d');
     if (!context) {
       setError(isEn ? CAMERA_FRAME_ERROR_EN : CAMERA_FRAME_ERROR_ZH);
@@ -138,7 +147,17 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     }
 
     setCapturing(true);
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    context.drawImage(
+      video,
+      crop.sx,
+      crop.sy,
+      crop.sw,
+      crop.sh,
+      0,
+      0,
+      outW,
+      outH,
+    );
     canvas.toBlob(
       (blob) => {
         if (closedRef.current) return;
@@ -159,7 +178,15 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   const canCapture = ready && !capturing && !error;
 
   const guideHint = guideMode
-    ? t('請將棋盤大致平行對齊網格後拍攝', 'Align the board roughly with the grid, then capture')
+    ? guideMode.kind === 'full'
+      ? t(
+          '請讓棋盤四邊貼近白框（盡量佔滿取景）後拍攝',
+          'Fill the white frame with the board edges, then capture',
+        )
+      : t(
+          '請將題圖對齊白框後拍攝',
+          'Align the problem with the white frame, then capture',
+        )
     : undefined;
 
   return (
@@ -192,7 +219,11 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
           預覽必須 absolute 填滿：iOS 上 video 用 h-full 在 flex/grid 裡常塌成 0 高，
           只看得到 bg-black，但 videoWidth 仍有值所以 Capture 仍成功。
         */}
-        <div className="relative min-h-[50vh] flex-1 bg-black" data-camera-capture-preview="true">
+        <div
+          ref={previewRef}
+          className="relative min-h-[50vh] flex-1 bg-black"
+          data-camera-capture-preview="true"
+        >
           {error ? (
             <div
               className="absolute inset-0 m-4 flex items-center justify-center"
