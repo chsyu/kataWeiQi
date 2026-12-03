@@ -46,6 +46,7 @@ import {
   guessCornerFromPartialStones,
   mapPartialStonesToFullBoard,
   regionFromPlacedStones,
+  targetFullBoardSizeFromPartial,
   type BoardCornerPlacement,
 } from '../utils/partialBoardPlacement';
 import {
@@ -68,7 +69,6 @@ import {
   type CalibrationStep,
 } from './PhotoBoardCalibrationView';
 
-const PARTIAL_TARGET_FULL_SIZE: BoardSize = 19;
 /** 雙通道單次嘗試上限，逾時立即回退 Moku，避免 iPhone 卡死 */
 const DUAL_CHANNEL_TIMEOUT_MS = 8000;
 /** 局部幾何：有找到棋子即可採用 */
@@ -141,7 +141,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
   // 拍照辨識預設 19 路（與 kayago 相同）；不沿用目前對局的 9/13，以免格線錯位。
   const [boardSize, setBoardSize] = React.useState<BoardSize>(19);
-  /** 局部題圖：掃描可見格數，匯入時貼到 19 路一角。 */
+  /** 局部題圖：掃描可見格數，匯入時貼到對應的 9／13／19 路一角。 */
   const [scanMode, setScanMode] = React.useState<'full' | 'partial'>('full');
   scanModeRef.current = scanMode;
   const [placementCorner, setPlacementCorner] = React.useState<BoardCornerPlacement>('top-left');
@@ -190,11 +190,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const canImportPartial = scanMode === 'partial' && counts.total > 0;
   const canImportFull = scanMode === 'full' && counts.total > 0 && komi !== null;
   const canImport = canImportPartial || canImportFull;
-  // 局部題圖貼到 19 路；僅在目前也是 19 路時允許「添加到棋盤」
+  /** 局部題依題圖格數對應匯入的 9／13／19 路 */
+  const partialImportBoardSize = targetFullBoardSizeFromPartial(boardSize);
+  // 局部題僅在目前盤面尺寸與目標匯入尺寸相同時允許「添加到棋盤」
   const canAddToCurrent = !!onAddSetupStones
     && counts.total > 0
     && (scanMode === 'partial'
-      ? currentBoardSize === PARTIAL_TARGET_FULL_SIZE
+      ? currentBoardSize === partialImportBoardSize
       : currentBoardSize === boardSize);
   const cameraUnavailable = cameraAvailability === 'unavailable' && !liveCameraSupported;
   const cameraButtonTitle = cameraUnavailable
@@ -206,17 +208,20 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const importBoardTitle = counts.total === 0
     ? t('先標記至少一顆棋子，才能匯入盤面', 'Trace at least one stone to import a board position')
     : scanMode === 'partial'
-      ? t('貼到 19 路一角、框選解題並啟動本機 AI', 'Place on 19×19, frame the problem, and start local AI')
+      ? t(
+        `貼到 ${partialImportBoardSize} 路一角、框選解題並啟動本機 AI`,
+        `Place on ${partialImportBoardSize}×${partialImportBoardSize}, frame the problem, and start local AI`,
+      )
       : komi === null
         ? t('請輸入貼目，才能匯入盤面', 'Enter a komi to import a board position')
         : t('匯入為 SGF', 'Import as SGF');
   const addToCurrentTitle =
     counts.total === 0
       ? t('先標記至少一顆棋子，才能加入目前盤面', 'Trace at least one stone to add it to the current board')
-      : scanMode === 'partial' && currentBoardSize !== PARTIAL_TARGET_FULL_SIZE
+      : scanMode === 'partial' && currentBoardSize !== partialImportBoardSize
         ? t(
-          `局部題需貼到 19 路；目前盤面是 ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}`,
-          `Partial problems map to 19×19; current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}`
+          `局部 ${boardSize}×${boardSize} 題會貼到 ${partialImportBoardSize} 路；目前盤面是 ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}`,
+          `Partial ${boardSize}×${boardSize} maps to ${partialImportBoardSize}×${partialImportBoardSize}; current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}`
         )
         : currentBoardSize !== boardSize && scanMode === 'full'
           ? t(
@@ -766,13 +771,14 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     if (!canImport) return;
 
     if (scanMode === 'partial') {
+      const targetSize = targetFullBoardSizeFromPartial(boardSize);
       const corner = autoGuessCorner ? guessCornerFromPartialStones(stones, boardSize) : placementCorner;
-      const placed = mapPartialStonesToFullBoard(stones, boardSize, PARTIAL_TARGET_FULL_SIZE, corner);
+      const placed = mapPartialStonesToFullBoard(stones, boardSize, targetSize, corner);
       if (placed.length === 0) return;
-      const fullStones = expandPlacedStonesToGrid(placed, PARTIAL_TARGET_FULL_SIZE);
-      const region = regionFromPlacedStones(placed, PARTIAL_TARGET_FULL_SIZE, 1);
+      const fullStones = expandPlacedStonesToGrid(placed, targetSize);
+      const region = regionFromPlacedStones(placed, targetSize, 1);
       const sgf = buildPhotoBoardSetupSgf({
-        boardSize: PARTIAL_TARGET_FULL_SIZE,
+        boardSize: targetSize,
         stones: fullStones,
         // 局部死活匯入預設貼目 0；引擎另以 overrideKomi 鎖定
         komi: 0,
@@ -802,10 +808,11 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const addToCurrent = () => {
     if (!onAddSetupStones || !canAddToCurrent) return;
     if (scanMode === 'partial') {
+      const targetSize = targetFullBoardSizeFromPartial(boardSize);
       const corner = autoGuessCorner ? guessCornerFromPartialStones(stones, boardSize) : placementCorner;
-      const placed = mapPartialStonesToFullBoard(stones, boardSize, PARTIAL_TARGET_FULL_SIZE, corner);
+      const placed = mapPartialStonesToFullBoard(stones, boardSize, targetSize, corner);
       if (placed.length === 0) return;
-      void onAddSetupStones(placed, PARTIAL_TARGET_FULL_SIZE);
+      void onAddSetupStones(placed, targetSize);
       return;
     }
     const setup = stones.flatMap((stone, index) => {
@@ -929,7 +936,9 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             </label>
             {!autoGuessCorner ? (
               <label className="flex items-center gap-2 text-sm">
-                <span className="text-[var(--ui-text-muted)]">{t('貼到 19 路', 'Place on 19×19')}</span>
+                <span className="text-[var(--ui-text-muted)]">
+                  {t(`貼到 ${partialImportBoardSize} 路`, `Place on ${partialImportBoardSize}×${partialImportBoardSize}`)}
+                </span>
                 <select
                   className="ui-input min-h-10 rounded-md px-2"
                   value={placementCorner}
@@ -987,7 +996,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           </label>
         ) : (
           <p className="text-xs text-[var(--ui-text-muted)]" data-photo-board-partial-komi="true">
-            {t('局部題貼目固定為 0', 'Partial problems use komi 0')}
+            {t(
+              `局部題匯入 ${partialImportBoardSize} 路、貼目 0`,
+              `Partial import → ${partialImportBoardSize}×${partialImportBoardSize}, komi 0`,
+            )}
           </p>
         )}
         <div className="flex items-center gap-1" role="group" aria-label={t('下一手顏色', 'Next player color')}>
@@ -1297,7 +1309,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           data-photo-board-import-mode="analyze"
         >
           {scanMode === 'partial'
-            ? t('匯入 19 路並解題', 'Import to 19×19 & solve')
+            ? t(`匯入 ${partialImportBoardSize} 路並解題`, `Import to ${partialImportBoardSize}×${partialImportBoardSize} & solve`)
             : t('匯入為 SGF', 'Import as SGF')}
         </button>
       </footer>
