@@ -48,6 +48,29 @@ function oddBoardSizeNear(n: number): number {
   return clamped % 2 === 0 ? clamped + 1 : clamped;
 }
 
+function padStartIndex(
+  minIdx: number,
+  maxIdx: number,
+  boardSize: number,
+  corner: PartialScanCorner | undefined,
+  axis: 'x' | 'y',
+): number {
+  const span = maxIdx - minIdx;
+  const pad = Math.max(0, boardSize - 1 - span);
+  if (pad === 0) return minIdx;
+  const c = corner ?? 'center';
+  // 依貼角把「空出的路」放到對側，讓網格貼齊可見子群
+  if (c === 'center') return minIdx - Math.floor(pad / 2);
+  if (axis === 'x') {
+    if (c === 'TL' || c === 'BL') return minIdx; // 空白在右側
+    if (c === 'TR' || c === 'BR') return minIdx - pad; // 空白在左側
+  } else {
+    if (c === 'TL' || c === 'TR') return minIdx; // 空白在下
+    if (c === 'BL' || c === 'BR') return minIdx - pad; // 空白在上
+  }
+  return minIdx - Math.floor(pad / 2);
+}
+
 /**
  * 由偵測到的棋子點建立局部盤面（軸對齊網格）。
  */
@@ -59,6 +82,8 @@ export function buildPartialBoardFromStonePoints(
     expectedBoardSize?: number;
     minScore?: number;
     detectedCorner?: PartialScanCorner;
+    /** stone-tight：網格緊貼子群並依貼角外推；pad-center：舊行為置中外推 */
+    fitMode?: 'stone-tight' | 'pad-center';
   },
 ): BoardVisionResult & { corners: CornerFractions | null } {
   const minScore = options.minScore ?? 0;
@@ -78,16 +103,12 @@ export function buildPartialBoardFromStonePoints(
   const centers = filtered.map((s) => ({ x: s.x, y: s.y }));
   // 影像可為像素或 0..1 正規化；minPitch 需隨座標系縮放
   const extent = Math.min(options.imageWidth, options.imageHeight);
-  const minPitch = Math.max(extent * 0.01, extent / 80);
+  const minPitch = Math.max(extent * 0.008, extent / 100);
   const grid = inferGridFromStoneCenters(centers, {
     boardSize: options.expectedBoardSize,
     minPitch,
   });
   if (!grid) return empty();
-
-  const boardSize = options.expectedBoardSize
-    ? oddBoardSizeNear(options.expectedBoardSize)
-    : oddBoardSizeNear(grid.boardSize);
 
   const minGx = Math.min(...filtered.map((b) => Math.round((b.x - grid.originX) / grid.pitchX)));
   const maxGx = Math.max(...filtered.map((b) => Math.round((b.x - grid.originX) / grid.pitchX)));
@@ -95,10 +116,25 @@ export function buildPartialBoardFromStonePoints(
   const maxGy = Math.max(...filtered.map((b) => Math.round((b.y - grid.originY) / grid.pitchY)));
   const spanX = maxGx - minGx;
   const spanY = maxGy - minGy;
-  const padX = Math.max(0, boardSize - 1 - spanX);
-  const padY = Math.max(0, boardSize - 1 - spanY);
-  const startGx = minGx - Math.floor(padX / 2);
-  const startGy = minGy - Math.floor(padY / 2);
+  const inferredSize = oddBoardSizeNear(Math.max(spanX, spanY) + 1);
+
+  let boardSize = options.expectedBoardSize
+    ? oddBoardSizeNear(options.expectedBoardSize)
+    : inferredSize;
+  // 若使用者選的格數小於子群跨度，自動放大以免擠壓
+  if (boardSize - 1 < Math.max(spanX, spanY)) {
+    boardSize = oddBoardSizeNear(Math.max(spanX, spanY) + 1);
+  }
+
+  const fitMode = options.fitMode ?? 'stone-tight';
+  const startGx =
+    fitMode === 'pad-center'
+      ? minGx - Math.floor(Math.max(0, boardSize - 1 - spanX) / 2)
+      : padStartIndex(minGx, maxGx, boardSize, options.detectedCorner, 'x');
+  const startGy =
+    fitMode === 'pad-center'
+      ? minGy - Math.floor(Math.max(0, boardSize - 1 - spanY) / 2)
+      : padStartIndex(minGy, maxGy, boardSize, options.detectedCorner, 'y');
   const originX = grid.originX + startGx * grid.pitchX;
   const originY = grid.originY + startGy * grid.pitchY;
 
@@ -124,7 +160,7 @@ export function buildPartialBoardFromStonePoints(
   const filled = boardStones.filter(Boolean).length;
   const confidence = Math.min(
     1,
-    0.4 + (filled / Math.max(2, filtered.length)) * 0.4 + Math.min(filtered.length, 16) * 0.02,
+    0.4 + (filled / Math.max(2, filtered.length)) * 0.4 + Math.min(filtered.length, 16) * 0.025,
   );
 
   return {

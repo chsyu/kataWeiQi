@@ -13,7 +13,13 @@ export {
   partialCornerToPlacement,
 } from './types';
 export { CameraGuideOverlay } from './cameraGuideOverlay';
-export { recognizeTsumegoFromImageData, recognizeTsumegoFromImageUrl } from './tsumegoVision';
+export {
+  recognizeTsumegoFromImageData,
+  recognizeTsumegoFromImageUrl,
+  findBoardRoi,
+  findStoneBlobs,
+  cornersFromBoardRoi,
+} from './tsumegoVision';
 export { recognizeFullBoardFromImageData, recognizeFullBoardFromImageUrl } from './fullBoardVision';
 export { loadOpenCv, resetOpenCvLoadState, shouldSkipOpenCvOnThisDevice } from './opencvLoader';
 export { withTimeout } from './withTimeout';
