@@ -43,35 +43,20 @@ import {
   type CornerFractions,
 } from '../utils/photoBoardCorners';
 import {
-  BOARD_CORNER_PLACEMENTS,
-  expandPlacedStonesToGrid,
-  guessCornerFromPartialStones,
-  mapPartialStonesToFullBoard,
-  regionFromPlacedStones,
-  PARTIAL_TARGET_FULL_SIZE,
-  type BoardCornerPlacement,
-} from '../utils/partialBoardPlacement';
-import { PARTIAL_SCAN_SIZES } from '../utils/estimatePartialBoardSize';
-import {
-  cancelFullBoardOpenCvWorker,
   diagnoseAutoLockCornerQuality,
   isAutoLockCornerQualityOk,
   isNearFullFrameCorners,
-  loadScannerPrefs,
   recognizeCanvasFullBoardFromImageUrl,
-  recognizeFullBoardFromImageUrlInWorker,
   recognizeStoneClusterBoardFromImageUrl,
-  recognizeTsumegoFromImageUrl,
   refineStonesOnLockedCorners,
-  resetOpenCvLoadState,
-  setScannerEnableOpenCv,
-  shouldWarnOpenCvOnThisDevice,
-  PLACEMENT_TO_PARTIAL_CORNER,
-  partialCornerToPlacement,
   withTimeout,
-  type PartialScanCorner,
   type ScanGuideMode,
 } from '../features/scanner';
+import { CameraCaptureModal } from './CameraCaptureModal';
+import {
+  PhotoBoardCalibrationView,
+  type CalibrationStep,
+} from './PhotoBoardCalibrationView';
 
 /** 掃描診斷：localStorage `kataweb-scan-debug=1` 或 ?scanDebug=1 時輸出 console。 */
 function isScanDebugEnabled(): boolean {
@@ -88,20 +73,9 @@ function scanDebugLog(label: string, payload: Record<string, unknown>): void {
   if (!isScanDebugEnabled()) return;
   console.info(`[scan-debug] ${label}`, payload);
 }
-import { CameraCaptureModal } from './CameraCaptureModal';
-import {
-  PhotoBoardCalibrationView,
-  type CalibrationStep,
-} from './PhotoBoardCalibrationView';
 
-/** OpenCV 單次嘗試上限（手機易卡住，保持短） */
-const OPENCV_TIMEOUT_MS = 8000;
 /** Canvas 完整盤擬合上限 */
 const CANVAS_FULL_TIMEOUT_MS = 12000;
-/** 局部幾何：有找到棋子即可採用 */
-const PARTIAL_GEOMETRY_MIN_CONFIDENCE = 0.2;
-/** OpenCV 自動定格最低信心 */
-const OPENCV_MIN_CONFIDENCE = 0.35;
 
 type SizeSuggestion = {
   size: BoardSize;
@@ -158,24 +132,16 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const cameraInputRef = React.useRef<HTMLInputElement>(null);
   const photoUrlRef = React.useRef<string | null>(null);
   const toolRef = React.useRef<TraceTool>(currentPlayer ?? 'black');
-  /** 已自動辨識過的「圖＋模式」鍵；換模式必須重跑，不可只靠 photoUrl */
+  /** 已自動辨識過的圖片鍵；同一 photoUrl 不重跑 */
   const autoRecognizedKeyRef = React.useRef<string | null>(null);
   const suppressRemapRef = React.useRef(false);
   /** 辨識世代：換圖／取消時遞增，忽略過期 async 結果 */
   const autoTraceGenerationRef = React.useRef(0);
   /** auto | manual：手動改下拉後，重辨時不自動覆寫格數。 */
   const sizeSourceRef = React.useRef<'auto' | 'manual'>('auto');
-  const scanModeRef = React.useRef<'full' | 'partial'>('full');
 
   // 拍照辨識預設 19 路（與 kayago 相同）；不沿用目前對局的 9/13，以免格線錯位。
   const [boardSize, setBoardSize] = React.useState<BoardSize>(19);
-  /** 局部題圖：掃描可見格數，匯入時貼到對應的 9／13／19 路一角。 */
-  const [scanMode, setScanMode] = React.useState<'full' | 'partial'>('full');
-  scanModeRef.current = scanMode;
-  const [placementCorner, setPlacementCorner] = React.useState<BoardCornerPlacement>('top-left');
-  /** 相機局部取景引導角（含中央） */
-  const [guideCorner, setGuideCorner] = React.useState<PartialScanCorner>('TL');
-  const [autoGuessCorner, setAutoGuessCorner] = React.useState(true);
   const [sizeSuggestion, setSizeSuggestion] = React.useState<SizeSuggestion | null>(null);
   const [komiText, setKomiText] = React.useState(() => String(defaultKomi));
   const komi = parseKomiInput(komiText);
@@ -196,11 +162,6 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   const [cornerFractions, setCornerFractions] = React.useState<CornerFractions | null>(null);
   const [photoNatural, setPhotoNatural] = React.useState<{ width: number; height: number } | null>(null);
   const [hasMokuCache, setHasMokuCache] = React.useState(false);
-  /** 完整盤 OpenCV 加強：預設關，持久化於 scannerPrefs */
-  const [enableOpenCv, setEnableOpenCv] = React.useState(() => loadScannerPrefs().enableOpenCv);
-  const enableOpenCvRef = React.useRef(enableOpenCv);
-  enableOpenCvRef.current = enableOpenCv;
-  const openCvDeviceWarning = shouldWarnOpenCvOnThisDevice();
 
   useEscapeToClose(onClose, !cameraCaptureOpen);
   const dialogRef = useInitialDialogFocus<HTMLDivElement>(true, { returnFocus });
@@ -220,15 +181,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     return { black, white, total: black + white };
   }, [stones]);
 
-  const canImportPartial = scanMode === 'partial' && counts.total > 0;
-  const canImportFull = scanMode === 'full' && counts.total > 0 && komi !== null;
-  const canImport = canImportPartial || canImportFull;
-  // 局部題固定貼到 19 路；僅在目前也是 19 路時允許「添加到棋盤」
+  const canImport = counts.total > 0 && komi !== null;
   const canAddToCurrent = !!onAddSetupStones
     && counts.total > 0
-    && (scanMode === 'partial'
-      ? currentBoardSize === PARTIAL_TARGET_FULL_SIZE
-      : currentBoardSize === boardSize);
+    && currentBoardSize === boardSize;
   const cameraUnavailable = cameraAvailability === 'unavailable' && !liveCameraSupported;
   const cameraButtonTitle = cameraUnavailable
     ? t('未偵測到相機', 'No camera detected')
@@ -238,25 +194,18 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     : t('沒有可清除的標記', 'No traced stones to clear');
   const importBoardTitle = counts.total === 0
     ? t('先標記至少一顆棋子，才能匯入盤面', 'Trace at least one stone to import a board position')
-    : scanMode === 'partial'
-      ? t('貼到 19 路一角、框選解題並啟動本機 AI', 'Place on 19×19, frame the problem, and start local AI')
-      : komi === null
-        ? t('請輸入貼目，才能匯入盤面', 'Enter a komi to import a board position')
-        : t('匯入為 SGF', 'Import as SGF');
+    : komi === null
+      ? t('請輸入貼目，才能匯入盤面', 'Enter a komi to import a board position')
+      : t('匯入為 SGF', 'Import as SGF');
   const addToCurrentTitle =
     counts.total === 0
       ? t('先標記至少一顆棋子，才能加入目前盤面', 'Trace at least one stone to add it to the current board')
-      : scanMode === 'partial' && currentBoardSize !== PARTIAL_TARGET_FULL_SIZE
+      : currentBoardSize !== boardSize
         ? t(
-          `局部題需貼到 19 路；目前盤面是 ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}`,
-          `Partial problems map to 19×19; current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}`
+          `目前盤面是 ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}，不是 ${boardSize}x${boardSize}`,
+          `Current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}, not ${boardSize}x${boardSize}`
         )
-        : currentBoardSize !== boardSize && scanMode === 'full'
-          ? t(
-            `目前盤面是 ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}，不是 ${boardSize}x${boardSize}`,
-            `Current board is ${currentBoardSize ?? '?'}x${currentBoardSize ?? '?'}, not ${boardSize}x${boardSize}`
-          )
-          : t('把標記的棋子加入目前盤面作為擺子', 'Add traced stones as setup stones on the current board');
+        : t('把標記的棋子加入目前盤面作為擺子', 'Add traced stones as setup stones on the current board');
 
   React.useEffect(() => {
     return () => {
@@ -285,8 +234,6 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setIsAutoTracing(false);
     setMokuDownloadPercent(null);
     suppressRemapRef.current = false;
-    cancelFullBoardOpenCvWorker();
-    resetOpenCvLoadState();
     if (status) setAutoTraceStatus(status);
   }, []);
 
@@ -423,16 +370,9 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
   }, [t]);
 
   const cameraGuideMode = React.useMemo<ScanGuideMode>(() => {
-    if (scanMode === 'partial') {
-      return {
-        kind: 'partial',
-        corner: guideCorner,
-        visibleSize: boardSize,
-      };
-    }
     const size = boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19;
     return { kind: 'full', boardSize: size };
-  }, [boardSize, guideCorner, scanMode]);
+  }, [boardSize]);
 
   const autoTracePhoto = React.useCallback(async (overrideUrl?: string, useCurrentCorners = false) => {
     const targetUrl = overrideUrl ?? photoUrl;
@@ -445,75 +385,10 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setAutoTraceStatus(t('自動辨識棋盤中…', 'Detecting board...'));
     suppressRemapRef.current = true;
     try {
-      // 主路徑：完整盤 Moku 閘門→子團→ROI；局部題幾何。useCurrentCorners 時才依手動角點採樣。
+      // 主路徑：完整盤 Moku 閘門→子團→ROI。useCurrentCorners 時才依手動角點採樣。
       if (!useCurrentCorners) {
         try {
-          if (scanModeRef.current === 'partial') {
-            setAutoTraceStatus(t('尋找棋子並推算格線…', 'Finding stones and inferring grid...'));
-            const cornerHint = autoGuessCorner
-              ? undefined
-              : PLACEMENT_TO_PARTIAL_CORNER[placementCorner];
-            const padCorner = cornerHint ?? (guideCorner !== 'center' ? guideCorner : undefined);
-            const vision = await withTimeout(
-              recognizeTsumegoFromImageUrl(targetUrl, {
-                expectedBoardSize: boardSize,
-                expectedCorner: padCorner,
-              }),
-              15000,
-              '局部題幾何辨識逾時',
-            );
-            if (isStale()) return;
-            setHasMokuCache(false);
-            const filled = vision.stones.filter(Boolean).length;
-            if (filled >= 1 && (vision.confidence >= PARTIAL_GEOMETRY_MIN_CONFIDENCE || filled >= 2)) {
-              if (vision.boardSize !== boardSize && sizeSourceRef.current !== 'manual') {
-                setBoardSize(vision.boardSize as BoardSize);
-                setSizeSuggestion({ size: vision.boardSize as BoardSize, applied: true });
-              } else if (vision.boardSize !== boardSize) {
-                setSizeSuggestion({ size: vision.boardSize as BoardSize, applied: false });
-              }
-              if (vision.detectedCorner && vision.detectedCorner !== 'center') {
-                setPlacementCorner(partialCornerToPlacement(vision.detectedCorner));
-                setGuideCorner(vision.detectedCorner);
-              }
-              setStones(vision.stones);
-              if (vision.corners && areCornersUsable(vision.corners)) {
-                setCornerFractions(vision.corners);
-              }
-              setStep('stones');
-              setAutoTraceStatus(
-                t(
-                  `已依棋子定格（${filled} 子，信心 ${Math.round(vision.confidence * 100)}%）。請檢查後匯入。`,
-                  `Grid from stones (${filled} stones, ${Math.round(vision.confidence * 100)}% confidence). Review before importing.`,
-                ),
-              );
-              return;
-            }
-            if (vision.corners && areCornersUsable(vision.corners)) {
-              setCornerFractions(vision.corners);
-              setStones(makeEmptyStones(boardSize));
-              setStep('stones');
-              setAutoTraceStatus(
-                t(
-                  '已對準盤面區域，但尚未辨識到棋子。請手動點選交叉點標記，或重拍更清晰的題圖。',
-                  'Board region found, but no stones detected. Mark intersections manually or retake a clearer photo.',
-                ),
-              );
-              return;
-            }
-            setCornerFractions(null);
-            setStones(makeEmptyStones(boardSize));
-            setStep('stones');
-            setAutoTraceStatus(
-              t(
-                '無法從棋子推算格線。請重拍（題圖盡量佔滿取景框）或手動標記棋子。',
-                'Could not infer grid from stones. Retake with the problem filling the frame, or mark stones manually.',
-              ),
-            );
-            return;
-          }
-
-          // —— 完整棋盤：Moku 全自動（品質閘門）→ 棋子團 → Canvas／ROI → 可選 OpenCV ——
+          // —— 完整棋盤：Moku 全自動（品質閘門）→ 棋子團 → Canvas／ROI ——
           const requestedSize = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
 
           const applyInferredSize = (inferred: number) => {
@@ -739,57 +614,6 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             return;
           }
 
-          const openCvSize = canvas.inferredBoardSize && canvas.confidence >= 0.2
-            ? canvas.inferredBoardSize
-            : requestedSize;
-
-          // 4) 可選 OpenCV
-          if (enableOpenCvRef.current) {
-            if (openCvDeviceWarning) {
-              setAutoTraceStatus(
-                t(
-                  'OpenCV 網格擬合中（背景執行，可按取消辨識立刻停止）…',
-                  'OpenCV grid fitting in background — tap Cancel detect to stop immediately...',
-                ),
-              );
-            } else {
-              setAutoTraceStatus(
-                t('OpenCV 網格擬合中（可取消）…', 'OpenCV grid fitting (cancellable)...'),
-              );
-            }
-            await new Promise<void>((resolve) => {
-              self.setTimeout(() => resolve(), 40);
-            });
-            if (isStale()) return;
-            try {
-              const vision = await recognizeFullBoardFromImageUrlInWorker(targetUrl, {
-                boardSize: openCvSize,
-                maxSide: 720,
-                loadTimeoutMs: OPENCV_TIMEOUT_MS,
-              });
-              if (isStale()) return;
-              if (
-                vision.confidence >= OPENCV_MIN_CONFIDENCE
-                && vision.stones.some(Boolean)
-                && vision.corners
-                && isAutoLockCornerQualityOk(vision.corners)
-                && !isNearFullFrameCorners(vision.corners)
-              ) {
-                await acceptAutoLock(
-                  vision.corners,
-                  vision.stones,
-                  openCvSize,
-                  Boolean(getCachedMokuRawDetections()),
-                );
-                return;
-              }
-            } catch (cvError) {
-              if (isStale()) return;
-              console.warn('OpenCV full-board vision failed', cvError);
-              cancelFullBoardOpenCvWorker();
-            }
-          }
-
           // 全部失敗：禁止整圖假大框；留在校準棋子並提示重拍／進階對齊
           setHasMokuCache(false);
           setCornerFractions(null);
@@ -797,31 +621,14 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           setStep('stones');
           setAutoTraceStatus(
             t(
-              enableOpenCvRef.current
-                ? '無法自動鎖定盤面。請重拍，或開啟「對齊角點（進階）」後再辨識。'
-                : '無法自動鎖定。請重拍、開啟「OpenCV 加強」，或用「對齊角點（進階）」後重試。',
-              enableOpenCvRef.current
-                ? 'Could not auto-lock. Retake, or open Align corners (advanced) then re-detect.'
-                : 'Could not auto-lock. Retake, enable OpenCV boost, or use Align corners (advanced).',
+              '無法自動鎖定盤面。請重拍，或開啟「對齊角點（進階）」後再辨識。',
+              'Could not auto-lock. Retake, or open Align corners (advanced) then re-detect.',
             ),
           );
           return;
         } catch (visionError) {
           if (isStale()) return;
           console.warn('Dual-channel board vision failed', visionError);
-          if (scanModeRef.current === 'partial') {
-            setHasMokuCache(false);
-            setCornerFractions(null);
-            setStones(makeEmptyStones(boardSize));
-            setStep('stones');
-            setAutoTraceStatus(
-              t(
-                '局部題幾何辨識失敗。請重拍（題圖佔滿取景框）或手動標記棋子。',
-                'Partial geometry failed. Retake with the problem filling the frame, or mark stones manually.',
-              ),
-            );
-            return;
-          }
           setHasMokuCache(false);
           setCornerFractions(null);
           setStones(makeEmptyStones(boardSize));
@@ -837,8 +644,6 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       }
 
       if (isStale()) return;
-      // 局部題已在上方完整處理
-      if (scanModeRef.current === 'partial') return;
 
       // 僅在使用者已手動對齊角點後，才用角點重採樣棋子（可選 Moku，但強制 overrideCorners）
       const lockedCorners =
@@ -992,16 +797,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       }
     }
   }, [
-    autoGuessCorner,
     boardSize,
     cornerFractions,
     ensureManualCorners,
     formatMokuProgress,
-    guideCorner,
     mokuSensitivity,
     photoNatural,
     photoUrl,
-    placementCorner,
     t,
   ]);
 
@@ -1010,18 +812,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       autoRecognizedKeyRef.current = null;
       return;
     }
-    const key = `${photoUrl}|${scanMode}`;
-    if (autoRecognizedKeyRef.current === key) return;
-    autoRecognizedKeyRef.current = key;
-    // 首次選圖或切換完整／局部模式時自動辨識
+    if (autoRecognizedKeyRef.current === photoUrl) return;
+    autoRecognizedKeyRef.current = photoUrl;
     void autoTracePhoto(photoUrl, false);
-  }, [autoTracePhoto, photoUrl, scanMode]);
+  }, [autoTracePhoto, photoUrl]);
 
   // 拖曳角點：僅 remap 原始偵測點（對齊 Kaya buildMokuResult）。
-  // 改靈敏度／路數：需 refilter decode（門檻變了）。局部題不走全盤透視。
+  // 改靈敏度／路數：需 refilter decode（門檻變了）。
   const lastMokuRemapKeyRef = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (scanMode === 'partial') return;
     if (suppressRemapRef.current || !hasMokuCache || !cornerFractions || !areCornersUsable(cornerFractions)) {
       return;
     }
@@ -1041,7 +840,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
     const remapped = remapCachedMokuStones(cornerFractions, boardSize, mokuSensitivity);
     if (remapped) setStones(remapped.stones);
-  }, [boardSize, cornerFractions, hasMokuCache, mokuSensitivity, scanMode]);
+  }, [boardSize, cornerFractions, hasMokuCache, mokuSensitivity]);
 
   const updateBoardSize = (next: BoardSize, source: 'auto' | 'manual' = 'manual') => {
     sizeSourceRef.current = source;
@@ -1091,31 +890,6 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
   const importBoard = (analyze: boolean) => {
     if (!canImport) return;
-
-    if (scanMode === 'partial') {
-      const targetSize = PARTIAL_TARGET_FULL_SIZE;
-      const corner = autoGuessCorner ? guessCornerFromPartialStones(stones, boardSize) : placementCorner;
-      const placed = mapPartialStonesToFullBoard(stones, boardSize, targetSize, corner);
-      if (placed.length === 0) return;
-      const fullStones = expandPlacedStonesToGrid(placed, targetSize);
-      const region = regionFromPlacedStones(placed, targetSize, 1);
-      const sgf = buildPhotoBoardSetupSgf({
-        boardSize: targetSize,
-        stones: fullStones,
-        // 局部死活匯入預設貼目 0；引擎另以 overrideKomi 鎖定
-        komi: 0,
-        nextPlayer,
-        sourceName: photoName || undefined,
-      });
-      void onImportSgf(sgf, {
-        analyze,
-        localSolve: region
-          ? { region, autoFrame: true }
-          : undefined,
-      });
-      return;
-    }
-
     if (komi === null) return;
     const sgf = buildPhotoBoardSetupSgf({
       boardSize,
@@ -1129,14 +903,6 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
   const addToCurrent = () => {
     if (!onAddSetupStones || !canAddToCurrent) return;
-    if (scanMode === 'partial') {
-      const targetSize = PARTIAL_TARGET_FULL_SIZE;
-      const corner = autoGuessCorner ? guessCornerFromPartialStones(stones, boardSize) : placementCorner;
-      const placed = mapPartialStonesToFullBoard(stones, boardSize, targetSize, corner);
-      if (placed.length === 0) return;
-      void onAddSetupStones(placed, targetSize);
-      return;
-    }
     const setup = stones.flatMap((stone, index) => {
       if (!stone) return [];
       return [{ x: index % boardSize, y: Math.floor(index / boardSize), player: stone as Player }];
@@ -1182,92 +948,19 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
       </header>
 
       <div className="flex flex-wrap items-center gap-3 border-b border-[var(--ui-border)] px-4 py-2">
-        <div className="flex items-center gap-1" role="group" aria-label={t('辨識模式', 'Scan mode')} data-photo-board-scan-mode="true">
-          <button
-            type="button"
-            className={`min-h-10 rounded-md px-3 text-sm ${scanMode === 'full' ? 'bg-[var(--ui-accent)] text-[var(--ui-accent-contrast)]' : 'border border-[var(--ui-border)]'}`}
-            aria-pressed={scanMode === 'full'}
-            onClick={() => {
-              if (scanMode === 'full') return;
-              cancelAutoTrace();
-              setHasMokuCache(false);
-              clearMokuInferenceCache();
-              setSizeSuggestion(null);
-              autoRecognizedKeyRef.current = null;
-              setScanMode('full');
-              if (!BOARD_SIZES.includes(boardSize) || boardSize < 9) updateBoardSize(19, 'manual');
-              // scanMode effect 會依新 key 重跑辨識
-            }}
-          >
-            {t('完整棋盤', 'Full board')}
-          </button>
-          <button
-            type="button"
-            className={`min-h-10 rounded-md px-3 text-sm ${scanMode === 'partial' ? 'bg-[var(--ui-accent)] text-[var(--ui-accent-contrast)]' : 'border border-[var(--ui-border)]'}`}
-            aria-pressed={scanMode === 'partial'}
-            data-photo-board-partial-mode="true"
-            onClick={() => {
-              if (scanMode === 'partial') return;
-              cancelAutoTrace();
-              setHasMokuCache(false);
-              clearMokuInferenceCache();
-              setSizeSuggestion(null);
-              autoRecognizedKeyRef.current = null;
-              sizeSourceRef.current = 'auto';
-              setScanMode('partial');
-              if (!PARTIAL_SCAN_SIZES.includes(boardSize)) updateBoardSize(9, 'auto');
-              // 不沿用全盤 Moku 快取估格；改由局部幾何重跑
-            }}
-          >
-            {t('局部題圖', 'Partial problem')}
-          </button>
-        </div>
         <label className="flex items-center gap-2 text-sm">
-          <span className="text-[var(--ui-text-muted)]">
-            {scanMode === 'partial' ? t('題圖格數', 'Problem grid') : t('棋盤大小', 'Board size')}
-          </span>
+          <span className="text-[var(--ui-text-muted)]">{t('棋盤大小', 'Board size')}</span>
           <select
             className="ui-input min-h-10 rounded-md px-2"
             value={boardSize}
             onChange={(event) => updateBoardSize(Number(event.target.value) as BoardSize, 'manual')}
             data-photo-board-size="true"
           >
-            {(scanMode === 'partial' ? PARTIAL_SCAN_SIZES : BOARD_SIZES).map((size) => (
+            {BOARD_SIZES.map((size) => (
               <option key={size} value={size}>{`${size}x${size}`}</option>
             ))}
           </select>
         </label>
-        {scanMode === 'full' ? (
-          <label
-            className="flex min-h-10 items-center gap-2 text-sm"
-            title={
-              openCvDeviceWarning
-                ? t('此裝置上 OpenCV 可能較慢或卡住，可隨時按取消辨識', 'OpenCV may be slow or hang on this device; cancel anytime')
-                : t('斜拍加強；預設關閉以保持穩定', 'Boost for tilted photos; off by default for stability')
-            }
-            data-photo-board-opencv-toggle="true"
-          >
-            <input
-              type="checkbox"
-              className="h-4 w-4"
-              checked={enableOpenCv}
-              disabled={isAutoTracing}
-              onChange={(event) => {
-                const next = event.target.checked;
-                setEnableOpenCv(next);
-                setScannerEnableOpenCv(next);
-              }}
-            />
-            <span>
-              {t('OpenCV 加強', 'OpenCV boost')}
-              <span className="text-[var(--ui-text-muted)]">
-                {openCvDeviceWarning
-                  ? t('（背景執行／可強制取消）', ' (background / force-cancel)')
-                  : t('（背景執行）', ' (background)')}
-              </span>
-            </span>
-          </label>
-        ) : null}
         {sizeSuggestion && !sizeSuggestion.applied ? (
           <div
             className="flex items-center gap-2 text-sm"
@@ -1286,85 +979,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             </button>
           </div>
         ) : null}
-        {scanMode === 'partial' ? (
-          <>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={autoGuessCorner}
-                onChange={(event) => setAutoGuessCorner(event.target.checked)}
-                data-photo-board-auto-corner="true"
-              />
-              <span>{t('自動判斷角落', 'Auto-detect corner')}</span>
-            </label>
-            {!autoGuessCorner ? (
-              <label className="flex items-center gap-2 text-sm">
-                <span className="text-[var(--ui-text-muted)]">
-                  {t('貼到 19 路', 'Place on 19×19')}
-                </span>
-                <select
-                  className="ui-input min-h-10 rounded-md px-2"
-                  value={placementCorner}
-                  onChange={(event) => {
-                    const next = event.target.value as BoardCornerPlacement;
-                    setPlacementCorner(next);
-                    setGuideCorner(PLACEMENT_TO_PARTIAL_CORNER[next]);
-                  }}
-                  data-photo-board-placement-corner="true"
-                >
-                  {BOARD_CORNER_PLACEMENTS.map((corner) => (
-                    <option key={corner} value={corner}>
-                      {corner === 'top-left'
-                        ? t('左上', 'Top-left')
-                        : corner === 'top-right'
-                          ? t('右上', 'Top-right')
-                          : corner === 'bottom-left'
-                            ? t('左下', 'Bottom-left')
-                            : t('右下', 'Bottom-right')}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-[var(--ui-text-muted)]">{t('取景引導', 'Camera guide')}</span>
-              <select
-                className="ui-input min-h-10 rounded-md px-2"
-                value={guideCorner}
-                onChange={(event) => {
-                  const next = event.target.value as PartialScanCorner;
-                  setGuideCorner(next);
-                  if (next !== 'center') setPlacementCorner(partialCornerToPlacement(next));
-                }}
-                data-photo-board-guide-corner="true"
-              >
-                <option value="TL">{t('左上', 'Top-left')}</option>
-                <option value="TR">{t('右上', 'Top-right')}</option>
-                <option value="BL">{t('左下', 'Bottom-left')}</option>
-                <option value="BR">{t('右下', 'Bottom-right')}</option>
-                <option value="center">{t('中央', 'Center')}</option>
-              </select>
-            </label>
-          </>
-        ) : null}
-        {scanMode === 'full' ? (
-          <label className="flex items-center gap-2 text-sm">
-            <span className="text-[var(--ui-text-muted)]">{t('貼目', 'Komi')}</span>
-            <input
-              className="ui-input min-h-10 w-20 rounded-md px-2"
-              value={komiText}
-              onChange={(event) => setKomiText(event.target.value)}
-              inputMode="decimal"
-            />
-          </label>
-        ) : (
-          <p className="text-xs text-[var(--ui-text-muted)]" data-photo-board-partial-komi="true">
-            {t(
-              '局部題匯入 19 路、貼目 0',
-              'Partial import → 19×19, komi 0',
-            )}
-          </p>
-        )}
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-[var(--ui-text-muted)]">{t('貼目', 'Komi')}</span>
+          <input
+            className="ui-input min-h-10 w-20 rounded-md px-2"
+            value={komiText}
+            onChange={(event) => setKomiText(event.target.value)}
+            inputMode="decimal"
+          />
+        </label>
         <div className="flex items-center gap-1" role="group" aria-label={t('下一手顏色', 'Next player color')}>
           <button
             type="button"
@@ -1688,9 +1311,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           data-photo-board-import="true"
           data-photo-board-import-mode="analyze"
         >
-          {scanMode === 'partial'
-            ? t('匯入 19 路並解題', 'Import to 19×19 & solve')
-            : t('匯入為 SGF', 'Import as SGF')}
+          {t('匯入為 SGF', 'Import as SGF')}
         </button>
       </footer>
 

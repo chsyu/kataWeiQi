@@ -91,7 +91,7 @@ describe('PhotoBoardModal', () => {
 
   it('exposes kayago-style two-step calibration labels in source', () => {
     const source = readFileSync('src/components/PhotoBoardModal.tsx', 'utf8');
-    expect(source).toContain("t('對齊角點', 'Align corners')");
+    expect(source).toContain("t('對齊角點（進階）', 'Align corners (advanced)')");
     expect(source).toContain("t('校準棋子', 'Calibrate stones')");
     expect(source).toContain("t('匯入為 SGF', 'Import as SGF')");
     expect(source).toContain("t('添加到棋盤', 'Add to board')");
@@ -154,9 +154,8 @@ describe('PhotoBoardModal', () => {
     expect(layout).toContain('useGameStore.getState().toggleAnalysisMode();');
   });
 
-  it('offers a partial-problem scan mode that maps onto 19x19 and local-solves', () => {
+  it('is full-board only: no partial-mode or OpenCV toggle in the scan UI', () => {
     const source = readFileSync('src/components/PhotoBoardModal.tsx', 'utf8');
-    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
     const html = renderToStaticMarkup(
       <PhotoBoardModal
         onClose={() => undefined}
@@ -166,21 +165,21 @@ describe('PhotoBoardModal', () => {
       />,
     );
 
-    expect(html).toContain('data-photo-board-scan-mode="true"');
-    expect(html).toContain('data-photo-board-partial-mode="true"');
-    expect(html).toContain('完整棋盤');
-    expect(html).toContain('局部題圖');
-    expect(source).toContain('mapPartialStonesToFullBoard');
-    expect(source).toContain('PARTIAL_TARGET_FULL_SIZE');
-    expect(source).toContain("localSolve: region");
-    expect(source).toContain('autoFrame: true');
-    expect(source).toContain("t('匯入 19 路並解題', 'Import to 19×19 & solve')");
+    expect(html).not.toContain('data-photo-board-partial-mode="true"');
+    expect(html).not.toContain('data-photo-board-scan-mode="true"');
+    expect(html).not.toContain('data-photo-board-opencv-toggle="true"');
+    expect(html).not.toContain('局部題圖');
+    expect(html).not.toContain('OpenCV');
+    expect(source).not.toContain('recognizeTsumegoFromImageUrl');
+    expect(source).not.toContain('setScannerEnableOpenCv');
+    expect(source).toContain("kind: 'full'");
+    expect(source).toContain("t('匯入為 SGF', 'Import as SGF')");
+    // Layout 仍保留 localSolve 接線，供日後重啟局部功能（見 docs/PARTIAL_SCAN_DEFERRED.md）
+    const layout = readFileSync('src/components/Layout.tsx', 'utf8');
     expect(layout).toContain('localSolve?.autoFrame');
-    expect(layout).toContain('frameAsTsumego');
-    expect(layout).toContain('setRegionOfInterest(localSolve.region)');
   });
 
-  it('auto-estimates partial grid size with apply chip and keeps manual size select', () => {
+  it('keeps size suggestion chip and re-estimate corners for full-board scans', () => {
     const source = readFileSync('src/components/PhotoBoardModal.tsx', 'utf8');
     const html = renderToStaticMarkup(
       <PhotoBoardModal
@@ -191,13 +190,11 @@ describe('PhotoBoardModal', () => {
       />,
     );
 
-    expect(source).toContain('estimatePartialBoardSize');
     expect(source).toContain('data-photo-board-size-suggestion');
     expect(source).toContain('data-photo-board-apply-size');
     expect(source).toContain('data-photo-board-reestimate-corners');
     expect(source).toContain("t('套用', 'Apply')");
     expect(source).toContain("t('重新估角', 'Re-estimate corners')");
-    expect(source).toContain('已自動套用題圖格數');
     expect(source).toContain('推測為');
     expect(source).toContain("updateBoardSize(Number(event.target.value) as BoardSize, 'manual')");
     expect(source).toContain("sizeSourceRef.current = source");
