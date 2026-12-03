@@ -1,7 +1,6 @@
 /**
  * 無 OpenCV 的完整盤 Canvas 網格擬合（手機預設路徑）。
- * 1) 先找子推格距／角點  2) 鎖定後對所有交叉點做亮度判子（補齊 CCL 漏子）
- * 角點永遠是軸對齊矩形，絕不用 Moku 透視四角。
+ * 先找子推格距 → 推斷 9／13／19 → 鎖定角點後全交叉點亮度判子。
  */
 
 import { findBoardRoi, cornersFromBoardRoi, type BoardRoi } from './boardRoi';
@@ -12,16 +11,22 @@ import {
   estimatePitchFromCenters,
   fitEvenSpacedAxis,
 } from './gridFit';
+import {
+  inferBoardSizeFromPitch,
+  inferBoardSizeFromStoneSpan,
+  type StandardFullBoardSize,
+} from './inferBoardSize';
 import { loadImageDataFromUrl } from './imageData';
 import type { BoardVisionResult } from './types';
 import type { PhotoBoardStone } from '../../utils/photoBoard';
 import type { CornerFractions } from '../../utils/photoBoardCorners';
 
-/** 辨識階段（供 UI 狀態文案） */
 export type CanvasFullBoardStage = 'stones' | 'roi' | 'done' | 'empty';
 
 export type CanvasFullBoardResult = BoardVisionResult & {
   stage: CanvasFullBoardStage;
+  /** 由幾何推斷的標準路數（可能與傳入 boardSize 不同） */
+  inferredBoardSize?: StandardFullBoardSize;
 };
 
 function refineRoiWithStonePitch(
@@ -79,50 +84,76 @@ function roiFromCorners(
   };
 }
 
-/** CCL 找到的子與亮度採樣合併：兩者有共識或單方高對比時保留。 */
 function mergeStoneMaps(
   primary: readonly PhotoBoardStone[],
   secondary: readonly PhotoBoardStone[],
 ): PhotoBoardStone[] {
   const n = Math.min(primary.length, secondary.length);
-  const out: PhotoBoardStone[] = Array.from({ length: primary.length }, () => null);
+  const out: PhotoBoardStone[] = Array.from({ length: Math.max(primary.length, secondary.length) }, () => null);
   for (let i = 0; i < n; i++) {
     const a = primary[i] ?? null;
     const b = secondary[i] ?? null;
-    if (a && b) {
-      out[i] = a === b ? a : a; // 衝突時信 CCL（圓形偵測）
-    } else {
-      out[i] = a ?? b;
-    }
+    if (a && b) out[i] = a;
+    else out[i] = a ?? b;
   }
-  for (let i = n; i < primary.length; i++) out[i] = primary[i] ?? null;
   return out;
 }
 
-/**
- * 完整盤 Canvas 辨識：先找子定格，再對全交叉點亮度判子補漏。
- */
+function resolveSize(
+  requested: number,
+  roi: BoardRoi | null,
+  blobs: Array<{ x: number; y: number }>,
+): StandardFullBoardSize {
+  const fallback = (requested === 9 || requested === 13 || requested === 19 ? requested : 19) as StandardFullBoardSize;
+  if (!(blobs.length >= 2) || !roi) return fallback;
+
+  const minPitch = Math.max(4, Math.min(roi.x1 - roi.x0, roi.y1 - roi.y0) / 40);
+  const pitchX = estimatePitchFromCenters(blobs.map((b) => b.x), { minPitch });
+  const pitchY = estimatePitchFromCenters(blobs.map((b) => b.y), { minPitch });
+  if (!pitchX || !pitchY) return fallback;
+
+  // 優先：ROI 邊長 ÷ 格距 → 路數（9x9 拍成預設 19 時可糾正）
+  const fromPitch = inferBoardSizeFromPitch(
+    roi.x1 - roi.x0,
+    roi.y1 - roi.y0,
+    pitchX,
+    pitchY,
+  );
+  if (fromPitch) return fromPitch;
+
+  const minX = Math.min(...blobs.map((b) => b.x));
+  const minY = Math.min(...blobs.map((b) => b.y));
+  const spanX = Math.max(...blobs.map((b) => Math.round((b.x - minX) / pitchX)));
+  const spanY = Math.max(...blobs.map((b) => Math.round((b.y - minY) / pitchY)));
+  if (spanX >= 6 || spanY >= 6) {
+    return inferBoardSizeFromStoneSpan(spanX, spanY);
+  }
+  return fallback;
+}
+
 export function recognizeCanvasFullBoardFromImageData(
   image: ImageData,
   boardSize: number,
 ): CanvasFullBoardResult {
-  const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
+  const emptySize = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as StandardFullBoardSize;
   const empty = (): CanvasFullBoardResult => ({
-    boardSize: size,
-    stones: Array.from({ length: size * size }, () => null),
+    boardSize: emptySize,
+    stones: Array.from({ length: emptySize * emptySize }, () => null),
     confidence: 0,
     method: 'tsumego-geometry',
     corners: null,
     stage: 'empty',
+    inferredBoardSize: emptySize,
   });
 
   const roi = findBoardRoi(image);
   const blobs = findStoneBlobs(image, roi);
+  const size = resolveSize(boardSize, roi, blobs);
 
-  // A) 先找子再推格 → 鎖定角點後，再對全盤交叉點亮度採樣補齊漏子
+  // A) 先找子再推格 → 用推斷路數定格，再亮度補子
   if (blobs.length >= 2) {
     const fromStones = buildPartialBoardFromStonePoints(
-      blobs.map((b) => ({ x: b.x, y: b.y, color: b.color })),
+      blobs.map((b) => ({ x: b.x, y: b.y, color: b.color as 'black' | 'white' })),
       {
         imageWidth: image.width,
         imageHeight: image.height,
@@ -143,6 +174,7 @@ export function recognizeCanvasFullBoardFromImageData(
       const filled = merged.filter(Boolean).length;
       return {
         boardSize: size,
+        inferredBoardSize: size,
         stones: merged,
         corners: fromStones.corners,
         intersections: sampled.intersections ?? fromStones.intersections,
@@ -154,7 +186,6 @@ export function recognizeCanvasFullBoardFromImageData(
     }
   }
 
-  // B) 木紋 ROI 軸對齊採樣
   if (!roi) return empty();
 
   let lockedRoi = roi;
@@ -168,11 +199,10 @@ export function recognizeCanvasFullBoardFromImageData(
   }
 
   const sampled = sampleStonesOnRoiGrid(image, lockedRoi, size, 'center');
-  // 若有 CCL 子，合併進 ROI 採樣結果
   let stones = sampled.stones;
   if (blobs.length >= 2) {
     const fromBlobs = buildPartialBoardFromStonePoints(
-      blobs.map((b) => ({ x: b.x, y: b.y, color: b.color })),
+      blobs.map((b) => ({ x: b.x, y: b.y, color: b.color as 'black' | 'white' })),
       {
         imageWidth: image.width,
         imageHeight: image.height,
@@ -187,12 +217,11 @@ export function recognizeCanvasFullBoardFromImageData(
   }
 
   const filled = stones.filter(Boolean).length;
-  const corners = cornersFromBoardRoi(lockedRoi, image.width, image.height);
-
   return {
     boardSize: size,
+    inferredBoardSize: size,
     stones,
-    corners,
+    corners: cornersFromBoardRoi(lockedRoi, image.width, image.height),
     intersections: sampled.intersections,
     method: 'tsumego-geometry',
     stage: 'roi',

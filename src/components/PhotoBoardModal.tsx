@@ -51,9 +51,10 @@ import {
 } from '../utils/partialBoardPlacement';
 import { PARTIAL_SCAN_SIZES } from '../utils/estimatePartialBoardSize';
 import {
+  cancelFullBoardOpenCvWorker,
   loadScannerPrefs,
   recognizeCanvasFullBoardFromImageUrl,
-  recognizeFullBoardFromImageUrl,
+  recognizeFullBoardFromImageUrlInWorker,
   recognizeTsumegoFromImageUrl,
   resetOpenCvLoadState,
   setScannerEnableOpenCv,
@@ -261,6 +262,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
     setIsAutoTracing(false);
     setMokuDownloadPercent(null);
     suppressRemapRef.current = false;
+    cancelFullBoardOpenCvWorker();
     resetOpenCvLoadState();
     if (status) setAutoTraceStatus(status);
   }, []);
@@ -488,25 +490,39 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             return;
           }
 
-          // —— 完整棋盤：先找子／ROI（手機預設）；OpenCV 僅在開關開啟時 ——
-          const size = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
+          // —— 完整棋盤：先找子／ROI（手機預設）；OpenCV 僅在開關開啟且跑 Worker ——
+          const requestedSize = (boardSize === 9 || boardSize === 13 || boardSize === 19 ? boardSize : 19) as 9 | 13 | 19;
           setAutoTraceStatus(t('尋找棋子並推算格線…', 'Finding stones and inferring grid...'));
 
           const canvas = await withTimeout(
-            recognizeCanvasFullBoardFromImageUrl(targetUrl, size),
+            recognizeCanvasFullBoardFromImageUrl(targetUrl, requestedSize),
             CANVAS_FULL_TIMEOUT_MS,
             'Canvas 網格擬合逾時',
           );
           if (isStale()) return;
+
+          const applyInferredSize = (inferred: number) => {
+            if (inferred === boardSize) return;
+            if (sizeSourceRef.current !== 'manual') {
+              setBoardSize(inferred as BoardSize);
+              setSizeSuggestion({ size: inferred as BoardSize, applied: true });
+            } else if (inferred !== boardSize) {
+              setSizeSuggestion({ size: inferred as BoardSize, applied: false });
+            }
+          };
+
           const canvasFilled = canvas.stones.filter(Boolean).length;
+          const canvasSize = (canvas.inferredBoardSize ?? canvas.boardSize) as 9 | 13 | 19;
           const canvasOk =
             canvas.corners
             && areCornersUsable(canvas.corners)
             && canvasFilled >= 2
-            && canvas.confidence >= 0.35;
+            && canvas.confidence >= 0.35
+            && canvas.stones.length === canvasSize * canvasSize;
 
           if (canvasOk && canvas.corners) {
             setHasMokuCache(false);
+            applyInferredSize(canvasSize);
             setCornerFractions(canvas.corners);
             setStones(canvas.stones);
             setStep('stones');
@@ -515,34 +531,41 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
               : t('ROI 定格', 'ROI lock');
             setAutoTraceStatus(
               t(
-                `已用${via}定格（${canvasFilled} 子）。過慢可按取消；偏差請拖「對齊角點」。`,
-                `Locked via ${via} (${canvasFilled} stones). Cancel if slow; drag Align corners if off.`,
+                `已用${via}定格為 ${canvasSize}×${canvasSize}（${canvasFilled} 子）。偏差請拖「對齊角點」。`,
+                `Locked via ${via} as ${canvasSize}×${canvasSize} (${canvasFilled} stones). Drag Align corners if off.`,
               ),
             );
             return;
           }
 
-          if (enableOpenCvRef.current) { // shouldAttemptOpenCv：僅看使用者開關
+          const openCvSize = canvas.inferredBoardSize && canvas.confidence >= 0.2
+            ? canvas.inferredBoardSize
+            : requestedSize;
+
+          if (enableOpenCvRef.current) {
             if (openCvDeviceWarning) {
               setAutoTraceStatus(
                 t(
-                  'OpenCV 網格擬合中（此裝置可能較慢，可隨時取消）…',
-                  'OpenCV grid fitting (may be slow on this device; cancel anytime)...',
+                  'OpenCV 網格擬合中（背景執行，可按取消辨識立刻停止）…',
+                  'OpenCV grid fitting in background — tap Cancel detect to stop immediately...',
                 ),
               );
             } else {
-              setAutoTraceStatus(t('OpenCV 網格擬合中（可取消）…', 'OpenCV grid fitting (cancellable)...'));
-            }
-            try {
-              const vision = await withTimeout(
-                recognizeFullBoardFromImageUrl(targetUrl, {
-                  boardSize: size,
-                  maxSide: 800,
-                  loadTimeoutMs: OPENCV_TIMEOUT_MS,
-                }),
-                OPENCV_TIMEOUT_MS,
-                'OpenCV 網格擬合逾時',
+              setAutoTraceStatus(
+                t('OpenCV 網格擬合中（可取消）…', 'OpenCV grid fitting (cancellable)...'),
               );
+            }
+            // 讓狀態文案先上屏，再啟動 Worker
+            await new Promise<void>((resolve) => {
+              self.setTimeout(() => resolve(), 40);
+            });
+            if (isStale()) return;
+            try {
+              const vision = await recognizeFullBoardFromImageUrlInWorker(targetUrl, {
+                boardSize: openCvSize,
+                maxSide: 720,
+                loadTimeoutMs: OPENCV_TIMEOUT_MS,
+              });
               if (isStale()) return;
               if (
                 vision.confidence >= OPENCV_MIN_CONFIDENCE
@@ -551,13 +574,14 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
                 && areCornersUsable(vision.corners)
               ) {
                 setHasMokuCache(false);
+                applyInferredSize(openCvSize);
                 setCornerFractions(vision.corners);
                 setStones(vision.stones);
                 setStep('stones');
                 setAutoTraceStatus(
                   t(
-                    `OpenCV 網格擬合完成（信心 ${Math.round(vision.confidence * 100)}%）。`,
-                    `OpenCV grid fit done (${Math.round(vision.confidence * 100)}% confidence).`,
+                    `OpenCV 網格擬合完成（${openCvSize}×${openCvSize}，信心 ${Math.round(vision.confidence * 100)}%）。`,
+                    `OpenCV grid fit done (${openCvSize}×${openCvSize}, ${Math.round(vision.confidence * 100)}% confidence).`,
                   ),
                 );
                 return;
@@ -565,9 +589,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             } catch (cvError) {
               if (isStale()) return;
               console.warn('OpenCV full-board vision failed', cvError);
-              resetOpenCvLoadState();
+              cancelFullBoardOpenCvWorker();
+              const msg = cvError instanceof Error ? cvError.message : String(cvError);
               setAutoTraceStatus(
-                t('OpenCV 失敗或逾時，改為手動對齊…', 'OpenCV failed or timed out; switch to manual corners...'),
+                t(
+                  `OpenCV 失敗或已取消（${msg}），改為手動對齊…`,
+                  `OpenCV failed or cancelled (${msg}); switch to manual corners...`,
+                ),
               );
             }
           }
@@ -575,8 +603,13 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
           // Canvas 有角點但信心／子數不足：仍鎖角點供手動補子
           if (canvas.corners && areCornersUsable(canvas.corners)) {
             setHasMokuCache(false);
+            applyInferredSize(canvasSize);
             setCornerFractions(canvas.corners);
-            setStones(canvas.stones.some(Boolean) ? canvas.stones : makeEmptyStones(size));
+            setStones(
+              canvas.stones.length === canvasSize * canvasSize && canvas.stones.some(Boolean)
+                ? canvas.stones
+                : makeEmptyStones(canvasSize),
+            );
             setStep('stones');
             setAutoTraceStatus(
               t(
@@ -593,7 +626,7 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
 
           setHasMokuCache(false);
           ensureManualCorners();
-          setStones(makeEmptyStones(size));
+          setStones(makeEmptyStones(requestedSize));
           setStep('corners');
           setAutoTraceStatus(
             t(
@@ -999,15 +1032,15 @@ export const PhotoBoardModal: React.FC<PhotoBoardModalProps> = ({
             />
             <span>
               {t('OpenCV 加強', 'OpenCV boost')}
-              {openCvDeviceWarning ? (
-                <span className="text-[var(--ui-text-muted)]">
-                  {t('（較慢可取消）', ' (slow, cancellable)')}
-                </span>
-              ) : null}
+              <span className="text-[var(--ui-text-muted)]">
+                {openCvDeviceWarning
+                  ? t('（背景執行／可強制取消）', ' (background / force-cancel)')
+                  : t('（背景執行）', ' (background)')}
+              </span>
             </span>
           </label>
         ) : null}
-        {scanMode === 'partial' && sizeSuggestion && !sizeSuggestion.applied ? (
+        {sizeSuggestion && !sizeSuggestion.applied ? (
           <div
             className="flex items-center gap-2 text-sm"
             data-photo-board-size-suggestion="true"

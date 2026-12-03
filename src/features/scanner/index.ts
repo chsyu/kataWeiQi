@@ -22,6 +22,16 @@ export {
 } from './tsumegoVision';
 export { recognizeFullBoardFromImageData, recognizeFullBoardFromImageUrl } from './fullBoardVision';
 export {
+  cancelFullBoardOpenCvWorker,
+  recognizeFullBoardFromImageUrlInWorker,
+} from './fullBoardVisionWorkerClient';
+export {
+  inferBoardSizeFromPitch,
+  inferBoardSizeFromStoneSpan,
+  snapToStandardBoardSize,
+  type StandardFullBoardSize,
+} from './inferBoardSize';
+export {
   recognizeAxisAlignedBoardFromImageData,
   recognizeAxisAlignedBoardFromImageUrl,
 } from './axisAlignedBoard';
