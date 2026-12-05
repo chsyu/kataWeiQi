@@ -10,10 +10,20 @@ import { lineViolatesSuperko } from './treeSuperko';
  * 【不變式】停留探針 ∩ 候選著手 PV 必須並存——禁止修一邊拆另一邊
  * ========================================================================
  *
+ * 真正會讓「兩邊一起死」的根因（2026-12，勿再誤判成圖層）：
+ * - requestHoverProbe 走引擎 analysisGroup:'background'
+ * - analyzeAbort：任何新的 interactive 會 interactiveToken++，所有 background 的
+ *   shouldAbort() 變 true → 探針被取消 → hoverProbe=null
+ * - 持續加深／ifIdle runAnalysis 若在探針 running 時立刻重開 interactive，
+ *   等於反殺剛讓路的探針；冷門 2 秒探測與候選短 PV 補算一起掛掉
+ * - 因此：hoverProbe.status==='running' 時必須暫停 continuous／拒絕 ifIdle 分析
+ *   （見 shouldDeferIdleAnalysisForHoverProbe）
+ *
  * 歷史迴圈（勿重蹈）：
  * - 把選點 hints 提到 PV 之上 → 候選色圈在，但「後續變化圖」被蓋住
  * - 為了讓探針分數醒目而讓探針搶走 activeHoverMove → 候選 hover 的 PV 消失
  * - 為了候選 PV 穩定而停掉／重設探針 timer → 冷門點 2 秒探針又死掉
+ * - 只做 queue preempt、卻不暫停 continuous → interactiveToken 反殺 background 探針
  *
  * 正確分工（改附近程式前必讀）：
  *
@@ -31,12 +41,14 @@ import { lineViolatesSuperko } from './treeSuperko';
  *    - Ghost 探針分數：僅 `activeHoverProbe` 時升到 22，讓單一點分數可讀
  *    ※ 禁止把 hints 提到 21 去「拯救色圈」——那是 e5e1794→7f8e0e5 已證實會藏 PV
  *
- * 4) 分析佇列：
+ * 4) 分析佇列／持續分析：
  *    - 進行中的 hover-probe 不可被 continuous interactive preempt 取消
  *    - 新的 hover-probe 可讓 interactive 讓路（否則短 PV 補算永遠卡在「只顯示 1」）
+ *    - 探針 running 期間 continuous／ifIdle 不得重開 interactive（interactiveToken 根因）
  *
  * 相關檔：Layout.tsx（合併優先權）、GoBoard.tsx（dwell／z-index）、
- * analysisQueue.ts（preempt 保護）、gameStore.requestHoverProbe。
+ * analysisQueue.ts（preempt 保護）、gameStore（continuous／runAnalysis 守衛）、
+ * engine/katago/analyzeAbort.ts（background 對 interactive 讓路語意）。
  * ========================================================================
  */
 
@@ -53,6 +65,16 @@ export const HOVER_PROBE_MAX_TIME_MS = 1500;
 export const HOVER_PROBE_MIN_USEFUL_PV = 2;
 
 export type HoverProbeStatus = 'running' | 'ready' | 'error';
+
+/**
+ * 探針正在離樹搜索時，ifIdle／持續加深不可再開 interactive。
+ * 否則 worker interactiveToken++ 會 abort 所有 background（含本探針）。
+ */
+export function shouldDeferIdleAnalysisForHoverProbe(
+  probe: Pick<HoverProbeState, 'status'> | null | undefined
+): boolean {
+  return probe?.status === 'running';
+}
 
 /** 根節點候選常因淺搜只有 1 手 PV；這種資料不夠畫變化圖。 */
 export function candidatePvNeedsExpansion(move: Pick<CandidateMove, 'pv'> | null | undefined): boolean {

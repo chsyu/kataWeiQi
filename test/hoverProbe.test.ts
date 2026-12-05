@@ -4,6 +4,7 @@ import {
   findHoverProbeCandidate,
   formatHoverProbeLabel,
   preferRicherCandidatePv,
+  shouldDeferIdleAnalysisForHoverProbe,
   synthesizeHoverProbeMove,
 } from '../src/utils/hoverProbe';
 import type { CandidateMove } from '../src/types';
@@ -98,5 +99,13 @@ describe('hoverProbe', () => {
     const candidate = sampleMove({ x: 3, y: 3, pv: ['D16', 'Q4', 'D4'] });
     const probeOther = sampleMove({ x: 15, y: 3, pv: ['Q16', 'D16'] });
     expect(preferRicherCandidatePv(candidate, probeOther)).toEqual(candidate);
+  });
+
+  it('defers idle/continuous interactive only while the hover probe is running', () => {
+    // interactiveToken++ 會 abort background；running 期間必須擋 ifIdle 分析。
+    expect(shouldDeferIdleAnalysisForHoverProbe(null)).toBe(false);
+    expect(shouldDeferIdleAnalysisForHoverProbe({ status: 'ready' })).toBe(false);
+    expect(shouldDeferIdleAnalysisForHoverProbe({ status: 'error' })).toBe(false);
+    expect(shouldDeferIdleAnalysisForHoverProbe({ status: 'running' })).toBe(true);
   });
 });

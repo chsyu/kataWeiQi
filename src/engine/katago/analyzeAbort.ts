@@ -8,6 +8,10 @@ export type AnalysisGroup = 'interactive' | 'background';
  * interactive one, because interactive is the person waiting at the screen
  * while background is the app reading ahead on its own.
  *
+ * Callers that put user-facing work in `background` (e.g. hover-probe) must
+ * not start a new interactive while that job runs — interactiveToken++ aborts
+ * every background search. See `shouldDeferIdleAnalysisForHoverProbe`.
+ *
  * The second half used to be a boolean computed once, when the handler started.
  * That made it true only for a request still sitting in the queue -- and the
  * request that actually holds the queue up is the one already searching, which

@@ -31,6 +31,7 @@ import {
   findHoverProbeCandidate,
   HOVER_PROBE_MAX_TIME_MS,
   HOVER_PROBE_VISITS,
+  shouldDeferIdleAnalysisForHoverProbe,
   simulateHoverProbeMove,
   synthesizeHoverProbeMove,
   type HoverProbeState,
@@ -2073,6 +2074,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
               if (!state.isContinuousAnalysis) return;
               if (!state.isAnalysisMode) return;
 
+              // 探針是 background；新 interactive 會 interactiveToken++ 把探針掐死。
+              // 探針 running 期間必須讓路，否則冷門探測／候選短 PV 補算永遠失敗。
+              if (shouldDeferIdleAnalysisForHoverProbe(state.hoverProbe)) {
+                  await sleep(100);
+                  continue;
+              }
+
               // Clamped, or the loop below never settles. `runAnalysis` caps
               // what it will actually request at ENGINE_MAX_VISITS, so a target
               // above that leaves `normalizedVisits < target` true forever and
@@ -2289,6 +2297,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
             maxChildren: Math.max(4, Math.min(state.settings.katagoMaxChildren, boardSize * boardSize)),
             reuseTree: false,
             ownershipMode: 'none',
+            // background：新 interactive 會 interactiveToken++ 中止本請求。
+            // 必須搭配 shouldDeferIdleAnalysisForHoverProbe（continuous／ifIdle 守衛）。
             analysisGroup: 'background',
             conservativePass: state.settings.katagoConservativePass,
             rootPolicyTemperature: state.settings.katagoRootPolicyTemperature,
@@ -4065,6 +4075,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
   runAnalysis: async (opts) => {
       const state = get();
       if (!state.isAnalysisMode && !opts?.allowWhenAnalysisOff) return;
+
+      // ifIdle（Layout 自動分析／持續加深）：探針 running 時不可開 interactive，
+      // 否則 worker interactiveToken++ 會 abort background hover-probe。
+      // 明確 force 且非 ifIdle 的使用者操作仍可進行。
+      if (opts?.ifIdle && shouldDeferIdleAnalysisForHoverProbe(state.hoverProbe)) {
+        return;
+      }
 
       // Check if current node already has analysis
       const desiredVisits = clampAnalysisVisits(opts?.visits ?? state.settings.katagoVisits);
