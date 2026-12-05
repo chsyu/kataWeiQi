@@ -104,10 +104,20 @@ export type AnalysisQueueEnqueueOptions<T> = {
 };
 
 /**
- * 短時使用者探測（停留探針／別處下）不可被持續加深的 interactive preempt 掐掉，
- * 否則分析分頁下 2 秒 hover 永遠出不來。也不與它們並行開第二個引擎。
+ * 短時使用者探測（停留探針／別處下）：
+ * - 一旦開始跑，不可被 continuous interactive preempt 掐掉（否則探針／短 PV 補算永遠失敗）
+ * - 也不與另一個受保護 job 並行開第二個引擎
+ *
+ * 與「候選 PV」「冷門點探針」並存契約見 `src/utils/hoverProbe.ts` 檔首不變式。
  */
 const PREEMPT_PROTECTED_GROUPS = new Set(['hover-probe', 'tenuki']);
+
+/**
+ * 即使數值 priority 較低，仍可請 interactive（持續加深）讓路的 group。
+ * 否則候選短 PV 補算會卡在佇列後面，棋盤變化圖只剩「1」。
+ * 不可讓路給 aiMove 等真正更高優先的工作。
+ */
+const INTERACTIVE_YIELDS_TO = new Set(['hover-probe', 'tenuki']);
 
 export class AnalysisQueue {
   private nextId = 1;
@@ -147,17 +157,7 @@ export class AnalysisQueue {
         reject,
       };
 
-      const hasHigherPriorityActive = Array.from(this.active).some(
-        (activeJob) => !activeJob.signal.aborted && activeJob.priority > job.priority
-      );
-      if (job.preempt && !hasHigherPriorityActive) {
-        this.cancelActiveAtOrBelow(job.priority, `Preempted by ${job.label}`);
-        // 受保護 job 仍在跑：改排隊，等它結束再 pump，避免雙引擎並行。
-        if (this.hasActivePreemptProtectedJob()) {
-          this.pending.push(job as AnalysisQueueJob<unknown>);
-          return;
-        }
-        this.start(job as AnalysisQueueJob<unknown>);
+      if (job.preempt && this.tryStartPreempting(job as AnalysisQueueJob<unknown>)) {
         return;
       }
 
@@ -284,6 +284,36 @@ export class AnalysisQueue {
     return Array.from(this.active).some(
       (job) => !job.signal.aborted && PREEMPT_PROTECTED_GROUPS.has(job.group)
     );
+  }
+
+  /**
+   * @returns true if the job was handled (started or queued behind a protected
+   * job); false if the caller should fall through to normal pending+pump.
+   */
+  private tryStartPreempting(job: AnalysisQueueJob<unknown>): boolean {
+    const activeBlockers = Array.from(this.active).filter(
+      (activeJob) => !activeJob.signal.aborted && activeJob.priority > job.priority
+    );
+    const onlyInteractiveBlockers =
+      activeBlockers.length > 0 && activeBlockers.every((activeJob) => activeJob.group === 'interactive');
+    const canAskInteractiveToYield = INTERACTIVE_YIELDS_TO.has(job.group) && onlyInteractiveBlockers;
+
+    if (activeBlockers.length > 0 && !canAskInteractiveToYield) {
+      return false;
+    }
+
+    if (canAskInteractiveToYield) {
+      this.cancelGroup('interactive', `Yielding to ${job.label}`);
+    }
+
+    this.cancelActiveAtOrBelow(job.priority, `Preempted by ${job.label}`);
+    // 受保護 job 仍在跑：改排隊，等它結束再 pump，避免雙引擎並行。
+    if (this.hasActivePreemptProtectedJob()) {
+      this.pending.push(job);
+      return true;
+    }
+    this.start(job);
+    return true;
   }
 
   private cancelActiveAtOrBelow(priority: number, reason: string): void {

@@ -180,6 +180,86 @@ describe('AnalysisQueue', () => {
     expect(events).toEqual(['tenuki-start', 'tenuki-finish', 'live-start']);
   });
 
+  it('lets hover-probe preempt interactive so short PV enrichment is not stuck behind deepening', async () => {
+    const queue = new AnalysisQueue();
+    const liveGate = deferred<string>();
+    const events: string[] = [];
+
+    const live = queue.enqueue({
+      id: 'live',
+      group: 'interactive',
+      priority: 100,
+      preempt: true,
+      run: async ({ signal }) => {
+        events.push('live-start');
+        const result = await liveGate.promise;
+        signal.throwIfAborted();
+        events.push('live-finish');
+        return result;
+      },
+    });
+
+    await flush();
+    expect(events).toEqual(['live-start']);
+
+    const probe = queue.enqueue({
+      id: 'hover-probe:enrich',
+      group: 'hover-probe',
+      priority: 40,
+      preempt: true,
+      run: async () => {
+        events.push('probe-start');
+        return 'probe';
+      },
+    });
+
+    await expect(probe).resolves.toBe('probe');
+    liveGate.resolve('live');
+    await expect(live).rejects.toSatisfy(isAnalysisQueueCanceledError);
+    expect(events).toEqual(['live-start', 'probe-start']);
+  });
+
+  it('does not let hover-probe preempt a higher-priority non-interactive job', async () => {
+    const queue = new AnalysisQueue();
+    const aiGate = deferred<string>();
+    const events: string[] = [];
+
+    const ai = queue.enqueue({
+      id: 'ai-move',
+      group: 'ai-move',
+      priority: 70,
+      run: async ({ signal }) => {
+        events.push('ai-start');
+        const result = await aiGate.promise;
+        signal.throwIfAborted();
+        events.push('ai-finish');
+        return result;
+      },
+    });
+
+    await flush();
+
+    const probe = queue.enqueue({
+      id: 'hover-probe:wait',
+      group: 'hover-probe',
+      priority: 40,
+      preempt: true,
+      run: async () => {
+        events.push('probe-start');
+        return 'probe';
+      },
+    });
+
+    await flush();
+    expect(events).toEqual(['ai-start']);
+    expect(queue.getSnapshot().pending.map((j) => j.group)).toEqual(['hover-probe']);
+
+    aiGate.resolve('ai');
+    await expect(ai).resolves.toBe('ai');
+    await expect(probe).resolves.toBe('probe');
+    expect(events).toEqual(['ai-start', 'ai-finish', 'probe-start']);
+  });
+
   it('rejects stale results when a newer job claims the same stale key', async () => {
     const queue = new AnalysisQueue();
     const gate = deferred<string>();

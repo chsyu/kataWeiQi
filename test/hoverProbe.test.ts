@@ -92,4 +92,11 @@ describe('hoverProbe', () => {
     expect(preferRicherCandidatePv(short, long)?.pv).toEqual(['C3', 'Q16', 'D4']);
     expect(preferRicherCandidatePv(long, short)?.pv).toEqual(['C3', 'Q16', 'D4']);
   });
+
+  it('keeps an explicit candidate hover when the probe is for a different point', () => {
+    // 不變式：候選優先於探針；不同座標不得被探針蓋掉後續變化。
+    const candidate = sampleMove({ x: 3, y: 3, pv: ['D16', 'Q4', 'D4'] });
+    const probeOther = sampleMove({ x: 15, y: 3, pv: ['Q16', 'D16'] });
+    expect(preferRicherCandidatePv(candidate, probeOther)).toEqual(candidate);
+  });
 });

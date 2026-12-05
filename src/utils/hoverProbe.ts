@@ -5,6 +5,41 @@ import type { KoRule } from './goRules';
 import { koReferenceBoard } from './positionHistory';
 import { lineViolatesSuperko } from './treeSuperko';
 
+/**
+ * ========================================================================
+ * 【不變式】停留探針 ∩ 候選著手 PV 必須並存——禁止修一邊拆另一邊
+ * ========================================================================
+ *
+ * 歷史迴圈（勿重蹈）：
+ * - 把選點 hints 提到 PV 之上 → 候選色圈在，但「後續變化圖」被蓋住
+ * - 為了讓探針分數醒目而讓探針搶走 activeHoverMove → 候選 hover 的 PV 消失
+ * - 為了候選 PV 穩定而停掉／重設探針 timer → 冷門點 2 秒探針又死掉
+ *
+ * 正確分工（改附近程式前必讀）：
+ *
+ * 1) Layout `activeHoverMove` 優先權（不可對調）：
+ *    候選列表 hover > 棋盤選點 hover > 停留探針
+ *    同座標才用 `preferRicherCandidatePv` 把探針補到的長 PV 合併進候選
+ *
+ * 2) GoBoard dwell 啟動條件：
+ *    只有「不在選點／熱力圖 map 內」的合法空點，停留 HOVER_PROBE_DWELL_MS 才探測
+ *    游標在選點上時禁止啟動探針；不同座標的舊探針要清掉，避免搶 PV
+ *
+ * 3) Canvas z-index（GoBoard，數字勿對調來「修」另一邊）：
+ *    - PV overlay = 20：變化圖編號必須壓過選點色圈，否則後續走法看起來「消失」
+ *    - 選點 hints = 16：色圈仍在，未被 PV 石頭蓋到的候選仍看得到
+ *    - Ghost 探針分數：僅 `activeHoverProbe` 時升到 22，讓單一點分數可讀
+ *    ※ 禁止把 hints 提到 21 去「拯救色圈」——那是 e5e1794→7f8e0e5 已證實會藏 PV
+ *
+ * 4) 分析佇列：
+ *    - 進行中的 hover-probe 不可被 continuous interactive preempt 取消
+ *    - 新的 hover-probe 可讓 interactive 讓路（否則短 PV 補算永遠卡在「只顯示 1」）
+ *
+ * 相關檔：Layout.tsx（合併優先權）、GoBoard.tsx（dwell／z-index）、
+ * analysisQueue.ts（preempt 保護）、gameStore.requestHoverProbe。
+ * ========================================================================
+ */
+
 /** 桌機棋盤空點停留多久後才觸發勝負／PV 探測。 */
 export const HOVER_PROBE_DWELL_MS = 2000;
 

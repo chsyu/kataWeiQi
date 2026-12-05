@@ -1877,8 +1877,9 @@ const ANALYSIS_QUEUE_PRIORITY = {
   // Asked for explicitly, so it should feel responsive -- but not at the cost
   // of stalling a move the AI owes the user in a live game.
   tenuki: 60,
-  // Desktop hover dwell: lower than interactive / AI / tenuki, but the queue
-  // protects an in-flight hover-probe from continuous-analysis preempt.
+  // Desktop hover dwell: lower than interactive numerically, but enqueue uses
+  // preempt + INTERACTIVE_YIELDS_TO so continuous deepening steps aside; once
+  // running, PREEMPT_PROTECTED_GROUPS stops the next interactive from killing it.
   hoverProbe: 40,
   selfplay: 55,
   fullGame: 20,
@@ -2259,6 +2260,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
         label: 'Hover probe',
         group: 'hover-probe',
         priority: ANALYSIS_QUEUE_PRIORITY.hoverProbe,
+        // 請持續加深的 interactive 讓路：否則候選短 PV 補算／冷門點探針會一直卡在「1」。
+        // 進行中的 hover-probe 仍受 queue 保護，不會被下一輪 interactive 掐掉。
+        // 契約見 hoverProbe.ts 檔首不變式。
+        preempt: true,
         staleKey: 'hover-probe',
         cacheKey: analysisCacheKey('hover-probe', positionKey, modelUrl, state.settings.katagoBackend, visits),
         run: (ctx) =>

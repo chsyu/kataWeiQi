@@ -996,6 +996,8 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   // Desktop empty-point dwell: after 2s on a legal empty intersection, ask the
   // store for score + PV (candidate reuse or off-tree probe). Available in both
   // play and analyze — one point, only after a deliberate hover. Touch never arms.
+  // 選點上禁止啟動（cursorIsAnalysisHint）：候選 PV 由 onHoverMove 負責，探針只補冷門點／短 PV。
+  // 完整並存契約見 hoverProbe.ts 檔首不變式——改 deps／清探針邏輯前必讀。
   useEffect(() => {
     if (hoverProbeTimerRef.current !== null) {
       window.clearTimeout(hoverProbeTimerRef.current);
@@ -3631,6 +3633,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
         )}
 
         {/* Ghost Stones */}
+        {/* Ghost：探針分數需壓過 PV「1」才看得清；僅探針就緒時升層，勿常態蓋住選點色圈。 */}
         <canvas
           ref={ghostCanvasRef}
           className="absolute pointer-events-none"
@@ -3639,7 +3642,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             top: 0,
             width: boardWidth,
             height: boardHeight,
-            zIndex: 5,
+            zIndex: activeHoverProbe ? 22 : 5,
           }}
         />
 
@@ -3752,7 +3755,10 @@ export const GoBoard: React.FC<GoBoardProps> = ({
             zIndex: 18,
           }}
         />
-        {/* PV Overlay (Hover) — 必須高於選點，否則變化圖編號子會被色圈蓋住 */}
+        {/*
+          PV overlay z=20 必須高於選點 hints z=16，否則候選／探針的後續變化圖會被色圈蓋住。
+          禁止把 hints 提到 21「拯救色圈」——那會讓後續走法再次消失（見 hoverProbe.ts 不變式）。
+        */}
         <canvas
           ref={pvCanvasRef}
           className="absolute pointer-events-none"
@@ -3804,7 +3810,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
           </div>
         )}
 
-        {/* Hints / Top Moves (E) */}
+        {/* 選點色圈 z=16：低於 PV(20)。未蓋到的候選仍可見；勿升到 PV 之上。 */}
         <canvas
           ref={hintsCanvasRef}
           className="absolute pointer-events-none"

@@ -496,12 +496,25 @@ export const Layout: React.FC = () => {
   const previewContextRef = useRef(previewContext);
   React.useLayoutEffect(() => { previewContextRef.current = previewContext; }, [previewContext]);
   const [hoveredSelection, setHoveredSelection] = useState<(Pick<CandidateMove, 'x' | 'y'> & { context: typeof previewContext }) | null>(null);
+  /**
+   * 棋盤選點 hover。與停留探針並存契約見 `hoverProbe.ts` 檔首不變式：
+   * 候選／選點必須立刻擁有 PV；不同座標的探針要讓路；同座標短 PV 才請探針補算。
+   */
   const setHoveredMove = useCallback((move: CandidateMove | null) => {
-    // 淺搜候選常只有 1 手 PV：立刻離樹補算後續，否則棋盤只會出現「1」。
-    if (move && move.x >= 0 && move.y >= 0 && candidatePvNeedsExpansion(move)) {
-      useGameStore.getState().requestHoverProbe(move.x, move.y);
-    } else if (move && useGameStore.getState().hoverProbe) {
-      useGameStore.getState().clearHoverProbe();
+    if (move && move.x >= 0 && move.y >= 0) {
+      const store = useGameStore.getState();
+      const probe = store.hoverProbe;
+      // 不同點的探針若還佔著，變化圖會畫錯手或蓋住候選後續。
+      if (probe && (probe.x !== move.x || probe.y !== move.y)) {
+        store.clearHoverProbe();
+      }
+      if (candidatePvNeedsExpansion(move)) {
+        // 淺搜常只有 1 手 PV：離樹補算後續，再經 preferRicherCandidatePv 合併。
+        store.requestHoverProbe(move.x, move.y);
+      } else if (store.hoverProbe) {
+        // 候選本身已有足夠長 PV：清探針，避免搶 activeHoverMove。
+        store.clearHoverProbe();
+      }
     }
     setHoveredSelection(previous => {
       if (!move) return previous?.context === previewContext ? null : previous;
@@ -516,11 +529,19 @@ export const Layout: React.FC = () => {
   }, []);
   // Candidate events belong to the position that rendered their control. An
   // event queued before navigation cannot revive a preview in the next one.
+  /** 右側候選列表 hover：優先權與 setHoveredMove 相同（見 hoverProbe.ts 不變式）。 */
   const setCandidateHoverMove = useCallback((move: CandidateMove | null) => {
-    if (move && move.x >= 0 && move.y >= 0 && candidatePvNeedsExpansion(move)) {
-      useGameStore.getState().requestHoverProbe(move.x, move.y);
-    } else if (move && useGameStore.getState().hoverProbe) {
-      useGameStore.getState().clearHoverProbe();
+    if (move && move.x >= 0 && move.y >= 0) {
+      const store = useGameStore.getState();
+      const probe = store.hoverProbe;
+      if (probe && (probe.x !== move.x || probe.y !== move.y)) {
+        store.clearHoverProbe();
+      }
+      if (candidatePvNeedsExpansion(move)) {
+        store.requestHoverProbe(move.x, move.y);
+      } else if (store.hoverProbe) {
+        store.clearHoverProbe();
+      }
     }
     setReportHoverSelection(previous => {
       if (!move) return previous?.context === previewContext ? null : previous;
@@ -1631,7 +1652,8 @@ export const Layout: React.FC = () => {
     hoverProbe?.nodeId === currentNode.id && hoverProbe.status === 'ready' && hoverProbe.move
       ? hoverProbe.move
       : null;
-  // 棋盤選點／右側候選列表優先；若探針為同座標補到更長 PV，合併進來畫後續變化。
+  // 優先權：列表 > 棋盤選點 > 探針；同座標才合併探針補算的長 PV。
+  // 禁止改成「探針優先」——那會讓候選後續變化再次消失（見 hoverProbe.ts 不變式）。
   const boardHoverMove = resolveCandidatePreview(
     hoveredSelection?.context === previewContext ? hoveredSelection : null,
     candidates
