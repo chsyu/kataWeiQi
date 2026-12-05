@@ -66,6 +66,8 @@ interface AnalysisPanelProps {
   analysisCacheSize: number;
   onOpenGameAnalysis: () => void;
   onOpenGameReport: () => void;
+  /** 19 路 BinProp 走法解釋視窗。 */
+  onOpenMoveExplain?: () => void;
   onChooseModel?: () => void;
   currentMoveNumber: number;
   winRate: number | null;
@@ -260,6 +262,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   analysisCacheSize,
   onOpenGameAnalysis,
   onOpenGameReport,
+  onOpenMoveExplain,
   onChooseModel,
   currentMoveNumber,
   winRate,
@@ -857,6 +860,31 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
           </div>
         )}
         <TenukiRow />
+        {onOpenMoveExplain && currentNode.gameState.board.length === 19 && (
+          <div
+            className="mt-2 flex items-center gap-2.5 border-t border-[var(--ui-border)] pt-2"
+            data-analysis-move-explain="true"
+          >
+            <button
+              type="button"
+              className="panel-action-button"
+              onClick={onOpenMoveExplain}
+              disabled={!currentNode.analysis || (currentNode.analysis.moves?.length ?? 0) < 2}
+              title={
+                isEn
+                  ? 'Explain why the engine prefers one move over another (19×19)'
+                  : '以概念解釋引擎為何偏好某一手（僅 19 路）'
+              }
+            >
+              {isEn ? 'Explain move' : '解釋此手'}
+            </button>
+            <div className="min-w-0 flex-1 text-xs leading-snug ui-text-faint">
+              {isEn
+                ? 'BinProp-style offline motifs for the top candidates.'
+                : '用離線 BinProp 概念對比最佳手與次佳手。'}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

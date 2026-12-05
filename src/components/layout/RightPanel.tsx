@@ -110,6 +110,7 @@ interface RightPanelProps {
   analysisCacheSize: number;
   onOpenGameAnalysis: () => void;
   onOpenGameReport: () => void;
+  onOpenMoveExplain?: () => void;
   onChooseModel?: () => void;
   // Player info
   currentPlayer: Player;
@@ -178,6 +179,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   analysisCacheSize,
   onOpenGameAnalysis,
   onOpenGameReport,
+  onOpenMoveExplain,
   onChooseModel,
   currentPlayer,
   navigateStart,
@@ -870,6 +872,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   analysisCacheSize={analysisCacheSize}
                   onOpenGameAnalysis={onOpenGameAnalysis}
                   onOpenGameReport={onOpenGameReport}
+                  onOpenMoveExplain={onOpenMoveExplain}
                   onChooseModel={onChooseModel}
                   currentMoveNumber={currentMoveNumber}
                   winRate={winRate}

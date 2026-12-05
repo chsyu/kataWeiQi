@@ -133,6 +133,8 @@ export interface DesktopDashboardProps {
   onOpenGameReport: () => void;
   /** 開啟整局分析設定（與手機分析頁相同）。 */
   onOpenGameAnalysis: () => void;
+  /** 19 路 BinProp 走法解釋。 */
+  onOpenMoveExplain?: () => void;
 
   // ---- navigation / play ----
   navigateBack: () => void;
@@ -282,7 +284,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     hasMoveTimes = false,
     libraryOpen, setLibraryOpen, libraryPanel, libraryWidth, sidebarOpen, setSidebarOpen, focusMode = false,
     isGameAnalysisRunning, gameAnalysisType, gameAnalysisDone, gameAnalysisTotal,
-    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport, onOpenGameAnalysis,
+    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport, onOpenGameAnalysis, onOpenMoveExplain,
     navigateBack, navigateForward, canNavigateBack, canNavigateForward, navigateStart, navigateEnd, navigateToMove,
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
@@ -1468,6 +1470,22 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       </button>
                     </div>
                     <TenukiRow className="tenuki-row" />
+                    {onOpenMoveExplain && boardSize === 19 && (
+                      <div className="mt-2 flex items-center gap-2.5 border-t border-[var(--ui-border)] pt-2" data-analysis-move-explain="true">
+                        <button
+                          type="button"
+                          className="panel-action-button"
+                          onClick={onOpenMoveExplain}
+                          disabled={!currentNode.analysis || (currentNode.analysis.moves?.length ?? 0) < 2}
+                          title={isZh ? '以概念解釋引擎為何偏好某一手（僅 19 路）' : 'Explain why the engine prefers one move over another (19×19)'}
+                        >
+                          {isZh ? '解釋此手' : 'Explain move'}
+                        </button>
+                        <div className="min-w-0 flex-1 text-xs leading-snug ui-text-faint">
+                          {isZh ? '用離線 BinProp 概念對比最佳手與次佳手。' : 'BinProp-style offline motifs for the top candidates.'}
+                        </div>
+                      </div>
+                    )}
                     {!showAnalysis && (
                       <div className="coach-card">
                         <div className="cc-head">
