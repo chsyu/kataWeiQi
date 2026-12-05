@@ -1164,6 +1164,10 @@
 .wk-dashboard .section-body { display: none; padding: 0 14px 14px; }
 .wk-dashboard .section.open .section-body { display: block; }
 .wk-dashboard .section-body.flush { padding: 0; }
+.wk-dashboard .section-body.move-explain-panel-scroll {
+  max-height: min(22rem, 45vh);
+  overflow-y: auto;
+}
 
 /* small toggle/icon button used in panels */
 .wk-dashboard .pbtn {

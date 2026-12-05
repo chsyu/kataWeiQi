@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FaTimes } from 'react-icons/fa';
 import { shallow } from 'zustand/shallow';
 import {
   isNineteenByNineteen,
@@ -14,28 +13,30 @@ import {
   motifDisplayName,
   moveExplainContrastSentence,
 } from '../features/moveExplain/moveExplainLocale';
-import { useEscapeToClose } from '../hooks/useEscapeToClose';
-import { useInitialDialogFocus } from '../hooks/useInitialDialogFocus';
 import { useGameStore } from '../store/gameStore';
 import type { CandidateMove } from '../types';
 import { isSuicideLegal } from '../utils/goRules';
 import { resolveUiLanguage } from '../utils/uiText';
 
-interface MoveExplainModalProps {
-  onClose: () => void;
+export interface MoveExplainBodyProps {
+  /** 對比時偏好的次佳／對照著手；未傳則為 AI #1 vs #2。 */
   preferredNegative?: CandidateMove | null;
+  /** 嵌在候選列下方時使用較緊湊樣式。 */
+  compact?: boolean;
+  /** 是否顯示區塊標題與副標（右側摺疊區用）。 */
+  showHeader?: boolean;
 }
 
 type Status = 'idle' | 'running' | 'ready' | 'error';
 
+/** 模組級快取：右側面板與列內展開共用，避免重複 Worker 計算。 */
 const cache = new Map<string, MoveExplainPayload>();
 
-export const MoveExplainModal: React.FC<MoveExplainModalProps> = ({
-  onClose,
+export const MoveExplainBody: React.FC<MoveExplainBodyProps> = ({
   preferredNegative = null,
+  compact = false,
+  showHeader = false,
 }) => {
-  useEscapeToClose(onClose);
-  const dialogRef = useInitialDialogFocus<HTMLDivElement>();
   const {
     currentNode,
     appLocale,
@@ -152,98 +153,91 @@ export const MoveExplainModal: React.FC<MoveExplainModalProps> = ({
       ? 'BinProp-style motifs on 19×19'
       : '以 BinProp 概念解釋 19 路 AI 著手';
 
+  const pad = compact ? 'p-2' : 'p-3';
+  const titleSize = compact ? 'text-xs' : 'text-sm';
+  const bodySize = compact ? 'text-[11px]' : 'text-xs';
+
   return (
-    <div className="modal-overlay" role="presentation" onMouseDown={onClose}>
-      <div
-        ref={dialogRef}
-        className="modal-panel max-w-lg"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="move-explain-title"
-        data-move-explain-modal="true"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
-          <div className="min-w-0">
-            <h2 id="move-explain-title" className="text-base font-semibold text-[var(--ui-text)]">
-              {title}
-            </h2>
-            <p className="mt-1 text-xs leading-snug ui-text-faint">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            className="panel-icon-button"
-            onClick={onClose}
-            aria-label={isEn ? 'Close' : '關閉'}
-          >
-            <FaTimes aria-hidden="true" />
-          </button>
+    <div
+      className={`move-explain-body${compact ? ' move-explain-body--compact' : ''}`}
+      data-move-explain-body={compact ? 'compact' : 'panel'}
+    >
+      {showHeader && (
+        <div className="mb-2 min-w-0">
+          <h3 className={`${titleSize} font-semibold text-[var(--ui-text)]`}>{title}</h3>
+          <p className="mt-0.5 text-[11px] leading-snug ui-text-faint">{subtitle}</p>
         </div>
+      )}
 
-        <div className="mt-3 space-y-3">
-          {status === 'running' && (
-            <p className="text-sm ui-text-faint" data-move-explain-status="running">
-              {isEn ? 'Comparing continuations…' : '正在比對變化圖…'}
+      {!showHeader && payload && status === 'ready' && (
+        <p className="mb-2 text-[11px] leading-snug ui-text-faint">{subtitle}</p>
+      )}
+
+      {status === 'running' && (
+        <p className={`${bodySize} ui-text-faint`} data-move-explain-status="running">
+          {isEn ? 'Comparing continuations…' : '正在比對變化圖…'}
+        </p>
+      )}
+
+      {status === 'error' && (
+        <p className={`${bodySize} text-[var(--ui-danger)]`} data-move-explain-status="error">
+          {error}
+        </p>
+      )}
+
+      {status === 'ready' && payload && (
+        <div className="space-y-2" data-move-explain-status="ready">
+          {payload.result.usedFallback && (
+            <p className="text-[11px] ui-text-faint">
+              {isEn
+                ? 'No motif met the fit threshold; showing the best available match.'
+                : '沒有概念達到吻合門檻，改顯示目前最佳的一條。'}
             </p>
           )}
-
-          {status === 'error' && (
-            <p className="text-sm text-[var(--ui-danger)]" data-move-explain-status="error">
-              {error}
+          {payload.result.selected.length === 0 ? (
+            <p className={`${bodySize} ui-text-faint`}>
+              {isEn ? 'No usable motifs for this comparison.' : '此對比找不到可用的概念。'}
+            </p>
+          ) : (
+            payload.result.selected.map((motif) => (
+              <article
+                key={motif.id}
+                className={`rounded-md border border-[var(--ui-border)] bg-[var(--ui-panel-muted)] ${pad}`}
+                data-move-explain-motif={motif.id}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <h4 className={`${titleSize} font-semibold text-[var(--ui-text)]`}>
+                    {motifDisplayName(motif, lang)}
+                  </h4>
+                  <span className="shrink-0 font-mono text-[10px] ui-text-faint">
+                    {formatMotifFit(motif, lang)}
+                  </span>
+                </div>
+                <p className={`mt-1 ${bodySize} leading-relaxed text-[var(--ui-text-muted)]`}>
+                  {moveExplainContrastSentence({
+                    positiveGtp: payload.positiveGtp,
+                    negativeGtp: payload.negativeGtp,
+                    motif,
+                    lang,
+                  })}
+                </p>
+                {!compact && (
+                  <p className="mt-1.5 text-[11px] leading-relaxed ui-text-faint">
+                    {motifDisplayDescription(motif, lang)}
+                  </p>
+                )}
+              </article>
+            ))
+          )}
+          {!compact && (
+            <p className="text-[10px] leading-snug ui-text-faint">
+              {isEn
+                ? 'Motifs adapted from BinProp (MIT). Offline inference only — no external AI call.'
+                : '概念改編自 BinProp（MIT）。僅離線推論，不呼叫外部 AI。'}
             </p>
           )}
-
-          {status === 'ready' && payload && (
-            <div className="space-y-3" data-move-explain-status="ready">
-              {payload.result.usedFallback && (
-                <p className="text-xs ui-text-faint">
-                  {isEn
-                    ? 'No motif met the fit threshold; showing the best available match.'
-                    : '沒有概念達到吻合門檻，改顯示目前最佳的一條。'}
-                </p>
-              )}
-              {payload.result.selected.length === 0 ? (
-                <p className="text-sm ui-text-faint">
-                  {isEn ? 'No usable motifs for this comparison.' : '此對比找不到可用的概念。'}
-                </p>
-              ) : (
-                payload.result.selected.map((motif) => (
-                  <article
-                    key={motif.id}
-                    className="rounded-md border border-[var(--ui-border)] bg-[var(--ui-panel-muted)] p-3"
-                    data-move-explain-motif={motif.id}
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-[var(--ui-text)]">
-                        {motifDisplayName(motif, lang)}
-                      </h3>
-                      <span className="shrink-0 font-mono text-[11px] ui-text-faint">
-                        {formatMotifFit(motif, lang)}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--ui-text-muted)]">
-                      {moveExplainContrastSentence({
-                        positiveGtp: payload.positiveGtp,
-                        negativeGtp: payload.negativeGtp,
-                        motif,
-                        lang,
-                      })}
-                    </p>
-                    <p className="mt-2 text-xs leading-relaxed ui-text-faint">
-                      {motifDisplayDescription(motif, lang)}
-                    </p>
-                  </article>
-                ))
-              )}
-              <p className="text-[11px] leading-snug ui-text-faint">
-                {isEn
-                  ? 'Motifs adapted from BinProp (MIT). Offline inference only — no external AI call.'
-                  : '概念改編自 BinProp（MIT）。僅離線推論，不呼叫外部 AI。'}
-              </p>
-            </div>
-          )}
         </div>
-      </div>
+      )}
     </div>
   );
 };

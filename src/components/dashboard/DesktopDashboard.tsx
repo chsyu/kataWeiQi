@@ -10,6 +10,7 @@ import { MoveTree } from '../MoveTree';
 import { ScoreWinrateGraph } from '../ScoreWinrateGraph';
 import { TenukiRow } from '../TenukiRow';
 import { CandidateMoveList } from '../CandidateMoveList';
+import { MoveExplainBody } from '../MoveExplainBody';
 import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { NotesPanel } from '../NotesPanel';
 import { Timer } from '../Timer';
@@ -133,8 +134,9 @@ export interface DesktopDashboardProps {
   onOpenGameReport: () => void;
   /** 開啟整局分析設定（與手機分析頁相同）。 */
   onOpenGameAnalysis: () => void;
-  /** 19 路 BinProp 走法解釋。 */
-  onOpenMoveExplain?: () => void;
+  /** 展開／收合走法解釋區塊。 */
+  onToggleMoveExplain?: () => void;
+  moveExplainOpen?: boolean;
 
   // ---- navigation / play ----
   navigateBack: () => void;
@@ -284,7 +286,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     hasMoveTimes = false,
     libraryOpen, setLibraryOpen, libraryPanel, libraryWidth, sidebarOpen, setSidebarOpen, focusMode = false,
     isGameAnalysisRunning, gameAnalysisType, gameAnalysisDone, gameAnalysisTotal,
-    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport, onOpenGameAnalysis, onOpenMoveExplain,
+    startQuickGameAnalysis, startFastGameAnalysis, stopGameAnalysis, onClearAnalysisCache, onOpenGameReport, onOpenGameAnalysis, onToggleMoveExplain, moveExplainOpen = false,
     navigateBack, navigateForward, canNavigateBack, canNavigateForward, navigateStart, navigateEnd, navigateToMove,
     jumpBack, jumpForward, findMistake, canFindPreviousMistake, canFindNextMistake, rotateBoard, switchBranch, undoToBranchPoint, makeCurrentNodeMainBranch,
     passTurn, onUndo, onAiMove, onResign, onPlayBest, engineOpponent, onPlayFromHere,
@@ -431,6 +433,7 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
   };
   const focusSidebarPanel = useCallback((panel: SidebarPanel) => {
     setSidebarPanel(panel);
+    writeLocalStorage(SIDEBAR_PANEL_STORAGE_KEY, panel);
     if (panel === 'analysis') {
       setMode('analyze');
       setSections((s) => ({ ...s, analysis: true, candidates: true }));
@@ -442,6 +445,13 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
     setSidebarOpen(true);
     if (layoutMode === 'narrow') setLibraryOpen(false);
   }, [focusSidebarPanel, layoutMode, setLibraryOpen, setSidebarOpen]);
+
+  // 指令面板或「解釋此手」展開時，切到分析分頁並確保側欄可見。
+  useEffect(() => {
+    if (!moveExplainOpen) return;
+    focusSidebarPanel('analysis');
+    setSidebarOpen(true);
+  }, [moveExplainOpen, focusSidebarPanel, setSidebarOpen]);
 
   const toggleSidebar = () => {
     const next = !sidebarOpen;
@@ -1470,19 +1480,22 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       </button>
                     </div>
                     <TenukiRow className="tenuki-row" />
-                    {onOpenMoveExplain && boardSize === 19 && (
+                    {onToggleMoveExplain && boardSize === 19 && (
                       <div className="mt-2 flex items-center gap-2.5 border-t border-[var(--ui-border)] pt-2" data-analysis-move-explain="true">
                         <button
                           type="button"
                           className="panel-action-button"
-                          onClick={onOpenMoveExplain}
+                          onClick={onToggleMoveExplain}
+                          aria-expanded={moveExplainOpen}
                           disabled={!currentNode.analysis || (currentNode.analysis.moves?.length ?? 0) < 2}
-                          title={isZh ? '以概念解釋引擎為何偏好某一手（僅 19 路）' : 'Explain why the engine prefers one move over another (19×19)'}
+                          title={isZh ? '展開或收合走法解釋（僅 19 路）' : 'Show or hide the move-explanation panel (19×19)'}
                         >
-                          {isZh ? '解釋此手' : 'Explain move'}
+                          {moveExplainOpen
+                            ? (isZh ? '收合解釋' : 'Hide explanation')
+                            : (isZh ? '解釋此手' : 'Explain move')}
                         </button>
                         <div className="min-w-0 flex-1 text-xs leading-snug ui-text-faint">
-                          {isZh ? '用離線 BinProp 概念對比最佳手與次佳手。' : 'BinProp-style offline motifs for the top candidates.'}
+                          {isZh ? '在候選著手旁展開可捲動的概念解釋。' : 'Opens the scrollable motif panel beside the candidates.'}
                         </div>
                       </div>
                     )}
@@ -1517,6 +1530,27 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                     <CandidateMoveList hoveredKey={hoveredCandidateKey} onHover={onHoverCandidate} />
                   </div>
                 </div>
+
+                {/* 走法解釋 */}
+                {boardSize === 19 && onToggleMoveExplain && (
+                  <div className={`section${moveExplainOpen ? ' open' : ''}`} data-sidebar-section="move-explain">
+                    <div className="section-head">
+                      <button
+                        type="button"
+                        className="section-head-toggle"
+                        aria-expanded={moveExplainOpen}
+                        onClick={onToggleMoveExplain}
+                      >
+                        <span className="chev"><Icon name="chevR" size={13} /></span>
+                        <span style={{ color: 'var(--muted)', display: 'inline-flex' }}><Icon name="help" size={13} /></span>
+                        <span className="stitle"><span className="seyebrow">{isZh ? '走法解釋' : 'Move explanation'}</span></span>
+                      </button>
+                    </div>
+                    <div className="section-body move-explain-panel-scroll">
+                      {moveExplainOpen && <MoveExplainBody showHeader preferredNegative={null} />}
+                    </div>
+                  </div>
+                )}
               </>
             ) : null}
           </div>

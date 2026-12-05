@@ -8,6 +8,7 @@ import {
   FaSitemap,
   FaChartLine,
   FaListOl,
+  FaLightbulb,
   FaCommentDots,
   FaStar,
   FaListUl,
@@ -21,6 +22,7 @@ import type { Player, GameNode, CandidateMove } from '../../types';
 import { useGameStore } from '../../store/gameStore';
 import { AnalysisPanel } from '../AnalysisPanel';
 import { CandidateMoveList } from '../CandidateMoveList';
+import { MoveExplainBody } from '../MoveExplainBody';
 import { AnalysisExperienceToggle } from '../AnalysisExperienceToggle';
 import { GameInfoPanel } from '../GameInfoPanel';
 import { MoveTree } from '../MoveTree';
@@ -110,7 +112,7 @@ interface RightPanelProps {
   analysisCacheSize: number;
   onOpenGameAnalysis: () => void;
   onOpenGameReport: () => void;
-  onOpenMoveExplain?: () => void;
+  onToggleMoveExplain?: () => void;
   onChooseModel?: () => void;
   // Player info
   currentPlayer: Player;
@@ -179,7 +181,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   analysisCacheSize,
   onOpenGameAnalysis,
   onOpenGameReport,
-  onOpenMoveExplain,
+  onToggleMoveExplain,
   onChooseModel,
   currentPlayer,
   navigateStart,
@@ -872,7 +874,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   analysisCacheSize={analysisCacheSize}
                   onOpenGameAnalysis={onOpenGameAnalysis}
                   onOpenGameReport={onOpenGameReport}
-                  onOpenMoveExplain={onOpenMoveExplain}
+                  onToggleMoveExplain={onToggleMoveExplain}
+                  moveExplainOpen={modePanels.moveExplainOpen}
                   onChooseModel={onChooseModel}
                   currentMoveNumber={currentMoveNumber}
                   winRate={winRate}
@@ -893,6 +896,21 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               wrapperClassName: 'flex flex-col min-h-0',
               contentClassName: 'panel-section-content p-0',
               children: <CandidateMoveList hoveredKey={hoveredCandidateKey} onHover={onHoverCandidate} />,
+            })}
+
+            {/* 走法解釋（19 路 BinProp） */}
+            {renderSection({
+              show: showAnalysis && showAnalysisSection && currentNode.gameState.board.length === 19,
+              title: isEn ? 'Move explanation' : '走法解釋',
+              icon: <FaLightbulb size={12} />,
+              open: modePanels.moveExplainOpen,
+              onToggle: () =>
+                onToggleMoveExplain
+                  ? onToggleMoveExplain()
+                  : updatePanels((current) => ({ moveExplainOpen: !current.moveExplainOpen })),
+              wrapperClassName: 'flex flex-col min-h-0',
+              contentClassName: 'panel-section-content p-2 move-explain-panel-scroll',
+              children: <MoveExplainBody showHeader preferredNegative={null} />,
             })}
 
             {/* Comment / Notes */}

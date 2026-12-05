@@ -14,6 +14,8 @@ import {
   formatCandidateVisits,
   formatCandidateWinRate,
 } from '../utils/candidateMoveFormat';
+import { MoveExplainBody } from './MoveExplainBody';
+import { MOVE_EXPLAIN_BOARD_SIZE } from '../features/moveExplain/boardRows';
 
 /**
  * The engine's candidates as a list, not as circles on the board.
@@ -138,7 +140,12 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
   // One row at a time may open its principal variation as text.
   const [openPv, setOpenPv] = useState<{ nodeId: string; key: string } | null>(null);
   const pvOpenKey = openPv?.nodeId === nodeId ? openPv.key : null;
+  // 19 路走法解釋：一次只展開一列的對比說明。
+  const [openExplain, setOpenExplain] = useState<{ nodeId: string; key: string } | null>(null);
+  const explainOpenKey = openExplain?.nodeId === nodeId ? openExplain.key : null;
   const pvListId = React.useId();
+  const explainListId = React.useId();
+  const canExplainMoves = boardSize === MOVE_EXPLAIN_BOARD_SIZE && (moves?.length ?? 0) >= 2;
   const clearPreviewOnBlur = (event: React.FocusEvent<HTMLButtonElement>) => {
     if (!(event.relatedTarget instanceof Node) || !event.currentTarget.parentElement?.contains(event.relatedTarget)) onHover(null);
   };
@@ -182,7 +189,11 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
       data-analysis-experience={analysisExperience}
       data-candidate-detail={showDetail ? 'true' : 'false'}
       data-candidate-sort={isPro ? sortKey : 'rank'}
-      style={{ maxHeight: `calc(${maxRows} * var(--candidate-row-height, 1.75rem) + 1.5rem)` }}
+      style={{
+        maxHeight: explainOpenKey
+          ? `calc(${maxRows} * var(--candidate-row-height, 1.75rem) + 1.5rem + 14rem)`
+          : `calc(${maxRows} * var(--candidate-row-height, 1.75rem) + 1.5rem)`,
+      }}
     >
       <div className="candidate-list-head">
         <span className="cl-rank" aria-hidden="true">#</span>
@@ -229,10 +240,12 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
             : '';
           const hasPv = (move.pv?.length ?? 0) > 1;
           const pvId = `${pvListId}-pv-${move.x}-${move.y}`;
+          const explainId = `${explainListId}-explain-${move.x}-${move.y}`;
+          const explainOpen = explainOpenKey === key;
           return (
             <li key={key}>
               <div
-                className={`candidate-row-group${hasPv ? ' has-pv' : ''}`}
+                className={`candidate-row-group${hasPv ? ' has-pv' : ''}${canExplainMoves ? ' has-explain' : ''}`}
                 onPointerEnter={event => { if (event.pointerType !== 'touch') onHover(move); }}
                 onPointerLeave={event => { if (event.pointerType !== 'touch') onHover(null); }}
               >
@@ -295,6 +308,37 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
                     <span className="cl-quality">{qualityLabels[cls] ?? (isEn ? 'Good' : '好手')}</span>
                   )}
                 </button>
+                {canExplainMoves && (
+                  <button
+                    type="button"
+                    className={`cl-explain-toggle${explainOpen ? ' is-open' : ''}`}
+                    aria-expanded={explainOpen}
+                    aria-controls={explainId}
+                    aria-label={
+                      explainOpen
+                        ? isEn
+                          ? `Hide explanation for ${label}`
+                          : `收合 ${label} 的走法解釋`
+                        : isEn
+                          ? `Explain ${label}`
+                          : `解釋 ${label}`
+                    }
+                    title={
+                      explainOpen
+                        ? isEn
+                          ? 'Hide explanation'
+                          : '收合解釋'
+                        : isEn
+                          ? 'Explain this candidate'
+                          : '解釋此候選著手'
+                    }
+                    onFocus={event => { if (event.currentTarget.matches(':focus-visible')) onHover(move); }}
+                    onBlur={clearPreviewOnBlur}
+                    onClick={() => setOpenExplain(explainOpen ? null : { nodeId, key })}
+                  >
+                    {isEn ? '?' : '解'}
+                  </button>
+                )}
                 {hasPv && (
                   <button
                     type="button"
@@ -342,6 +386,21 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
                         </button>
                       </span>
                     </>
+                  )}
+                </div>
+              )}
+              {canExplainMoves && (
+                <div
+                  id={explainId}
+                  hidden={!explainOpen}
+                  className={explainOpen ? 'cl-explain' : undefined}
+                  data-candidate-explain={explainOpen ? key : undefined}
+                >
+                  {explainOpen && (
+                    <MoveExplainBody
+                      compact
+                      preferredNegative={move}
+                    />
                   )}
                 </div>
               )}

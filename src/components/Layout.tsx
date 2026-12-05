@@ -144,8 +144,6 @@ const settingsModalChunk = createWarmableLazy(() => import('./SettingsModal'), (
 const SettingsModal = settingsModalChunk.Component;
 const gameAnalysisModalChunk = createWarmableLazy(() => import('./GameAnalysisModal'), (module) => module.GameAnalysisModal);
 const GameAnalysisModal = gameAnalysisModalChunk.Component;
-const moveExplainModalChunk = createWarmableLazy(() => import('./MoveExplainModal'), (module) => module.MoveExplainModal);
-const MoveExplainModal = moveExplainModalChunk.Component;
 const tsumegoFrameModalChunk = createWarmableLazy(() => import('./TsumegoFrameModal'), (module) => module.TsumegoFrameModal);
 const TsumegoFrameModal = tsumegoFrameModalChunk.Component;
 const gameReportModalChunk = createWarmableLazy(() => import('./GameReportModal'), (module) => module.GameReportModal);
@@ -215,7 +213,6 @@ const WARMED_DIALOG_CHUNKS: readonly ChunkWarmer[] = [
   { name: 'PasteSgfModal', load: pasteSgfModalChunk.warm },
   { name: 'KeyboardHelpModal', load: keyboardHelpModalChunk.warm },
   { name: 'GameAnalysisModal', load: gameAnalysisModalChunk.warm },
-  { name: 'MoveExplainModal', load: moveExplainModalChunk.warm },
   { name: 'GuessMoveModal', load: guessMoveModalChunk.warm },
   { name: 'ProblemModal', load: problemModalChunk.warm },
   { name: 'KifuPrintModal', load: kifuPrintModalChunk.warm },
@@ -535,7 +532,6 @@ export const Layout: React.FC = () => {
   const [settingsFocusModel, setSettingsFocusModel] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isGameAnalysisOpen, setIsGameAnalysisOpen] = useState(false);
-  const [isMoveExplainOpen, setIsMoveExplainOpen] = useState(false);
   const [isTsumegoFrameOpen, setIsTsumegoFrameOpen] = useState(false);
   const [isGameReportOpen, setIsGameReportOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -3483,7 +3479,10 @@ export const Layout: React.FC = () => {
             toast(zh ? '走法解釋僅支援 19 路棋盤。' : 'Move explanations are only available on 19×19.', 'info');
             return;
           }
-          openSimpleModal(() => setIsMoveExplainOpen(true));
+          setMode('analyze');
+          updatePanels({ moveExplainOpen: true, analysisOpen: true, candidatesOpen: true });
+          setShowSidebar(true);
+          if (isMobile) openRightPanelForTab('analysis');
         },
         keywords: ['explain', 'binprop', 'motif', 'why', '解釋', '概念'],
       },
@@ -3845,7 +3844,6 @@ export const Layout: React.FC = () => {
     autoSaveRecovery ||
     isUnsavedChangesOpen ||
     isGameAnalysisOpen ||
-    isMoveExplainOpen ||
     isTsumegoFrameOpen ||
     isKifuPrintOpen ||
     isGameReportOpen ||
@@ -3985,19 +3983,6 @@ export const Layout: React.FC = () => {
           />
         )}
         {isGameAnalysisOpen && <GameAnalysisModal onClose={() => setIsGameAnalysisOpen(false)} />}
-        {isMoveExplainOpen && (
-          <MoveExplainModal
-            onClose={() => setIsMoveExplainOpen(false)}
-            preferredNegative={
-              activeHoverMove &&
-              currentNode.analysis?.moves?.[0] &&
-              (activeHoverMove.x !== currentNode.analysis.moves[0].x ||
-                activeHoverMove.y !== currentNode.analysis.moves[0].y)
-                ? activeHoverMove
-                : null
-            }
-          />
-        )}
         {isTsumegoFrameOpen && (
           <TsumegoFrameModal
             defaultMargin={settings.tsumegoFrameMargin}
@@ -4548,7 +4533,14 @@ export const Layout: React.FC = () => {
             onClearAnalysisCache={requestClearAnalysisCache}
             onOpenGameReport={() => setIsGameReportOpen(true)}
             onOpenGameAnalysis={() => setIsGameAnalysisOpen(true)}
-            onOpenMoveExplain={() => setIsMoveExplainOpen(true)}
+            onToggleMoveExplain={() =>
+              updatePanels((current) => ({
+                moveExplainOpen: !current.moveExplainOpen,
+                analysisOpen: true,
+                candidatesOpen: true,
+              }))
+            }
+            moveExplainOpen={modePanels.moveExplainOpen}
             onChooseModel={openModelSettings}
             navigateBack={navigateBack}
             navigateForward={insertGuarded(navigateForward)}
@@ -4977,7 +4969,13 @@ export const Layout: React.FC = () => {
           analysisCacheSize={analysisCacheSize}
           onOpenGameAnalysis={() => setIsGameAnalysisOpen(true)}
           onOpenGameReport={() => setIsGameReportOpen(true)}
-          onOpenMoveExplain={() => setIsMoveExplainOpen(true)}
+          onToggleMoveExplain={() =>
+            updatePanels((current) => ({
+              moveExplainOpen: !current.moveExplainOpen,
+              analysisOpen: true,
+              candidatesOpen: true,
+            }))
+          }
           onChooseModel={openModelSettings}
           currentPlayer={currentPlayer}
           navigateStart={navigateStart}

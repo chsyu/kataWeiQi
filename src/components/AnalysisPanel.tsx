@@ -66,8 +66,9 @@ interface AnalysisPanelProps {
   analysisCacheSize: number;
   onOpenGameAnalysis: () => void;
   onOpenGameReport: () => void;
-  /** 19 路 BinProp 走法解釋視窗。 */
-  onOpenMoveExplain?: () => void;
+  /** 展開／收合右側走法解釋區塊。 */
+  onToggleMoveExplain?: () => void;
+  moveExplainOpen?: boolean;
   onChooseModel?: () => void;
   currentMoveNumber: number;
   winRate: number | null;
@@ -262,7 +263,8 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   analysisCacheSize,
   onOpenGameAnalysis,
   onOpenGameReport,
-  onOpenMoveExplain,
+  onToggleMoveExplain,
+  moveExplainOpen = false,
   onChooseModel,
   currentMoveNumber,
   winRate,
@@ -860,7 +862,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
           </div>
         )}
         <TenukiRow />
-        {onOpenMoveExplain && currentNode.gameState.board.length === 19 && (
+        {onToggleMoveExplain && currentNode.gameState.board.length === 19 && (
           <div
             className="mt-2 flex items-center gap-2.5 border-t border-[var(--ui-border)] pt-2"
             data-analysis-move-explain="true"
@@ -868,20 +870,27 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             <button
               type="button"
               className="panel-action-button"
-              onClick={onOpenMoveExplain}
+              onClick={onToggleMoveExplain}
+              aria-expanded={moveExplainOpen}
               disabled={!currentNode.analysis || (currentNode.analysis.moves?.length ?? 0) < 2}
               title={
                 isEn
-                  ? 'Explain why the engine prefers one move over another (19×19)'
-                  : '以概念解釋引擎為何偏好某一手（僅 19 路）'
+                  ? 'Show or hide the move-explanation panel (19×19)'
+                  : '展開或收合右側走法解釋（僅 19 路）'
               }
             >
-              {isEn ? 'Explain move' : '解釋此手'}
+              {moveExplainOpen
+                ? isEn
+                  ? 'Hide explanation'
+                  : '收合解釋'
+                : isEn
+                  ? 'Explain move'
+                  : '解釋此手'}
             </button>
             <div className="min-w-0 flex-1 text-xs leading-snug ui-text-faint">
               {isEn
-                ? 'BinProp-style offline motifs for the top candidates.'
-                : '用離線 BinProp 概念對比最佳手與次佳手。'}
+                ? 'Opens the scrollable motif panel beside the candidates.'
+                : '在候選著手旁展開可捲動的概念解釋。'}
             </div>
           </div>
         )}
