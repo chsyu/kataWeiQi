@@ -1877,7 +1877,8 @@ const ANALYSIS_QUEUE_PRIORITY = {
   // Asked for explicitly, so it should feel responsive -- but not at the cost
   // of stalling a move the AI owes the user in a live game.
   tenuki: 60,
-  // Desktop hover dwell: never preempt interactive / AI / tenuki.
+  // Desktop hover dwell: lower than interactive / AI / tenuki, but the queue
+  // protects an in-flight hover-probe from continuous-analysis preempt.
   hoverProbe: 40,
   selfplay: 55,
   fullGame: 20,

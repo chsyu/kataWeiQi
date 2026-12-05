@@ -103,6 +103,12 @@ export type AnalysisQueueEnqueueOptions<T> = {
   run: (ctx: AnalysisQueueContext) => Promise<T>;
 };
 
+/**
+ * 短時使用者探測（停留探針／別處下）不可被持續加深的 interactive preempt 掐掉，
+ * 否則分析分頁下 2 秒 hover 永遠出不來。也不與它們並行開第二個引擎。
+ */
+const PREEMPT_PROTECTED_GROUPS = new Set(['hover-probe', 'tenuki']);
+
 export class AnalysisQueue {
   private nextId = 1;
   private sequence = 1;
@@ -146,6 +152,11 @@ export class AnalysisQueue {
       );
       if (job.preempt && !hasHigherPriorityActive) {
         this.cancelActiveAtOrBelow(job.priority, `Preempted by ${job.label}`);
+        // 受保護 job 仍在跑：改排隊，等它結束再 pump，避免雙引擎並行。
+        if (this.hasActivePreemptProtectedJob()) {
+          this.pending.push(job as AnalysisQueueJob<unknown>);
+          return;
+        }
         this.start(job as AnalysisQueueJob<unknown>);
         return;
       }
@@ -269,8 +280,15 @@ export class AnalysisQueue {
     if (next) this.start(next);
   }
 
+  private hasActivePreemptProtectedJob(): boolean {
+    return Array.from(this.active).some(
+      (job) => !job.signal.aborted && PREEMPT_PROTECTED_GROUPS.has(job.group)
+    );
+  }
+
   private cancelActiveAtOrBelow(priority: number, reason: string): void {
     for (const job of this.active) {
+      if (PREEMPT_PROTECTED_GROUPS.has(job.group)) continue;
       if (job.priority <= priority) job.signal.abort(reason);
     }
   }

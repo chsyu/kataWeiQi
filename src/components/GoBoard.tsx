@@ -325,6 +325,18 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   const tapConfirmTimerRef = useRef<number | null>(null);
   const hoverProbeTimerRef = useRef<number | null>(null);
   const editDragRef = useRef<EditDragState | null>(null);
+  /** 停留探針 timer 回呼讀最新盤面／分析，避免把分析進度放進 effect deps 重設 2 秒。 */
+  const hoverProbeLiveRef = useRef({
+    board,
+    currentNode,
+    currentPlayer,
+    gameRules: settings.gameRules,
+    canHoverAnalysisMove: false as boolean,
+    hoverMoveMap: null as Map<string, CandidateMove> | null,
+    hoverProbe,
+    requestHoverProbe,
+    clearHoverProbe,
+  });
 
   useEffect(() => {
     return () => {
@@ -954,6 +966,33 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       ? hoverProbe
       : null;
 
+  hoverProbeLiveRef.current = {
+    board,
+    currentNode,
+    currentPlayer,
+    gameRules: settings.gameRules,
+    canHoverAnalysisMove,
+    hoverMoveMap,
+    hoverProbe,
+    requestHoverProbe,
+    clearHoverProbe,
+  };
+
+  // 只追「游標那一格是否有子／是否已是選點／是否已有同點探針」——分析進度改寫
+  // hoverMoveMap 物件本身時，冷門空點的布林值不變，2 秒 timer 不會被重設。
+  const cursorCell = cursorPt ? (board[cursorPt.y]?.[cursorPt.x] ?? null) : null;
+  const cursorIsAnalysisHint = Boolean(
+    cursorPt && canHoverAnalysisMove && hoverMoveMap?.has(`${cursorPt.x},${cursorPt.y}`)
+  );
+  const probeCoversCursor = Boolean(
+    hoverProbe &&
+      cursorPt &&
+      hoverProbe.nodeId === currentNode.id &&
+      hoverProbe.x === cursorPt.x &&
+      hoverProbe.y === cursorPt.y &&
+      (hoverProbe.status === 'running' || hoverProbe.status === 'ready')
+  );
+
   // Desktop empty-point dwell: after 2s on a legal empty intersection, ask the
   // store for score + PV (candidate reuse or off-tree probe). Available in both
   // play and analyze — one point, only after a deliberate hover. Touch never arms.
@@ -964,13 +1003,15 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     }
 
     const clearIfStaleProbe = () => {
-      if (!hoverProbe) return;
-      if (hoverProbe.nodeId !== currentNode.id) {
-        clearHoverProbe();
+      const live = hoverProbeLiveRef.current;
+      const probe = live.hoverProbe;
+      if (!probe) return;
+      if (probe.nodeId !== live.currentNode.id) {
+        live.clearHoverProbe();
         return;
       }
-      if (!cursorPt || hoverProbe.x !== cursorPt.x || hoverProbe.y !== cursorPt.y) {
-        clearHoverProbe();
+      if (!cursorPt || probe.x !== cursorPt.x || probe.y !== cursorPt.y) {
+        live.clearHoverProbe();
       }
     };
 
@@ -986,38 +1027,47 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       return;
     }
 
-    const occupied = !!board[cursorPt.y]?.[cursorPt.x];
-    const legal =
-      !occupied &&
-      isValidMove(board, cursorPt.x, cursorPt.y, currentPlayer, koReferenceBoard(currentNode), {
-        multiStoneSuicideLegal: isSuicideLegal(settings.gameRules),
-      });
-    if (!legal) {
+    if (cursorCell) {
       clearIfStaleProbe();
       return;
     }
 
     // 已在選點／熱力圖候選上時，交給既有 hover→PV，不要讓探針搶變化圖。
-    if (canHoverAnalysisMove && hoverMoveMap?.has(`${cursorPt.x},${cursorPt.y}`)) {
+    if (cursorIsAnalysisHint) {
       clearIfStaleProbe();
       return;
     }
 
-    if (
-      hoverProbe &&
-      hoverProbe.nodeId === currentNode.id &&
-      hoverProbe.x === cursorPt.x &&
-      hoverProbe.y === cursorPt.y &&
-      (hoverProbe.status === 'running' || hoverProbe.status === 'ready')
-    ) {
+    if (probeCoversCursor) {
       return;
     }
+
+    clearIfStaleProbe();
 
     const x = cursorPt.x;
     const y = cursorPt.y;
     hoverProbeTimerRef.current = window.setTimeout(() => {
       hoverProbeTimerRef.current = null;
-      requestHoverProbe(x, y);
+      const live = hoverProbeLiveRef.current;
+      const occupied = !!live.board[y]?.[x];
+      const legal =
+        !occupied &&
+        isValidMove(live.board, x, y, live.currentPlayer, koReferenceBoard(live.currentNode), {
+          multiStoneSuicideLegal: isSuicideLegal(live.gameRules),
+        });
+      if (!legal) return;
+      if (live.canHoverAnalysisMove && live.hoverMoveMap?.has(`${x},${y}`)) return;
+      const probe = live.hoverProbe;
+      if (
+        probe &&
+        probe.nodeId === live.currentNode.id &&
+        probe.x === x &&
+        probe.y === y &&
+        (probe.status === 'running' || probe.status === 'ready')
+      ) {
+        return;
+      }
+      live.requestHoverProbe(x, y);
     }, HOVER_PROBE_DWELL_MS);
 
     return () => {
@@ -1027,21 +1077,15 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       }
     };
   }, [
-    board,
-    canHoverAnalysisMove,
-    clearHoverProbe,
-    currentNode,
-    currentPlayer,
+    cursorCell,
+    cursorIsAnalysisHint,
     cursorPt,
     drillAsking,
     hoverFromHoveringPointer,
-    hoverMoveMap,
-    hoverProbe,
     isEditMode,
     isSelectingRegionOfInterest,
-    requestHoverProbe,
+    probeCoversCursor,
     scoringMode,
-    settings.gameRules,
   ]);
 
   /**

@@ -96,6 +96,90 @@ describe('AnalysisQueue', () => {
     expect(events).toEqual(['low-start', 'high-start']);
   });
 
+  it('does not cancel an active hover-probe when interactive preempts; waits then runs', async () => {
+    const queue = new AnalysisQueue();
+    const probeGate = deferred<string>();
+    const events: string[] = [];
+
+    const probe = queue.enqueue({
+      id: 'hover-probe:test',
+      group: 'hover-probe',
+      priority: 40,
+      run: async ({ signal }) => {
+        events.push('probe-start');
+        const result = await probeGate.promise;
+        signal.throwIfAborted();
+        events.push('probe-finish');
+        return result;
+      },
+    });
+
+    await flush();
+    expect(events).toEqual(['probe-start']);
+
+    const live = queue.enqueue({
+      id: 'live',
+      group: 'interactive',
+      priority: 100,
+      preempt: true,
+      run: async () => {
+        events.push('live-start');
+        return 'live';
+      },
+    });
+
+    await flush();
+    // Interactive must wait — not abort the probe, and not run a second engine.
+    expect(events).toEqual(['probe-start']);
+    expect(queue.getSnapshot().active.map((j) => j.group)).toEqual(['hover-probe']);
+    expect(queue.getSnapshot().pending.map((j) => j.group)).toEqual(['interactive']);
+
+    probeGate.resolve('probe');
+    await expect(probe).resolves.toBe('probe');
+    await expect(live).resolves.toBe('live');
+    expect(events).toEqual(['probe-start', 'probe-finish', 'live-start']);
+  });
+
+  it('does not cancel an active tenuki probe when interactive preempts', async () => {
+    const queue = new AnalysisQueue();
+    const tenukiGate = deferred<string>();
+    const events: string[] = [];
+
+    const tenuki = queue.enqueue({
+      id: 'tenuki:test',
+      group: 'tenuki',
+      priority: 60,
+      run: async ({ signal }) => {
+        events.push('tenuki-start');
+        const result = await tenukiGate.promise;
+        signal.throwIfAborted();
+        events.push('tenuki-finish');
+        return result;
+      },
+    });
+
+    await flush();
+
+    const live = queue.enqueue({
+      id: 'live',
+      group: 'interactive',
+      priority: 100,
+      preempt: true,
+      run: async () => {
+        events.push('live-start');
+        return 'live';
+      },
+    });
+
+    await flush();
+    expect(events).toEqual(['tenuki-start']);
+
+    tenukiGate.resolve('tenuki');
+    await expect(tenuki).resolves.toBe('tenuki');
+    await expect(live).resolves.toBe('live');
+    expect(events).toEqual(['tenuki-start', 'tenuki-finish', 'live-start']);
+  });
+
   it('rejects stale results when a newer job claims the same stale key', async () => {
     const queue = new AnalysisQueue();
     const gate = deferred<string>();
