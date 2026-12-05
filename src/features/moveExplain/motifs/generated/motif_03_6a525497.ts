@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：endangered-group liability advantage */
+/** 自動轉寫自 BinProp go/claude-opus-5：endangered-group liability advantage（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "6a525497e2eab082",
-  name: "endangered-group liability advantage",
-  nameZh: "危棋負擔較輕",
-  description: "The evaluated side has less stone material in trouble than the opponent, counting groups down to two or fewer liberties plus groups sealed inside a small enclosed area with at most one eye.",
-  descriptionZh: "評估方處於兩氣以下或小塊封閉無眼的棋串石數較對手少，危棋負擔較輕。",
+  name: "Fewer weak groups",
+  nameZh: "危棋較少",
+  description: "You have less stone mass in atari-like or sealed eyeless trouble than the opponent, so life-and-death pressure is lighter.",
+  descriptionZh: "己方短氣、被關在小地方幾乎沒眼的棋比較少，治孤壓力比對手輕。",
   delta: 0.09903999999999996,
 } as const;
 

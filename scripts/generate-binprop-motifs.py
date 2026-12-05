@@ -13,68 +13,101 @@ OUT_DIR = ROOT / "src" / "features" / "moveExplain" / "motifs" / "generated"
 CATALOG = ROOT / "src" / "features" / "moveExplain" / "motifs" / "catalog.ts"
 RUNTIME = ROOT / "src" / "features" / "moveExplain" / "motifs" / "runtime.ts"
 
-ZH = {
+# 顯示給棋手的用語（勿直譯演算法術語）。tuple = (nameEn, descEn, nameZh, descZh)
+PLAYER_COPY = {
     "multi-scale box-majority area lead": (
-        "多尺度區域多數領先",
-        "依棋串健康加權後，用 3×3 與 7×7 視窗判定空點歸屬；評估方在計入貼目後明顯領先。",
+        "Better territory outlook",
+        "After this move, your groups look healthier and nearby empty points are more likely to become yours; the board feels thicker in territory.",
+        "實地較樂觀",
+        "這手之後己方棋形較健康，近處的空也較容易算成己方；盤面實地看起來更厚。",
     ),
     "army health ledger away from territory": (
-        "軍勢健康帳領先",
-        "不看領地、只比軍隊健康：提子、短氣棋串、平均氣、真眼與低線比例；評估方在此帳上領先。",
+        "Healthier shape",
+        "Setting territory aside: captures, liberties, eyes, and whether stones crawl on the edge. This line leaves your army healthier overall.",
+        "棋形較厚",
+        "先不談圍空，比誰比較健康：提子、氣、眼位、是否趴在低位。這手讓己方整體更穩。",
     ),
     "endangered-group liability advantage": (
-        "危棋負擔較輕",
-        "評估方處於兩氣以下或小塊封閉無眼的棋串石數較對手少，危棋負擔較輕。",
+        "Fewer weak groups",
+        "You have less stone mass in atari-like or sealed eyeless trouble than the opponent, so life-and-death pressure is lighter.",
+        "危棋較少",
+        "己方短氣、被關在小地方幾乎沒眼的棋比較少，治孤壓力比對手輕。",
     ),
     "blocked sight-line territory lead": (
-        "視線封鎖領地領先",
-        "從每個空點向八方投射視線，以遇第一子投票並依距離與氣衰減；評估方領地領先。",
+        "More effective enclosure",
+        "Looking out from empty points, friendly stones tend to appear first, so more space reads as yours after this move.",
+        "圍空較有效",
+        "從空點看出去，先碰到的多半是己方的棋，空比較容易算己方；這手後實地更樂觀。",
     ),
     "parity-corrected prisoner material lead": (
-        "奇偶校正提子領先",
-        "依行棋方校正盤上子數差後，評估方至少多提一子，握有提子／材料優勢。",
+        "Lead in captures",
+        "After allowing for who is to play, you have taken at least one more prisoner than you lost — a material edge.",
+        "提子較多",
+        "算上行棋先後後，己方至少多提一子，子力／材料較佔優。",
     ),
     "komi-aware dilation-erosion area lead": (
-        "貼目感知膨脹侵蝕領先",
-        "先處理被吃與無眼封閉棋串，再以膨脹／侵蝕勢力圖計算；評估方在貼目後領先。",
+        "Wider influence",
+        "After resolving captures of dead-looking groups, your sphere of control still looks larger once komi is counted.",
+        "勢力較大",
+        "危棋吃乾淨後看勢力消長，己方可控制的範圍在貼目後仍比較大。",
     ),
     "consolidated main framework versus scattered orphan stones": (
-        "主架構集中、散子較少",
-        "以接觸、斜、小飛與飛連結成鬆散群；評估方更多子力集中在一兩個主架構，散子比例較低。",
+        "More connected framework",
+        "More of your stones sit in one or two big frameworks; fewer orphans. This line builds a block while the other stays scattered.",
+        "棋筋集中、散子少",
+        "己方子力多連成一兩個大陣，孤子散子較少；這手比較成塊，對手較散。",
     ),
     "locally besieged stone mass": (
-        "局部被圍石數較少",
-        "依七路鄰域敵我比重與最近己方距離評分；評估方被局部圍困的石數明顯少於對手。",
+        "Less locally surrounded",
+        "Fewer of your stones are pressed or surrounded nearby; you are less often under local siege.",
+        "較少被局部圍困",
+        "己方在近處被壓住、圍住的子比較少，比較不會一塊一塊挨打。",
     ),
     "wall share of contested open areas": (
-        "爭議空區牆長領先",
-        "只看雙方都觸及的未定空區，評估方健康牆較長，因而較可能取得該空。",
+        "Longer wall on open space",
+        "On undecided areas both sides touch, your healthy wall is longer, so you are likelier to take that space.",
+        "爭議空外勢較長",
+        "雙方都碰到的未定空，己方外勢（牆）較長，較有機會拿到那塊空。",
     ),
     "attacking threat initiative": (
-        "攻擊威脅主動權",
-        "掃描可安全叫吃、緊氣或夾擊無眼短氣棋串的點；評估方這類強制手段明顯較多。",
+        "Attacking initiative",
+        "You have more safe forcing plays — atari, squeezing liberties, or hitting two weak groups — so the opponent answers more often.",
+        "攻擊主動權",
+        "己方較多可安心叫吃、緊氣、夾擊對方無眼短氣棋的手段，對手較常要應。",
     ),
     "ray-enclosure surrounded material balance": (
-        "射線包圍材料較輕",
-        "從每子向四向射線判定是否被圍；評估方落在被圍棋串中的石數比例低於對手。",
+        "Less enclosed material",
+        "A smaller share of your stones sits inside groups the opponent has wrapped; less of your army is swallowed whole.",
+        "被包圍的子較少",
+        "己方落在被對方包住的棋裡的子比例較低，比較不容易整塊被吞。",
     ),
     "connection integrity versus severable seams": (
-        "連接完整度較佳",
-        "評估方雙連點較多、單縫可切斷處較少，且直接接觸受壓的子較少。",
+        "Sounder connections",
+        "More double connections, fewer single cuts the opponent can play into, and less direct contact pressure — your shape hangs together.",
+        "連接較穩",
+        "己方雙連較多、單關可斷處較少，也較少被貼身壓住，棋形比較連得住。",
     ),
     "ladder chase reading of two-liberty chains": (
-        "兩氣征子追逐較優",
-        "模擬兩氣棋串的強制緊氣追逐；對手被征住的兩氣石數比例高於己方。",
+        "Better in liberty races",
+        "In forced chases of two-liberty groups, more of the opponent’s stones get caught while yours can still run.",
+        "征子／緊氣較有利",
+        "兩氣棋強制緊氣時，對手較容易被征住或追死，己方短氣棋比較跑得掉。",
     ),
     "chain breathing comfort share": (
-        "棋串呼吸空間較佳",
-        "以氣數與未被敵子觸及的氣來評舒適度；評估方石權重平均舒適度較高。",
+        "More breathing room",
+        "Your groups average more open liberties and feel less jammed; the opponent’s shape is more cramped.",
+        "氣較暢",
+        "己方平均氣較足、氣口較不被卡住，棋形較舒展；對手較容易擠在一起。",
     ),
     "upper hand in the hottest local fight": (
-        "最熱局部戰領先",
-        "找出接觸最密的七路區域，綜合子力、先手空點、眼形與後援；評估方贏得主戰場。",
+        "Winning the main fight",
+        "Where the armies clash hardest, you have better stones, sente points, eyeshape and backup — you own that battlefield.",
+        "主戰場佔優",
+        "雙方交鋒最密的那一塊，己方子力、先手、眼位與後援較好，局部戰比較主動。",
     ),
 }
+# 相容舊變數名
+ZH = {k: (v[2], v[3]) for k, v in PLAYER_COPY.items()}
 
 RESERVED = {
     "do", "if", "else", "for", "while", "break", "continue", "return", "function", "var", "let",
@@ -571,17 +604,17 @@ def main() -> None:
         ast.fix_missing_locations(tree)
         em = TsEmitter()
         em.visit(tree)
-        zh_name, zh_desc = ZH[m["name"]]
+        name_en, desc_en, zh_name, zh_desc = PLAYER_COPY[m["name"]]
         fname = f"motif_{i + 1:02d}_{m['id'][:8]}.ts"
         content = (
             f"// @ts-nocheck\n"
-            f"/** 自動轉寫自 BinProp go/claude-opus-5：{m['name']} */\n"
+            f"/** 自動轉寫自 BinProp go/claude-opus-5：{m['name']}（顯示文案為棋手用語） */\n"
             f"{imports}\n\n"
             f"export const motifMeta = {{\n"
             f"  id: {json.dumps(m['id'])},\n"
-            f"  name: {json.dumps(m['name'])},\n"
+            f"  name: {json.dumps(name_en)},\n"
             f"  nameZh: {json.dumps(zh_name, ensure_ascii=False)},\n"
-            f"  description: {json.dumps(m['description'])},\n"
+            f"  description: {json.dumps(desc_en)},\n"
             f"  descriptionZh: {json.dumps(zh_desc, ensure_ascii=False)},\n"
             f"  delta: {m['delta']},\n"
             f"}} as const;\n\n"

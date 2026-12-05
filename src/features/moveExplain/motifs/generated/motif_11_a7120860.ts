@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：ray-enclosure surrounded material balance */
+/** 自動轉寫自 BinProp go/claude-opus-5：ray-enclosure surrounded material balance（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "a712086021cc4a79",
-  name: "ray-enclosure surrounded material balance",
-  nameZh: "射線包圍材料較輕",
-  description: "Shooting four straight rays from every stone and looking at which colour each ray meets first (treating a nearby board edge as a wall), a chain counts as surrounded when most of its stones are blocked by enemy stones on three or more sides, and the evaluated side keeps a smaller share of its own on-board material inside such surrounded chains than the opponent does.",
-  descriptionZh: "從每子向四向射線判定是否被圍；評估方落在被圍棋串中的石數比例低於對手。",
+  name: "Less enclosed material",
+  nameZh: "被包圍的子較少",
+  description: "A smaller share of your stones sits inside groups the opponent has wrapped; less of your army is swallowed whole.",
+  descriptionZh: "己方落在被對方包住的棋裡的子比例較低，比較不容易整塊被吞。",
   delta: 0.061480000000000035,
 } as const;
 

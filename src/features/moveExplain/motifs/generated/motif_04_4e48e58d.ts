@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：blocked sight-line territory lead */
+/** 自動轉寫自 BinProp go/claude-opus-5：blocked sight-line territory lead（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "4e48e58d2a1dbbae",
-  name: "blocked sight-line territory lead",
-  nameZh: "視線封鎖領地領先",
-  description: "Casting eight sight lines from every empty point so that only the first stone met in each direction votes, with a weight that fades with distance and shrinks for stones short of liberties, the evaluated side ends up owning clearly more points of the board than the opponent once the komi White receives is allowed for.",
-  descriptionZh: "從每個空點向八方投射視線，以遇第一子投票並依距離與氣衰減；評估方領地領先。",
+  name: "More effective enclosure",
+  nameZh: "圍空較有效",
+  description: "Looking out from empty points, friendly stones tend to appear first, so more space reads as yours after this move.",
+  descriptionZh: "從空點看出去，先碰到的多半是己方的棋，空比較容易算己方；這手後實地更樂觀。",
   delta: 0.08593,
 } as const;
 

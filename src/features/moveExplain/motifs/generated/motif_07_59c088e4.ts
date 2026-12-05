@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：consolidated main framework versus scattered orphan stones */
+/** 自動轉寫自 BinProp go/claude-opus-5：consolidated main framework versus scattered orphan stones（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "59c088e4cee94633",
-  name: "consolidated main framework versus scattered orphan stones",
-  nameZh: "主架構集中、散子較少",
-  description: "Welding each side stones into loose groups through contacts, diagonals, one-space jumps and knight moves that no enemy stone severs, the evaluated side keeps a larger share of its whole army inside one or two big main frameworks and a smaller share stranded in orphan groups of one or two stones than the opponent does.",
-  descriptionZh: "以接觸、斜、小飛與飛連結成鬆散群；評估方更多子力集中在一兩個主架構，散子比例較低。",
+  name: "More connected framework",
+  nameZh: "棋筋集中、散子少",
+  description: "More of your stones sit in one or two big frameworks; fewer orphans. This line builds a block while the other stays scattered.",
+  descriptionZh: "己方子力多連成一兩個大陣，孤子散子較少；這手比較成塊，對手較散。",
   delta: 0.06675999999999999,
 } as const;
 

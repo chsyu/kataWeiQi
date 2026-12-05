@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：locally besieged stone mass */
+/** 自動轉寫自 BinProp go/claude-opus-5：locally besieged stone mass（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "1477ae5f12d9af89",
-  name: "locally besieged stone mass",
-  nameZh: "局部被圍石數較少",
-  description: "Rating every stone by how heavily enemy stones outweigh friendly ones inside its seven-by-seven neighbourhood (closer stones counting more) and by how far away its nearest friendly stone stands, the evaluated side has clearly less of its own material stranded under local siege than the opponent has of its own.",
-  descriptionZh: "依七路鄰域敵我比重與最近己方距離評分；評估方被局部圍困的石數明顯少於對手。",
+  name: "Less locally surrounded",
+  nameZh: "較少被局部圍困",
+  description: "Fewer of your stones are pressed or surrounded nearby; you are less often under local siege.",
+  descriptionZh: "己方在近處被壓住、圍住的子比較少，比較不會一塊一塊挨打。",
   delta: 0.06547999999999998,
 } as const;
 

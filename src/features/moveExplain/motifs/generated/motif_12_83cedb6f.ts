@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：connection integrity versus severable seams */
+/** 自動轉寫自 BinProp go/claude-opus-5：connection integrity versus severable seams（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "83cedb6ff4ca47ab",
-  name: "connection integrity versus severable seams",
-  nameZh: "連接完整度較佳",
-  description: "Stone for stone the evaluated side hangs together better than the opponent: more pairs of its separate chains are welded by two or more shared connecting points that no single enemy move can sever, fewer of its chain pairs (especially short-of-liberty ones) hang on a single seam where an enemy stone could safely wedge in and split them, and fewer of its stones are squeezed with two or more enemy stones in direct contact.",
-  descriptionZh: "評估方雙連點較多、單縫可切斷處較少，且直接接觸受壓的子較少。",
+  name: "Sounder connections",
+  nameZh: "連接較穩",
+  description: "More double connections, fewer single cuts the opponent can play into, and less direct contact pressure \u2014 your shape hangs together.",
+  descriptionZh: "己方雙連較多、單關可斷處較少，也較少被貼身壓住，棋形比較連得住。",
   delta: 0.05862999999999996,
 } as const;
 

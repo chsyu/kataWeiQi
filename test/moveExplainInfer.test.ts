@@ -60,3 +60,18 @@ describe('inferMotifs', () => {
     expect(payload.result.selected[0]!.nameZh.length).toBeGreaterThan(0);
   });
 });
+
+describe('motif player-facing copy', () => {
+  it('avoids algorithm jargon in Traditional Chinese labels', () => {
+    const banned = ['多尺度', '視窗', '加權', '膨脹', '侵蝕', '射線', '奇偶校正', '健康帳'];
+    for (const motif of BINPROP_GO_MOTIFS) {
+      for (const word of banned) {
+        expect(motif.nameZh.includes(word), `${motif.id} nameZh has ${word}`).toBe(false);
+        expect(motif.descriptionZh.includes(word), `${motif.id} descriptionZh has ${word}`).toBe(false);
+      }
+      expect(motif.nameZh.length).toBeGreaterThan(1);
+      expect(motif.descriptionZh.length).toBeGreaterThan(8);
+    }
+  });
+});
+

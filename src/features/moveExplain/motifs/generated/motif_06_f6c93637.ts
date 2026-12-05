@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：komi-aware dilation-erosion area lead */
+/** 自動轉寫自 BinProp go/claude-opus-5：komi-aware dilation-erosion area lead（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "f6c93637a3a86ca1",
-  name: "komi-aware dilation-erosion area lead",
-  nameZh: "貼目感知膨脹侵蝕領先",
-  description: "After turning groups in atari and eyeless sealed-in groups into captures, a dilation/erosion influence map shows the evaluated side holding enough board area to be ahead once the komi White receives is accounted for.",
-  descriptionZh: "先處理被吃與無眼封閉棋串，再以膨脹／侵蝕勢力圖計算；評估方在貼目後領先。",
+  name: "Wider influence",
+  nameZh: "勢力較大",
+  description: "After resolving captures of dead-looking groups, your sphere of control still looks larger once komi is counted.",
+  descriptionZh: "危棋吃乾淨後看勢力消長，己方可控制的範圍在貼目後仍比較大。",
   delta: 0.07949,
 } as const;
 

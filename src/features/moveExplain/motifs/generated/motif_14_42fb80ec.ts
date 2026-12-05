@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：chain breathing comfort share */
+/** 自動轉寫自 BinProp go/claude-opus-5：chain breathing comfort share（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "42fb80ecf576b812",
-  name: "chain breathing comfort share",
-  nameZh: "棋串呼吸空間較佳",
-  description: "Each chain is rated for how freely it breathes by adding its liberty count to the number of those liberties that no enemy stone touches and comparing that against twice its stone count, and the evaluated side has the higher stone-weighted average of this comfort rating, so its material stands in loose open shapes while more of the opponent material is jammed into cramped, enemy-pressed chains.",
-  descriptionZh: "以氣數與未被敵子觸及的氣來評舒適度；評估方石權重平均舒適度較高。",
+  name: "More breathing room",
+  nameZh: "氣較暢",
+  description: "Your groups average more open liberties and feel less jammed; the opponent\u2019s shape is more cramped.",
+  descriptionZh: "己方平均氣較足、氣口較不被卡住，棋形較舒展；對手較容易擠在一起。",
   delta: 0.055820000000000036,
 } as const;
 

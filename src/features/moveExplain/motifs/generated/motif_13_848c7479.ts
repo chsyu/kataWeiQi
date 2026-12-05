@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：ladder chase reading of two-liberty chains */
+/** 自動轉寫自 BinProp go/claude-opus-5：ladder chase reading of two-liberty chains（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "848c7479a3fa22f5",
-  name: "ladder chase reading of two-liberty chains",
-  nameZh: "兩氣征子追逐較優",
-  description: "Playing out a forced capture chase for every chain that stands on exactly two liberties - repeated atari, forced extension, intervening captures and nearby friendly stones acting as ladder breakers all simulated - a larger share of the opponent two-liberty stone mass is caught by force than of the evaluated side own, so it is the evaluated side pressed chains that can still run out.",
-  descriptionZh: "模擬兩氣棋串的強制緊氣追逐；對手被征住的兩氣石數比例高於己方。",
+  name: "Better in liberty races",
+  nameZh: "征子／緊氣較有利",
+  description: "In forced chases of two-liberty groups, more of the opponent\u2019s stones get caught while yours can still run.",
+  descriptionZh: "兩氣棋強制緊氣時，對手較容易被征住或追死，己方短氣棋比較跑得掉。",
   delta: 0.055969999999999964,
 } as const;
 

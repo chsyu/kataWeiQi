@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：multi-scale box-majority area lead */
+/** 自動轉寫自 BinProp go/claude-opus-5：multi-scale box-majority area lead（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "e143a1cbb9e0f47a",
-  name: "multi-scale box-majority area lead",
-  nameZh: "多尺度區域多數領先",
-  description: "Every stone is weighted by the health of its chain (chains in atari, or sizeable chains with three or fewer liberties and no two eyes, are counted for the enemy instead), each empty point is then awarded to whichever colour has the larger blend of that weight inside a tight three-by-three window plus a wider seven-by-seven window around it while occupied points go to their weighted owner, and the evaluated side finishes owning clearly more points of the board than the opponent once the komi White receives is allowed for.",
-  descriptionZh: "依棋串健康加權後，用 3×3 與 7×7 視窗判定空點歸屬；評估方在計入貼目後明顯領先。",
+  name: "Better territory outlook",
+  nameZh: "實地較樂觀",
+  description: "After this move, your groups look healthier and nearby empty points are more likely to become yours; the board feels thicker in territory.",
+  descriptionZh: "這手之後己方棋形較健康，近處的空也較容易算成己方；盤面實地看起來更厚。",
   delta: 0.12701,
 } as const;
 

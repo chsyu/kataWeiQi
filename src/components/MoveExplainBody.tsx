@@ -12,6 +12,7 @@ import {
   motifDisplayDescription,
   motifDisplayName,
   moveExplainContrastSentence,
+  moveExplainFallbackMessage,
 } from '../features/moveExplain/moveExplainLocale';
 import { useGameStore } from '../store/gameStore';
 import type { CandidateMove } from '../types';
@@ -187,16 +188,10 @@ export const MoveExplainBody: React.FC<MoveExplainBodyProps> = ({
 
       {status === 'ready' && payload && (
         <div className="space-y-2" data-move-explain-status="ready">
-          {payload.result.usedFallback && (
-            <p className="text-[11px] ui-text-faint">
-              {isEn
-                ? 'No motif met the fit threshold; showing the best available match.'
-                : '沒有概念達到吻合門檻，改顯示目前最佳的一條。'}
-            </p>
-          )}
-          {payload.result.selected.length === 0 ? (
-            <p className={`${bodySize} ui-text-faint`}>
-              {isEn ? 'No usable motifs for this comparison.' : '此對比找不到可用的概念。'}
+          {/* 低吻合度 fallback：不把演算法術語當正解塞給棋手 */}
+          {payload.result.usedFallback || payload.result.selected.length === 0 ? (
+            <p className={`${bodySize} ui-text-faint`} data-move-explain-fallback="true">
+              {moveExplainFallbackMessage(lang)}
             </p>
           ) : (
             payload.result.selected.map((motif) => (
@@ -209,7 +204,7 @@ export const MoveExplainBody: React.FC<MoveExplainBodyProps> = ({
                   <h4 className={`${titleSize} font-semibold text-[var(--ui-text)]`}>
                     {motifDisplayName(motif, lang)}
                   </h4>
-                  <span className="shrink-0 font-mono text-[10px] ui-text-faint">
+                  <span className="shrink-0 text-[10px] ui-text-faint">
                     {formatMotifFit(motif, lang)}
                   </span>
                 </div>
@@ -221,19 +216,17 @@ export const MoveExplainBody: React.FC<MoveExplainBodyProps> = ({
                     lang,
                   })}
                 </p>
-                {!compact && (
-                  <p className="mt-1.5 text-[11px] leading-relaxed ui-text-faint">
-                    {motifDisplayDescription(motif, lang)}
-                  </p>
-                )}
+                <p className="mt-1.5 text-[11px] leading-relaxed ui-text-faint">
+                  {motifDisplayDescription(motif, lang)}
+                </p>
               </article>
             ))
           )}
-          {!compact && (
+          {!compact && !payload.result.usedFallback && payload.result.selected.length > 0 && (
             <p className="text-[10px] leading-snug ui-text-faint">
               {isEn
-                ? 'Motifs adapted from BinProp (MIT). Offline inference only — no external AI call.'
-                : '概念改編自 BinProp（MIT）。僅離線推論，不呼叫外部 AI。'}
+                ? 'Offline Go motifs (BinProp-inspired). No external AI call.'
+                : '離線棋理概念（靈感來自 BinProp）。不呼叫外部 AI。'}
             </p>
           )}
         </div>

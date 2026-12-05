@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：attacking threat initiative */
+/** 自動轉寫自 BinProp go/claude-opus-5：attacking threat initiative（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "a1d8df2475ec2fa5",
-  name: "attacking threat initiative",
-  nameZh: "攻擊威脅主動權",
-  description: "Scanning every empty point as a possible attacking move, the evaluated side owns clearly more safe forcing plays than the opponent - points where a stone that itself keeps two or more liberties would capture, atari or squeeze an eyeless enemy chain that is short of liberties, with extra credit for points hitting two enemy chains at once - so the evaluated side holds the fighting initiative while the opponent is the one whose chains constantly need answers.",
-  descriptionZh: "掃描可安全叫吃、緊氣或夾擊無眼短氣棋串的點；評估方這類強制手段明顯較多。",
+  name: "Attacking initiative",
+  nameZh: "攻擊主動權",
+  description: "You have more safe forcing plays \u2014 atari, squeezing liberties, or hitting two weak groups \u2014 so the opponent answers more often.",
+  descriptionZh: "己方較多可安心叫吃、緊氣、夾擊對方無眼短氣棋的手段，對手較常要應。",
   delta: 0.06342000000000003,
 } as const;
 

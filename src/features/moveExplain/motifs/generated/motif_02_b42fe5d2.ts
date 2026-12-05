@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：army health ledger away from territory */
+/** 自動轉寫自 BinProp go/claude-opus-5：army health ledger away from territory（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "b42fe5d238470a2f",
-  name: "army health ledger away from territory",
-  nameZh: "軍勢健康帳領先",
-  description: "Setting territory and influence aside and scoring only raw army health - prisoners taken once the turn parity is corrected, stone mass squeezed into chains with two liberties or fewer, average breathing room per stone, finished eye points, and the share of stones reduced to crawling on the first two lines - the evaluated side leads the opponent on this combined ledger once the komi White receives is allowed for.",
-  descriptionZh: "不看領地、只比軍隊健康：提子、短氣棋串、平均氣、真眼與低線比例；評估方在此帳上領先。",
+  name: "Healthier shape",
+  nameZh: "棋形較厚",
+  description: "Setting territory aside: captures, liberties, eyes, and whether stones crawl on the edge. This line leaves your army healthier overall.",
+  descriptionZh: "先不談圍空，比誰比較健康：提子、氣、眼位、是否趴在低位。這手讓己方整體更穩。",
   delta: 0.10649999999999998,
 } as const;
 

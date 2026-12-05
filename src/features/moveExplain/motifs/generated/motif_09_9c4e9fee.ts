@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：wall share of contested open areas */
+/** 自動轉寫自 BinProp go/claude-opus-5：wall share of contested open areas（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "9c4e9fee0db6b2e2",
-  name: "wall share of contested open areas",
-  nameZh: "爭議空區牆長領先",
-  description: "Looking only at the still-undecided empty regions that both colours border, the evaluated side owns the longer healthy wall around them, so weighting each region by its size times the imbalance of the two walls the evaluated side is set to take the larger part of the open space.",
-  descriptionZh: "只看雙方都觸及的未定空區，評估方健康牆較長，因而較可能取得該空。",
+  name: "Longer wall on open space",
+  nameZh: "爭議空外勢較長",
+  description: "On undecided areas both sides touch, your healthy wall is longer, so you are likelier to take that space.",
+  descriptionZh: "雙方都碰到的未定空，己方外勢（牆）較長，較有機會拿到那塊空。",
   delta: 0.06380000000000002,
 } as const;
 

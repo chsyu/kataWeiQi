@@ -1,13 +1,13 @@
 // @ts-nocheck
-/** 自動轉寫自 BinProp go/claude-opus-5：upper hand in the hottest local fight */
+/** 自動轉寫自 BinProp go/claude-opus-5：upper hand in the hottest local fight（顯示文案為棋手用語） */
 import { range0, range2, range3, len, __contains, __count, __zip, __repeatFill, __pyIter, __truthy } from '../runtime';
 
 export const motifMeta = {
   id: "38528deb1ac3cffe",
-  name: "upper hand in the hottest local fight",
-  nameZh: "最熱局部戰領先",
-  description: "Locating the single seven-by-seven sector where the two armies are in the heaviest direct contact, the evaluated side is the one winning that main battlefield, judged by its stones there, the empty points its stones reach first through the local gaps, the eye-shaped points only it surrounds, the healthy backup stones it owns in the surrounding ring, and a penalty for its own chains squeezed down to two liberties or fewer.",
-  descriptionZh: "找出接觸最密的七路區域，綜合子力、先手空點、眼形與後援；評估方贏得主戰場。",
+  name: "Winning the main fight",
+  nameZh: "主戰場佔優",
+  description: "Where the armies clash hardest, you have better stones, sente points, eyeshape and backup \u2014 you own that battlefield.",
+  descriptionZh: "雙方交鋒最密的那一塊，己方子力、先手、眼位與後援較好，局部戰比較主動。",
   delta: 0.054159999999999986,
 } as const;
 
