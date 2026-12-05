@@ -46,6 +46,7 @@ import {
   type MistakeDrillSession,
 } from '../utils/mistakeDrill';
 import {
+  AnalysisQueueCanceledError,
   analysisQueue,
   isAnalysisQueueCanceledError,
   isAnalysisQueueStaleError,
@@ -4303,7 +4304,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
           cacheKey: interactiveCacheKey,
           bypassCache: opts?.force === true,
           preempt: true,
-          run: (ctx) => getKataGoEngineClient().analyze({
+          run: (ctx) => {
+            // 關閉 race：defer 檢查通過後、analyze() 之前探針才變成 running 時，
+            // 若仍呼叫 interactive analyze，worker interactiveToken++ 會立刻 abort background 探針
+            // （冷門 2 秒探測與候選短 PV 補算一起死）。候選優先權不變；僅擋 ifIdle。
+            if (opts?.ifIdle && shouldDeferIdleAnalysisForHoverProbe(get().hoverProbe)) {
+              throw new AnalysisQueueCanceledError('Deferred interactive analysis for hover probe');
+            }
+            return getKataGoEngineClient().analyze({
 	          signal: ctx.signal,
 	          positionId: node.id,
 	          parentPositionId: node.parent?.id,
@@ -4348,7 +4356,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 onProgress(analysis);
               }
             : undefined,
-          }),
+          });
+          },
         })
         .then((analysis) => {
           applyAnalysis(analysis, true);

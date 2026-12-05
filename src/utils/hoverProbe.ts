@@ -45,6 +45,8 @@ import { lineViolatesSuperko } from './treeSuperko';
  *    - 進行中的 hover-probe 不可被 continuous interactive preempt 取消
  *    - 新的 hover-probe 可讓 interactive 讓路（否則短 PV 補算永遠卡在「只顯示 1」）
  *    - 探針 running 期間 continuous／ifIdle 不得重開 interactive（interactiveToken 根因）
+ *    - ifIdle 的 interactive 在真正呼叫 analyze() 前必須再檢查一次 defer
+ *      （否則 defer 通過後、探針才變 running 的 race 仍會 token++ 殺探針）
  *
  * 相關檔：Layout.tsx（合併優先權）、GoBoard.tsx（dwell／z-index）、
  * analysisQueue.ts（preempt 保護）、gameStore（continuous／runAnalysis 守衛）、

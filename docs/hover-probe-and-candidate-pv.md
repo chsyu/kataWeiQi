@@ -38,7 +38,8 @@ analysisGroup: 'background'
 1. **`shouldDeferIdleAnalysisForHoverProbe`**  
    `hoverProbe.status === 'running'` 時：
    - continuous loop 休眠等待
-   - `runAnalysis({ ifIdle: true })` 直接 return
+   - `runAnalysis({ ifIdle: true })` 開頭直接 return
+   - **以及** ifIdle interactive 在 `analyze()` 啟動前再檢查一次（關閉「defer 通過後探針才 running」的 race；否則仍會 `interactiveToken++` 殺 background）
 
 2. **分析佇列**（`src/utils/analysisQueue.ts`）  
    - 進行中的 `hover-probe`／`tenuki` 不被 interactive preempt 取消  

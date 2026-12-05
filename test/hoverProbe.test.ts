@@ -103,6 +103,8 @@ describe('hoverProbe', () => {
 
   it('defers idle/continuous interactive only while the hover probe is running', () => {
     // interactiveToken++ 會 abort background；running 期間必須擋 ifIdle 分析。
+    // gameStore.runAnalysis 在開頭與 interactive analyze() 啟動前各檢查一次，
+    // 避免 defer 通過後探針才變 running 的 race；候選列表／選點優先權不變。
     expect(shouldDeferIdleAnalysisForHoverProbe(null)).toBe(false);
     expect(shouldDeferIdleAnalysisForHoverProbe({ status: 'ready' })).toBe(false);
     expect(shouldDeferIdleAnalysisForHoverProbe({ status: 'error' })).toBe(false);

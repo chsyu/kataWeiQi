@@ -21,6 +21,7 @@ alwaysApply: false
 - `requestHoverProbe` 使用 `analysisGroup: 'background'`
 - 新的 **interactive** 分析會 `interactiveToken++`，**所有 background 探針被 abort**
 - 因此：`hoverProbe.status === 'running'` 時必須暫停 continuous／拒絕 `ifIdle` `runAnalysis`（`shouldDeferIdleAnalysisForHoverProbe`）
+- ifIdle interactive 還須在真正 `analyze()` 前再檢查一次 defer，否則仍有 race 會 `interactiveToken++` 殺探針
 
 ## 硬性規則
 
