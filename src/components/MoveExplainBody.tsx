@@ -3,10 +3,8 @@ import { shallow } from 'zustand/shallow';
 import {
   isNineteenByNineteen,
   moveExplainCacheKey,
-  orderExplainPair,
   runMoveExplanation,
   selectMoveExplainComparison,
-  sameIntersection,
   type MoveExplainPayload,
 } from '../features/moveExplain';
 import {
@@ -83,24 +81,17 @@ export const MoveExplainBody: React.FC<MoveExplainBodyProps> = ({
     [analysis],
   );
 
-  const propPair = useMemo(() => {
-    if (compareMoves && compareMoves.length === 2 && !sameIntersection(compareMoves[0], compareMoves[1])) {
-      return orderExplainPair(compareMoves[0], compareMoves[1]);
-    }
-    if (
-      preferredPositive &&
-      preferredNegative &&
-      !sameIntersection(preferredPositive, preferredNegative)
-    ) {
-      return orderExplainPair(preferredPositive, preferredNegative);
-    }
-    return selectMoveExplainComparison({
-      analysis,
-      boardSize: board.length,
-      preferredPositive,
-      preferredNegative,
-    });
-  }, [analysis, board.length, compareMoves, preferredNegative, preferredPositive]);
+  const propPair = useMemo(
+    () =>
+      selectMoveExplainComparison({
+        analysis,
+        boardSize: board.length,
+        preferredPositive,
+        preferredNegative,
+        compareMoves,
+      }),
+    [analysis, board.length, compareMoves, preferredNegative, preferredPositive],
+  );
 
   const [pickerPosKey, setPickerPosKey] = useState<string | null>(null);
   const [pickerNegKey, setPickerNegKey] = useState<string | null>(null);
@@ -268,7 +259,7 @@ export const MoveExplainBody: React.FC<MoveExplainBodyProps> = ({
   };
 
   const optionLabel = (move: CandidateMove, index: number) => {
-    const label = formatBoardMoveLabel(move.x, move.y, board.length);
+    const label = formatBoardMoveLabel(move, board.length);
     return `#${index + 1} ${label}`;
   };
 
