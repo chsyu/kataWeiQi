@@ -94,10 +94,10 @@ describe('SettingsModal', () => {
     const html = renderToStaticMarkup(<SettingsModal onClose={() => undefined} />);
     const source = readFileSync('src/components/SettingsModal.tsx', 'utf8');
 
-    // The native name is only appended when it differs from the English one, so
-    // English renders bare rather than as "English (English)".
+    // 僅繁中／英語：英語不重複括號，繁中則附上 native label。
     expect(html).not.toContain('English (English)');
-    expect(html).toContain('Japanese (日本語)');
+    expect(html).toContain('Chinese (Traditional) (繁體中文)');
+    expect(html).not.toContain('Japanese (日本語)');
     expect(html).toContain('data-settings-locale="true"');
     expect(html).toContain('傳統貝殼白與板岩黑棋子');
     expect(html).toContain('id="settings-board-theme-label"');

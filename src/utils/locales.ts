@@ -8,20 +8,10 @@ export type AppLocaleOption = {
   shortLabel?: string; // Compact code shown in the switcher chip; defaults to value.toUpperCase().
 };
 
+/** 僅列出實際有 UI 文案的語系（繁體中文／English）。 */
 export const APP_LOCALE_OPTIONS: AppLocaleOption[] = [
-  { value: 'en', label: 'English', nativeLabel: 'English', htmlLang: 'en' },
-  { value: 'zh', label: 'Chinese (Simplified)', nativeLabel: '简体中文', htmlLang: 'zh-Hans', shortLabel: '简' },
   { value: 'zh-TW', label: 'Chinese (Traditional)', nativeLabel: '繁體中文', htmlLang: 'zh-Hant', shortLabel: '繁' },
-  { value: 'ko', label: 'Korean', nativeLabel: '한국어', htmlLang: 'ko' },
-  { value: 'ja', label: 'Japanese', nativeLabel: '日本語', htmlLang: 'ja' },
-  { value: 'fr', label: 'French', nativeLabel: 'Français', htmlLang: 'fr' },
-  { value: 'de', label: 'German', nativeLabel: 'Deutsch', htmlLang: 'de' },
-  { value: 'es', label: 'Spanish', nativeLabel: 'Español', htmlLang: 'es' },
-  { value: 'it', label: 'Italian', nativeLabel: 'Italiano', htmlLang: 'it' },
-  { value: 'uk', label: 'Ukrainian', nativeLabel: 'Українська', htmlLang: 'uk' },
-  { value: 'ru', label: 'Russian', nativeLabel: 'Русский', htmlLang: 'ru' },
-  { value: 'pt', label: 'Portuguese', nativeLabel: 'Português', htmlLang: 'pt' },
-  { value: 'vi', label: 'Vietnamese', nativeLabel: 'Tiếng Việt', htmlLang: 'vi' },
+  { value: 'en', label: 'English', nativeLabel: 'English', htmlLang: 'en' },
 ];
 
 const APP_LOCALE_IDS = new Set<AppLocaleId>(APP_LOCALE_OPTIONS.map((locale) => locale.value));
@@ -47,12 +37,11 @@ function appLocaleFromLanguageTag(languageTag: unknown): AppLocaleId | null {
   if (typeof languageTag !== 'string') return null;
   const normalized = languageTag.trim().toLowerCase().replace('_', '-');
   if (!normalized) return null;
-  // Traditional-Chinese tags (zh-TW / zh-HK / zh-Hant) resolve to the Traditional locale;
-  // any other zh-* falls through to Simplified below.
-  if (/^zh-(tw|hk|mo|hant)/.test(normalized)) return 'zh-TW';
+  // 任何中文瀏覽器標籤都對應到繁體中文（簡中未實作獨立介面）。
+  if (normalized === 'zh' || normalized.startsWith('zh-')) return 'zh-TW';
   const [baseLanguage] = normalized.split('-');
-  if (!baseLanguage) return null;
-  return isAppLocaleId(baseLanguage) ? baseLanguage : null;
+  if (baseLanguage === 'en') return 'en';
+  return null;
 }
 
 export function getPreferredAppLocaleId(languageTags?: readonly unknown[]): AppLocaleId {

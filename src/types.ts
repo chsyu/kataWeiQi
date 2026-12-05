@@ -148,7 +148,8 @@ export type ResolvedUiThemeId = 'noir' | 'kaya' | 'studio' | 'light';
 export type UiThemeId = ResolvedUiThemeId | 'system';
 export type UiDensityId = 'compact' | 'comfortable' | 'large';
 export type AnalysisExperience = 'coach' | 'pro';
-export type AppLocaleId = 'en' | 'zh' | 'zh-TW' | 'ko' | 'ja' | 'fr' | 'de' | 'es' | 'it' | 'uk' | 'ru' | 'pt' | 'vi';
+/** 介面實際支援的語系：僅繁體中文與英語。 */
+export type AppLocaleId = 'en' | 'zh-TW';
 
 export interface GameSettings {
   appLocale: AppLocaleId;

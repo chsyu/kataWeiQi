@@ -9,36 +9,33 @@ import {
 } from '../src/utils/locales';
 
 describe('app locales', () => {
-  it('matches Kaya locale coverage with browser language metadata', () => {
-    expect(APP_LOCALE_OPTIONS.map((locale) => locale.value)).toEqual([
-      'en', 'zh', 'zh-TW', 'ko', 'ja', 'fr', 'de', 'es', 'it', 'uk', 'ru', 'pt', 'vi',
-    ]);
-    expect(getAppLocaleHtmlLang('zh')).toBe('zh-Hans');
+  it('僅提供實際可用的繁體中文與英語', () => {
+    expect(APP_LOCALE_OPTIONS.map((locale) => locale.value)).toEqual(['zh-TW', 'en']);
     expect(getAppLocaleHtmlLang('zh-TW')).toBe('zh-Hant');
-    expect(getAppLocaleHtmlLang('ja')).toBe('ja');
-    expect(getAppLocaleShortLabel('de')).toBe('DE');
-    expect(getAppLocaleOption('it').nativeLabel).toBe('Italiano');
-    expect(getAppLocaleOption('pt').nativeLabel).toBe('Português');
-    expect(getAppLocaleOption('vi').nativeLabel).toBe('Tiếng Việt');
+    expect(getAppLocaleHtmlLang('en')).toBe('en');
+    expect(getAppLocaleShortLabel('zh-TW')).toBe('繁');
+    expect(getAppLocaleShortLabel('en')).toBe('EN');
+    expect(getAppLocaleOption('zh-TW').nativeLabel).toBe('繁體中文');
+    expect(getAppLocaleOption('en').nativeLabel).toBe('English');
   });
 
   it('validates persisted locale ids defensively', () => {
     expect(isAppLocaleId('en')).toBe(true);
-    expect(isAppLocaleId('it')).toBe(true);
-    expect(isAppLocaleId('pt')).toBe(true);
-    expect(isAppLocaleId('nl')).toBe(false); // Dutch is not a supported locale
+    expect(isAppLocaleId('zh-TW')).toBe(true);
+    expect(isAppLocaleId('ja')).toBe(false);
+    expect(isAppLocaleId('zh')).toBe(false);
+    expect(isAppLocaleId('pt')).toBe(false);
+    expect(isAppLocaleId('nl')).toBe(false);
     expect(isAppLocaleId(null)).toBe(false);
-    expect(getAppLocaleOption('en').nativeLabel).toBe('English');
   });
 
   it('chooses the first supported browser language before falling back to English', () => {
-    expect(getPreferredAppLocaleId(['fr-CA', 'en-US'])).toBe('fr');
-    // pt is supported now, so it wins ahead of the later zh-TW tag.
-    expect(getPreferredAppLocaleId(['pt-BR', 'zh-TW'])).toBe('pt');
-    expect(getPreferredAppLocaleId(['zh-CN'])).toBe('zh');
-    // Traditional-Chinese browser tags resolve to the Traditional locale.
-    expect(getPreferredAppLocaleId(['nl-NL', 'zh-TW'])).toBe('zh-TW'); // skips unsupported Dutch
-    expect(getPreferredAppLocaleId(['de_DE'])).toBe('de');
-    expect(getPreferredAppLocaleId(['', null, 'nl-NL'])).toBe('en'); // no supported lang → English
+    expect(getPreferredAppLocaleId(['fr-CA', 'en-US'])).toBe('en');
+    expect(getPreferredAppLocaleId(['pt-BR', 'zh-TW'])).toBe('zh-TW');
+    expect(getPreferredAppLocaleId(['zh-CN'])).toBe('zh-TW');
+    expect(getPreferredAppLocaleId(['zh-HK'])).toBe('zh-TW');
+    expect(getPreferredAppLocaleId(['nl-NL', 'zh-TW'])).toBe('zh-TW');
+    expect(getPreferredAppLocaleId(['de_DE'])).toBe('en');
+    expect(getPreferredAppLocaleId(['', null, 'nl-NL'])).toBe('en');
   });
 });
