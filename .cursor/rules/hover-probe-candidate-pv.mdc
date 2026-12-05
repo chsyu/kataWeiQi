@@ -29,7 +29,8 @@ alwaysApply: false
 |------|------|
 | 顯示優先權 | 列表 hover > 棋盤選點 > 探針；同座標才 `preferRicherCandidatePv` |
 | Dwell | 僅非選點冷門空點；選點上禁止啟動探針；取消後短重試 |
-| 有用 PV | `HOVER_PROBE_MIN_USEFUL_PV≥6`，勿用 2 當門檻（會只剩兩手） |
+| 兩段式 | `quick` 先出結果，持續 hover 再 `enrich` 補長；勿改回單段重搜索等 4 秒+ |
+| 有用 PV | `HOVER_PROBE_MIN_USEFUL_PV≥6` 決定是否 enrich；勿用 2 當最終門檻 |
 | z-index | PV=20 > hints=16；**禁止**把 hints 提到 PV 之上「拯救色圈」 |
 | Queue | 進行中 hover-probe 不受 interactive preempt；可請 interactive 讓路 |
 | Continuous | 探針 running 期間**不得**重開 interactive |

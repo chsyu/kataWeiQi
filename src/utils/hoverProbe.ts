@@ -48,6 +48,11 @@ import { lineViolatesSuperko } from './treeSuperko';
  *    - ifIdle 的 interactive 在真正呼叫 analyze() 前必須再檢查一次 defer
  *      （否則 defer 通過後、探針才變 running 的 race 仍會 token++ 殺探針）
  *
+ * 5) 兩段式延遲（UX）：
+ *    - quick：停滿 dwell 後低 visits 先出勝負＋粗 PV（體感約 2 秒+亞秒級）
+ *    - enrich：quick 仍短且探針仍佔同點時自動加深；畫面上保留 quick 結果勿清空
+ *    - 禁止改回「單段高 visits 等 4 秒+ 才第一次顯示」
+ *
  * 相關檔：Layout.tsx（合併優先權）、GoBoard.tsx（dwell／z-index）、
  * analysisQueue.ts（preempt 保護）、gameStore（continuous／runAnalysis 守衛）、
  * engine/katago/analyzeAbort.ts（background 對 interactive 讓路語意）。
@@ -60,20 +65,31 @@ export const HOVER_PROBE_DWELL_MS = 2000;
 /** 探針被取消後，游標仍在原點時的短重試間隔（避免再等完整 dwell）。 */
 export const HOVER_PROBE_RETRY_MS = 350;
 
-/** 冷門點離樹分析的 visits（需夠深才能抽出多手 PV；不覆寫節點分析）。 */
-export const HOVER_PROBE_VISITS = 160;
+/**
+ * 兩段式探針（UX：停約 2 秒就要先看到東西，持續 hover 再補長）：
+ * - quick：低 visits／短時限，先出勝負值＋粗略後續
+ * - enrich：同點仍在游標下時加深，補足較長 PV
+ */
+export const HOVER_PROBE_QUICK_VISITS = 40;
+export const HOVER_PROBE_QUICK_MAX_TIME_MS = 800;
+export const HOVER_PROBE_QUICK_PV_LEN = 5;
 
-/** 冷門點探測的時間上限（毫秒）。 */
-export const HOVER_PROBE_MAX_TIME_MS = 3500;
+export const HOVER_PROBE_ENRICH_VISITS = 120;
+export const HOVER_PROBE_ENRICH_MAX_TIME_MS = 2800;
+export const HOVER_PROBE_ENRICH_PV_LEN = 10;
 
 /**
- * 少於此長度的 PV 無法當成「有後續變化」。
- * 門檻太低（例如 2）會走快路徑／停止補算，棋盤上往往只剩兩手編號。
+ * 少於此長度視為仍需 enrich。
+ * 門檻太低（例如 2）會停在兩手；quick 可先低於此門檻顯示，再背景補長。
  */
 export const HOVER_PROBE_MIN_USEFUL_PV = 6;
 
-/** 探針離樹分析時 analysisPVLen 下限（含本手後的後續深度）。 */
-export const HOVER_PROBE_MIN_ANALYSIS_PV_LEN = 10;
+/** @deprecated 相容舊名：等同 enrich visits */
+export const HOVER_PROBE_VISITS = HOVER_PROBE_ENRICH_VISITS;
+/** @deprecated 相容舊名：等同 enrich 時限 */
+export const HOVER_PROBE_MAX_TIME_MS = HOVER_PROBE_ENRICH_MAX_TIME_MS;
+/** @deprecated 相容舊名：等同 enrich PV 長度 */
+export const HOVER_PROBE_MIN_ANALYSIS_PV_LEN = HOVER_PROBE_ENRICH_PV_LEN;
 
 export type HoverProbeStatus = 'running' | 'ready' | 'error';
 
@@ -113,6 +129,9 @@ export function preferRicherCandidatePv(
   };
 }
 
+/** 探針階段：quick 先出結果，enrich 持續 hover 時加深。 */
+export type HoverProbePhase = 'quick' | 'enrich';
+
 /**
  * 滑鼠停留探測的短暫狀態。不掛在棋譜樹上：描述的是「若下在此」的假設局面。
  */
@@ -123,6 +142,8 @@ export type HoverProbeState = {
   status: HoverProbeStatus;
   move: CandidateMove | null;
   error?: string;
+  /** 預設 quick；enrich 表示正在／已經加深補長。 */
+  phase?: HoverProbePhase;
 };
 
 /** 不掛樹的落子模擬結果，供引擎分析假設局面。 */

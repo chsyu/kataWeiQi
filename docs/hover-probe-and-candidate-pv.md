@@ -54,7 +54,7 @@ analysisGroup: 'background'
    - 僅冷門空點（不在選點／熱力圖 map）停留 2 秒才探測  
    - Timer 不得因分析進度重設 `hoverMoveMap` 物件身分而重跑（用布林 gate + ref）  
    - 探測被取消時以短間隔重試（`HOVER_PROBE_RETRY_MS`），勿再空等完整 dwell  
-   - 有用 PV 門檻 `HOVER_PROBE_MIN_USEFUL_PV`（≥6）與足夠 visits／`analysisPvLen`，避免只顯示兩手
+   - **兩段式**：`quick`（低 visits／短時限）先出勝負值＋粗略後續；若 PV 仍短且探針仍佔著該點，自動 `enrich` 補長——體感應接近「停 2 秒就先看到」，而非等 4 秒+
 
 5. **Canvas z-index**（勿對調來「修」另一邊）  
    - PV overlay = **20**（變化圖必須壓過選點）  

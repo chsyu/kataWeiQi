@@ -3,6 +3,9 @@ import {
   candidatePvNeedsExpansion,
   findHoverProbeCandidate,
   formatHoverProbeLabel,
+  HOVER_PROBE_ENRICH_VISITS,
+  HOVER_PROBE_QUICK_MAX_TIME_MS,
+  HOVER_PROBE_QUICK_VISITS,
   preferRicherCandidatePv,
   shouldDeferIdleAnalysisForHoverProbe,
   synthesizeHoverProbeMove,
@@ -112,5 +115,10 @@ describe('hoverProbe', () => {
     expect(shouldDeferIdleAnalysisForHoverProbe({ status: 'ready' })).toBe(false);
     expect(shouldDeferIdleAnalysisForHoverProbe({ status: 'error' })).toBe(false);
     expect(shouldDeferIdleAnalysisForHoverProbe({ status: 'running' })).toBe(true);
+  });
+
+  it('keeps quick probe cheaper than enrich so first paint stays near dwell time', () => {
+    expect(HOVER_PROBE_QUICK_VISITS).toBeLessThan(HOVER_PROBE_ENRICH_VISITS);
+    expect(HOVER_PROBE_QUICK_MAX_TIME_MS).toBeLessThanOrEqual(1000);
   });
 });

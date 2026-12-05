@@ -959,11 +959,12 @@ export const GoBoard: React.FC<GoBoardProps> = ({
   // stone the player is trying to place.
   const [hoverFromHoveringPointer, setHoverFromHoveringPointer] = useState(false);
 
+  // quick 結果／enrich 進行中只要有 move 就顯示勝負值，避免等 enrich 完才出現數字。
   const activeHoverProbe =
     hoverProbe &&
     hoverProbe.nodeId === currentNode.id &&
-    hoverProbe.status === 'ready' &&
-    hoverProbe.move
+    hoverProbe.move &&
+    (hoverProbe.status === 'ready' || hoverProbe.status === 'running')
       ? hoverProbe
       : null;
 

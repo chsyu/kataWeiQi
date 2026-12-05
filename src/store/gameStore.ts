@@ -29,12 +29,17 @@ import { computeTenukiValue, opponentFollowUp, type TenukiAnalysisState } from '
 import {
   candidatePvNeedsExpansion,
   findHoverProbeCandidate,
-  HOVER_PROBE_MAX_TIME_MS,
-  HOVER_PROBE_MIN_ANALYSIS_PV_LEN,
-  HOVER_PROBE_VISITS,
+  HOVER_PROBE_ENRICH_MAX_TIME_MS,
+  HOVER_PROBE_ENRICH_PV_LEN,
+  HOVER_PROBE_ENRICH_VISITS,
+  HOVER_PROBE_QUICK_MAX_TIME_MS,
+  HOVER_PROBE_QUICK_PV_LEN,
+  HOVER_PROBE_QUICK_VISITS,
+  preferRicherCandidatePv,
   shouldDeferIdleAnalysisForHoverProbe,
   simulateHoverProbeMove,
   synthesizeHoverProbeMove,
+  type HoverProbePhase,
   type HoverProbeState,
 } from '../utils/hoverProbe';
 import {
@@ -2165,16 +2170,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   /**
    * Desktop empty-point dwell: show score + PV for (x,y) without committing.
-   * Fast path reuses a root candidate; slow path analyzes the post-move
-   * position off-tree (same discipline as analyzeTenuki).
+   * 兩段式：quick 先出粗結果；若 PV 仍短且游標仍在，自動 enrich 補長。
+   * Fast path reuses a root candidate when it already has a useful PV.
    */
   requestHoverProbe: (x, y) => {
     const state = get();
     const node = state.currentNode;
     const existing = state.hoverProbe;
     if (existing && existing.nodeId === node.id && existing.x === x && existing.y === y) {
-      // 已在補算、或已有足夠長的 PV → 不用重跑
       if (existing.status === 'running') return;
+      // 已 enrich 完成、或 quick 結果已夠長 → 不用重跑
       if (existing.status === 'ready' && !candidatePvNeedsExpansion(existing.move)) return;
     }
 
@@ -2193,7 +2198,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       x,
       y
     );
-    // 淺搜候選常只有 1 手 PV；這種情況不能走快路徑，否則棋盤只會出現「1」。
+    // 候選已有足夠長 PV：直接顯示，不必離樹。
     if (cached && !candidatePvNeedsExpansion(cached)) {
       hoverProbeToken++;
       analysisQueue.cancelGroup('hover-probe');
@@ -2204,10 +2209,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
           y,
           status: 'ready',
           move: cached,
+          phase: 'enrich',
         },
       });
       return;
     }
+
+    // ready 但 PV 仍短 → 進入加深；否則先跑 quick。
+    const phase: HoverProbePhase =
+      existing &&
+      existing.nodeId === node.id &&
+      existing.x === x &&
+      existing.y === y &&
+      existing.status === 'ready' &&
+      candidatePvNeedsExpansion(existing.move)
+        ? 'enrich'
+        : 'quick';
 
     const rules = state.settings.gameRules;
     const simulated = simulateHoverProbeMove({
@@ -2228,8 +2245,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const sideToMove = state.currentPlayer;
     const komi = komiWithHandicapBonus(state.rootNode.gameState.board, rules, state.komi);
     const modelUrl = resolveModelUrlForFetch(state.settings.katagoModelUrl);
-    const visits = clampAnalysisVisits(HOVER_PROBE_VISITS);
-    const maxTimeMs = Math.max(25, Math.min(HOVER_PROBE_MAX_TIME_MS, ENGINE_MAX_TIME_MS));
+    const visits = clampAnalysisVisits(
+      phase === 'enrich' ? HOVER_PROBE_ENRICH_VISITS : HOVER_PROBE_QUICK_VISITS,
+    );
+    const maxTimeMs = Math.max(
+      25,
+      Math.min(
+        phase === 'enrich' ? HOVER_PROBE_ENRICH_MAX_TIME_MS : HOVER_PROBE_QUICK_MAX_TIME_MS,
+        ENGINE_MAX_TIME_MS,
+      ),
+    );
+    const analysisPvLen =
+      phase === 'enrich'
+        ? Math.max(HOVER_PROBE_ENRICH_PV_LEN, Math.min(state.settings.katagoAnalysisPvLen, 20))
+        : Math.max(HOVER_PROBE_QUICK_PV_LEN, Math.min(state.settings.katagoAnalysisPvLen, 8));
     const beforeRepetition = repetitionHistoryForNode(node, rules);
     const repetitionHistory = beforeRepetition
       ? [...new Set([...beforeRepetition, situationalKey(simulated.board, simulated.currentPlayer)])].sort()
@@ -2250,6 +2279,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       s.hoverProbe.x === x &&
       s.hoverProbe.y === y;
 
+    // enrich 時保留 quick 的 move，避免畫面空白再等數秒。
+    const placeholderMove =
+      phase === 'enrich' && existing?.move
+        ? existing.move
+        : cached;
+
     analysisQueue.cancelGroup('hover-probe');
     set({
       hoverProbe: {
@@ -2257,8 +2292,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         x,
         y,
         status: 'running',
-        // 先放短 PV 佔位，補算完成後換成完整後續變化
-        move: cached,
+        move: placeholderMove,
+        phase,
       },
     });
 
@@ -2266,8 +2301,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     void analysisQueue
       .enqueue<KataGoAnalysisPayload>({
-        id: `hover-probe:${node.id}:${x},${y}`,
-        label: 'Hover probe',
+        id: `hover-probe:${phase}:${node.id}:${x},${y}`,
+        label: phase === 'enrich' ? 'Hover probe enrich' : 'Hover probe quick',
         group: 'hover-probe',
         priority: ANALYSIS_QUEUE_PRIORITY.hoverProbe,
         // 請持續加深的 interactive 讓路：否則候選短 PV 補算／冷門點探針會一直卡在「1」。
@@ -2275,11 +2310,18 @@ export const useGameStore = create<GameStore>((set, get) => ({
         // 契約見 hoverProbe.ts 檔首不變式。
         preempt: true,
         staleKey: 'hover-probe',
-        cacheKey: analysisCacheKey('hover-probe', positionKey, modelUrl, state.settings.katagoBackend, visits),
+        cacheKey: analysisCacheKey(
+          'hover-probe',
+          phase,
+          positionKey,
+          modelUrl,
+          state.settings.katagoBackend,
+          visits,
+        ),
         run: (ctx) =>
           getKataGoEngineClient().analyze({
             signal: ctx.signal,
-            positionId: `${node.id}:hover:${x},${y}`,
+            positionId: `${node.id}:hover:${phase}:${x},${y}`,
             positionKey,
             modelUrl,
             backend: state.settings.katagoBackend,
@@ -2292,11 +2334,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
             komi,
             rules,
             topK: Math.max(1, Math.min(state.settings.katagoTopK, 8)),
-            // 探針必須帶出多手後續；不可被過低設定／淺搜壓成只剩兩手。
-            analysisPvLen: Math.max(
-              HOVER_PROBE_MIN_ANALYSIS_PV_LEN,
-              Math.min(state.settings.katagoAnalysisPvLen, 20),
-            ),
+            analysisPvLen,
             visits,
             maxTimeMs,
             batchSize: Math.max(1, Math.min(state.settings.katagoBatchSize, 64)),
@@ -2327,6 +2365,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
           afterMove,
           rootBefore,
         });
+        // enrich 時若新 PV 沒比較長，保留畫面上的舊線，只更新勝負值。
+        const mergedMove =
+          phase === 'enrich' && placeholderMove
+            ? preferRicherCandidatePv(
+                { ...placeholderMove, winRate: move.winRate, scoreLead: move.scoreLead, pointsLost: move.pointsLost, visits: move.visits },
+                move,
+              ) ?? move
+            : move;
         set((s) =>
           ownsResult(s)
             ? {
@@ -2335,46 +2381,94 @@ export const useGameStore = create<GameStore>((set, get) => ({
                   x,
                   y,
                   status: 'ready',
-                  move,
+                  move: mergedMove,
+                  phase,
                 },
               }
             : {}
         );
+        // quick 完成且仍過短：若游標邏輯上仍佔著此探針，自動加深（使用者持續 hover）。
+        if (
+          phase === 'quick' &&
+          candidatePvNeedsExpansion(mergedMove) &&
+          ownsResult(get())
+        ) {
+          queueMicrotask(() => {
+            const latest = get();
+            if (
+              latest.hoverProbe?.nodeId === node.id &&
+              latest.hoverProbe.x === x &&
+              latest.hoverProbe.y === y &&
+              latest.hoverProbe.status === 'ready' &&
+              latest.hoverProbe.phase === 'quick' &&
+              candidatePvNeedsExpansion(latest.hoverProbe.move)
+            ) {
+              latest.requestHoverProbe(x, y);
+            }
+          });
+        }
       })
       .catch((err: unknown) => {
         if (isAnalysisCanceled(err)) {
           // 標記 canceled，讓 GoBoard 以短間隔重試（勿默默變 null 讓使用者空等完整 dwell）。
-          set((s) =>
-            ownsResult(s)
-              ? {
-                  hoverProbe: {
-                    nodeId: node.id,
-                    x,
-                    y,
-                    status: 'error',
-                    move: null,
-                    error: 'canceled',
-                  },
-                }
-              : {}
-          );
-          return;
-        }
-        const message = err instanceof Error ? err.message : String(err);
-        set((s) =>
-          ownsResult(s)
-            ? {
+          // enrich 被取消時保留 quick 畫面，勿整段清空。
+          set((s) => {
+            if (!ownsResult(s)) return {};
+            if (phase === 'enrich' && placeholderMove) {
+              return {
                 hoverProbe: {
                   nodeId: node.id,
                   x,
                   y,
-                  status: 'error',
-                  move: null,
-                  error: message,
+                  status: 'ready',
+                  move: placeholderMove,
+                  phase: 'quick',
                 },
-              }
-            : {}
-        );
+              };
+            }
+            return {
+              hoverProbe: {
+                nodeId: node.id,
+                x,
+                y,
+                status: 'error',
+                move: null,
+                error: 'canceled',
+                phase,
+              },
+            };
+          });
+          return;
+        }
+        const message = err instanceof Error ? err.message : String(err);
+        set((s) => {
+          if (!ownsResult(s)) return {};
+          // enrich 失敗仍保留 quick 畫面，避免空白重試迴圈。
+          if (phase === 'enrich' && placeholderMove) {
+            return {
+              hoverProbe: {
+                nodeId: node.id,
+                x,
+                y,
+                status: 'ready',
+                move: placeholderMove,
+                phase: 'quick',
+                error: message,
+              },
+            };
+          }
+          return {
+            hoverProbe: {
+              nodeId: node.id,
+              x,
+              y,
+              status: 'error',
+              move: null,
+              error: message,
+              phase,
+            },
+          };
+        });
       });
   },
 
