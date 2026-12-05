@@ -65,6 +65,7 @@
 ## 5. Cursor 開發協作指令習慣
 - 每次修改前，先用簡短條列說明「預計修改的檔案路徑」與「是否會觸及核心引擎層」。
 - 優先保持元件小而美（單一檔案不超過 300 行），將複雜數學運算（如透視變換矩陣、MCTS 區域過濾）抽離為獨立的純函式（Pure Functions）放在 `src/utils/` 中，方便單元測試。
+- **停留探針 ∩ 候選 PV**：兩者必須並存。改 hover／分析佇列／持續分析／棋盤 overlay 前必讀 `docs/hover-probe-and-candidate-pv.md` 與 `.cursor/rules/hover-probe-candidate-pv.mdc`；勿再對調圖層或關掉探針來「修」候選變化（真正根因常是 background 探針被 interactiveToken 掐死）。
 
 ---
 

@@ -1,0 +1,40 @@
+---
+description: 停留探針與候選 PV 必須並存；勿再修一邊拆另一邊（interactiveToken／圖層／優先權）
+globs: src/utils/hoverProbe.ts,src/utils/analysisQueue.ts,src/store/gameStore.ts,src/components/GoBoard.tsx,src/components/Layout.tsx,src/components/CandidateMoveList.tsx,src/engine/katago/analyzeAbort.ts,docs/hover-probe-and-candidate-pv.md
+alwaysApply: false
+---
+
+# 停留探針 ∩ 候選 PV（禁止二選一）
+
+完整說明見 [`docs/hover-probe-and-candidate-pv.md`](docs/hover-probe-and-candidate-pv.md)。程式內契約見 `src/utils/hoverProbe.ts` 檔首。
+
+## 改這些檔之前先自問
+
+1. 冷門空點停 2 秒還有損益＋後續 PV 嗎？
+2. hover 候選色圈／列表還有多手編號變化嗎？
+3. 持續分析開著時，上面兩項是否仍成立？
+
+任一為「否」→ 這次改動不合格。
+
+## 真正根因（勿再誤判成「圖層」）
+
+- `requestHoverProbe` 使用 `analysisGroup: 'background'`
+- 新的 **interactive** 分析會 `interactiveToken++`，**所有 background 探針被 abort**
+- 因此：`hoverProbe.status === 'running'` 時必須暫停 continuous／拒絕 `ifIdle` `runAnalysis`（`shouldDeferIdleAnalysisForHoverProbe`）
+
+## 硬性規則
+
+| 項目 | 規則 |
+|------|------|
+| 顯示優先權 | 列表 hover > 棋盤選點 > 探針；同座標才 `preferRicherCandidatePv` |
+| Dwell | 僅非選點冷門空點；選點上禁止啟動探針 |
+| z-index | PV=20 > hints=16；**禁止**把 hints 提到 PV 之上「拯救色圈」 |
+| Queue | 進行中 hover-probe 不受 interactive preempt；可請 interactive 讓路 |
+| Continuous | 探針 running 期間**不得**重開 interactive |
+
+## 禁止的「快速修法」
+
+- 為顯示候選色圈而把 hints z-index 提到 PV 之上 → 後續變化圖消失
+- 為候選 PV 穩定而關掉／重設 2 秒 dwell → 探針消失
+- 只做 queue preempt、不暫停 continuous → interactiveToken 反殺探針
+- 把探針改成永遠搶 `activeHoverMove` → 候選後續消失
