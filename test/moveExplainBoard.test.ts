@@ -109,6 +109,29 @@ describe('moveExplain selectComparison', () => {
     expect(cmp?.negativeGtp).toBe('D4');
   });
 
+  it('orders an arbitrary pair by engine rank', () => {
+    const weaker = analysis.moves[2]!;
+    const stronger = analysis.moves[1]!;
+    const cmp = selectMoveExplainComparison({
+      analysis,
+      boardSize: 19,
+      compareMoves: [weaker, stronger],
+    });
+    expect(cmp?.positiveGtp).toBe('Q16');
+    expect(cmp?.negativeGtp).toBe('D4');
+  });
+
+  it('accepts preferredPositive with preferredNegative', () => {
+    const cmp = selectMoveExplainComparison({
+      analysis,
+      boardSize: 19,
+      preferredPositive: analysis.moves[2]!,
+      preferredNegative: analysis.moves[1]!,
+    });
+    expect(cmp?.positiveGtp).toBe('Q16');
+    expect(cmp?.negativeGtp).toBe('D4');
+  });
+
   it('returns null on non-19 or insufficient candidates', () => {
     expect(selectMoveExplainComparison({ analysis, boardSize: 13 })).toBeNull();
     expect(

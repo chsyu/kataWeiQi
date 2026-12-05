@@ -13,7 +13,9 @@ export type MoveExplainRequest = {
   board: BoardState;
   toPlay: Player;
   analysis: AnalysisResult | null | undefined;
+  preferredPositive?: CandidateMove | null;
   preferredNegative?: CandidateMove | null;
+  compareMoves?: readonly [CandidateMove, CandidateMove] | null;
   suicideLegal?: boolean;
 };
 
@@ -44,7 +46,9 @@ export function buildMoveExplanation(args: MoveExplainRequest): MoveExplainPaylo
   const comparison = selectMoveExplainComparison({
     analysis: args.analysis,
     boardSize: args.board.length,
+    preferredPositive: args.preferredPositive,
     preferredNegative: args.preferredNegative,
+    compareMoves: args.compareMoves,
   });
   if (!comparison) {
     throw new Error('需要至少兩個候選著手才能解釋');

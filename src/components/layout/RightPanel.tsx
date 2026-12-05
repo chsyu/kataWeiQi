@@ -910,7 +910,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   : updatePanels((current) => ({ moveExplainOpen: !current.moveExplainOpen })),
               wrapperClassName: 'flex flex-col min-h-0',
               contentClassName: 'panel-section-content p-2 move-explain-panel-scroll',
-              children: <MoveExplainBody showHeader preferredNegative={null} />,
+              children: <MoveExplainBody showHeader allowPairPicker preferredNegative={null} />,
             })}
 
             {/* Comment / Notes */}

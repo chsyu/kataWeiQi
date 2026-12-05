@@ -40,7 +40,9 @@ export function runMoveExplanation(args: {
   board: BoardState;
   toPlay: Player;
   analysis: AnalysisResult;
+  preferredPositive?: CandidateMove | null;
   preferredNegative?: CandidateMove | null;
+  compareMoves?: readonly [CandidateMove, CandidateMove] | null;
   suicideLegal?: boolean;
 }): Promise<MoveExplainPayload> {
   const id = nextRequestId;
@@ -50,7 +52,9 @@ export function runMoveExplanation(args: {
     board: args.board,
     toPlay: args.toPlay,
     analysis: args.analysis,
+    preferredPositive: args.preferredPositive ?? null,
     preferredNegative: args.preferredNegative ?? null,
+    compareMoves: args.compareMoves ?? null,
     suicideLegal: args.suicideLegal,
   };
   return new Promise((resolve, reject) => {

@@ -7,7 +7,9 @@ export type MoveExplainWorkerRequest = {
   board: BoardState;
   toPlay: Player;
   analysis: AnalysisResult;
+  preferredPositive?: CandidateMove | null;
   preferredNegative?: CandidateMove | null;
+  compareMoves?: readonly [CandidateMove, CandidateMove] | null;
   suicideLegal?: boolean;
 };
 
@@ -22,7 +24,9 @@ self.onmessage = (event: MessageEvent<MoveExplainWorkerRequest>) => {
       board: msg.board,
       toPlay: msg.toPlay,
       analysis: msg.analysis,
+      preferredPositive: msg.preferredPositive,
       preferredNegative: msg.preferredNegative,
+      compareMoves: msg.compareMoves,
       suicideLegal: msg.suicideLegal,
     });
     const response: MoveExplainWorkerResponse = { id: msg.id, type: 'result', payload };

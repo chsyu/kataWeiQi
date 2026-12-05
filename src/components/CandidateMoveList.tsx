@@ -140,12 +140,51 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
   // One row at a time may open its principal variation as text.
   const [openPv, setOpenPv] = useState<{ nodeId: string; key: string } | null>(null);
   const pvOpenKey = openPv?.nodeId === nodeId ? openPv.key : null;
-  // 19 路走法解釋：一次只展開一列的對比說明。
-  const [openExplain, setOpenExplain] = useState<{ nodeId: string; key: string } | null>(null);
-  const explainOpenKey = openExplain?.nodeId === nodeId ? openExplain.key : null;
+  // 19 路走法解釋：先點一手、再點另一手，比較該對候選。
+  const [explainPickKey, setExplainPickKey] = useState<{ nodeId: string; key: string } | null>(null);
+  const [explainPair, setExplainPair] = useState<{
+    nodeId: string;
+    aKey: string;
+    bKey: string;
+    anchorKey: string;
+  } | null>(null);
+  const pickKey = explainPickKey?.nodeId === nodeId ? explainPickKey.key : null;
+  const activePair = explainPair?.nodeId === nodeId ? explainPair : null;
+  const explainOpenKey = activePair?.anchorKey ?? null;
   const pvListId = React.useId();
   const explainListId = React.useId();
   const canExplainMoves = boardSize === MOVE_EXPLAIN_BOARD_SIZE && (moves?.length ?? 0) >= 2;
+
+  const clearExplainSelection = () => {
+    setExplainPickKey(null);
+    setExplainPair(null);
+  };
+
+  const onExplainToggle = (key: string) => {
+    if (activePair && (activePair.aKey === key || activePair.bKey === key)) {
+      clearExplainSelection();
+      return;
+    }
+    if (pickKey === key) {
+      setExplainPickKey(null);
+      return;
+    }
+    if (pickKey && pickKey !== key) {
+      setExplainPair({ nodeId, aKey: pickKey, bKey: key, anchorKey: key });
+      setExplainPickKey(null);
+      return;
+    }
+    setExplainPair(null);
+    setExplainPickKey({ nodeId, key });
+  };
+
+  const pairMoves = useMemo(() => {
+    if (!activePair || !moves) return null;
+    const a = moves.find((m) => moveKey(m) === activePair.aKey);
+    const b = moves.find((m) => moveKey(m) === activePair.bKey);
+    if (!a || !b) return null;
+    return [a, b] as const;
+  }, [activePair, moves]);
   const clearPreviewOnBlur = (event: React.FocusEvent<HTMLButtonElement>) => {
     if (!(event.relatedTarget instanceof Node) || !event.currentTarget.parentElement?.contains(event.relatedTarget)) onHover(null);
   };
@@ -195,6 +234,16 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
           : `calc(${maxRows} * var(--candidate-row-height, 1.75rem) + 1.5rem)`,
       }}
     >
+      {canExplainMoves && pickKey && (
+        <p className="candidate-explain-hint" data-candidate-explain-hint="pick">
+          {isEn
+            ? 'Tap ? on another candidate to compare.'
+            : '再點另一手的「解」以比較這兩手。'}
+          <button type="button" className="candidate-explain-hint-cancel" onClick={clearExplainSelection}>
+            {isEn ? 'Cancel' : '取消'}
+          </button>
+        </p>
+      )}
       <div className="candidate-list-head">
         <span className="cl-rank" aria-hidden="true">#</span>
         <span className="cl-move">
@@ -311,30 +360,49 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
                 {canExplainMoves && (
                   <button
                     type="button"
-                    className={`cl-explain-toggle${explainOpen ? ' is-open' : ''}`}
+                    className={`cl-explain-toggle${explainOpen ? ' is-open' : ''}${pickKey === key ? ' is-picked' : ''}${
+                      activePair && (activePair.aKey === key || activePair.bKey === key) ? ' is-paired' : ''
+                    }`}
                     aria-expanded={explainOpen}
                     aria-controls={explainId}
+                    aria-pressed={pickKey === key || Boolean(activePair && (activePair.aKey === key || activePair.bKey === key))}
                     aria-label={
                       explainOpen
                         ? isEn
-                          ? `Hide explanation for ${label}`
-                          : `收合 ${label} 的走法解釋`
-                        : isEn
-                          ? `Explain ${label}`
-                          : `解釋 ${label}`
+                          ? `Hide comparison involving ${label}`
+                          : `收合含 ${label} 的比較解釋`
+                        : pickKey === key
+                          ? isEn
+                            ? `${label} selected; tap another candidate`
+                            : `已選 ${label}；再選另一手`
+                          : pickKey
+                            ? isEn
+                              ? `Compare with ${label}`
+                              : `與 ${label} 比較`
+                            : isEn
+                              ? `Select ${label} for comparison`
+                              : `選 ${label} 作為比較一手`
                     }
                     title={
                       explainOpen
                         ? isEn
-                          ? 'Hide explanation'
-                          : '收合解釋'
-                        : isEn
-                          ? 'Explain this candidate'
-                          : '解釋此候選著手'
+                          ? 'Hide comparison'
+                          : '收合比較'
+                        : pickKey === key
+                          ? isEn
+                            ? 'Selected — tap again to cancel'
+                            : '已選取 — 再點取消'
+                          : pickKey
+                            ? isEn
+                              ? 'Compare with the selected candidate'
+                              : '與已選著手比較'
+                            : isEn
+                              ? 'Select first candidate, then another'
+                              : '先選一手，再選另一手比較'
                     }
                     onFocus={event => { if (event.currentTarget.matches(':focus-visible')) onHover(move); }}
                     onBlur={clearPreviewOnBlur}
-                    onClick={() => setOpenExplain(explainOpen ? null : { nodeId, key })}
+                    onClick={() => onExplainToggle(key)}
                   >
                     {isEn ? '?' : '解'}
                   </button>
@@ -396,10 +464,10 @@ export const CandidateMoveList: React.FC<CandidateMoveListProps> = ({ hoveredKey
                   className={explainOpen ? 'cl-explain' : undefined}
                   data-candidate-explain={explainOpen ? key : undefined}
                 >
-                  {explainOpen && (
+                  {explainOpen && pairMoves && (
                     <MoveExplainBody
                       compact
-                      preferredNegative={move}
+                      compareMoves={pairMoves}
                     />
                   )}
                 </div>

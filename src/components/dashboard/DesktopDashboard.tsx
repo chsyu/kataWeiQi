@@ -1547,7 +1547,9 @@ export const DesktopDashboard: React.FC<DesktopDashboardProps> = (props) => {
                       </button>
                     </div>
                     <div className="section-body move-explain-panel-scroll">
-                      {moveExplainOpen && <MoveExplainBody showHeader preferredNegative={null} />}
+                      {moveExplainOpen && (
+                        <MoveExplainBody showHeader allowPairPicker preferredNegative={null} />
+                      )}
                     </div>
                   </div>
                 )}
