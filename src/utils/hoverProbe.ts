@@ -57,14 +57,23 @@ import { lineViolatesSuperko } from './treeSuperko';
 /** 桌機棋盤空點停留多久後才觸發勝負／PV 探測。 */
 export const HOVER_PROBE_DWELL_MS = 2000;
 
-/** 冷門點離樹分析的輕量 visits（不覆寫節點分析）。 */
-export const HOVER_PROBE_VISITS = 48;
+/** 探針被取消後，游標仍在原點時的短重試間隔（避免再等完整 dwell）。 */
+export const HOVER_PROBE_RETRY_MS = 350;
+
+/** 冷門點離樹分析的 visits（需夠深才能抽出多手 PV；不覆寫節點分析）。 */
+export const HOVER_PROBE_VISITS = 160;
 
 /** 冷門點探測的時間上限（毫秒）。 */
-export const HOVER_PROBE_MAX_TIME_MS = 1500;
+export const HOVER_PROBE_MAX_TIME_MS = 3500;
 
-/** 少於此長度的 PV 無法顯示「後續變化」，需離樹補算。 */
-export const HOVER_PROBE_MIN_USEFUL_PV = 2;
+/**
+ * 少於此長度的 PV 無法當成「有後續變化」。
+ * 門檻太低（例如 2）會走快路徑／停止補算，棋盤上往往只剩兩手編號。
+ */
+export const HOVER_PROBE_MIN_USEFUL_PV = 6;
+
+/** 探針離樹分析時 analysisPVLen 下限（含本手後的後續深度）。 */
+export const HOVER_PROBE_MIN_ANALYSIS_PV_LEN = 10;
 
 export type HoverProbeStatus = 'running' | 'ready' | 'error';
 

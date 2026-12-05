@@ -1648,8 +1648,11 @@ export const Layout: React.FC = () => {
   }, [currentNode.id, isAnalysisMode, runAnalysis]);
 
   // PV animation
+  // running 時若有佔位 move（短 PV 候選補算）也先顯示，補算完成後再被較長 PV 取代。
   const hoverProbeMove =
-    hoverProbe?.nodeId === currentNode.id && hoverProbe.status === 'ready' && hoverProbe.move
+    hoverProbe?.nodeId === currentNode.id &&
+    hoverProbe.move &&
+    (hoverProbe.status === 'ready' || hoverProbe.status === 'running')
       ? hoverProbe.move
       : null;
   // 優先權：列表 > 棋盤選點 > 探針；同座標才合併探針補算的長 PV。

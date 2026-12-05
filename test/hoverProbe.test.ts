@@ -85,13 +85,16 @@ describe('hoverProbe', () => {
     ).toBe('-1.5');
   });
 
-  it('treats one-move PV as needing expansion and prefers the richer line', () => {
+  it('treats short PV as needing expansion and prefers the richer line', () => {
     const short = sampleMove({ pv: ['C3'] });
-    const long = sampleMove({ pv: ['C3', 'Q16', 'D4'] });
+    const twoPly = sampleMove({ pv: ['C3', 'Q16'] });
+    const long = sampleMove({ pv: ['C3', 'Q16', 'D4', 'Q4', 'C4', 'D3'] });
     expect(candidatePvNeedsExpansion(short)).toBe(true);
+    // 僅兩手不算「有後續」——否則棋盤探針會停在兩步編號。
+    expect(candidatePvNeedsExpansion(twoPly)).toBe(true);
     expect(candidatePvNeedsExpansion(long)).toBe(false);
-    expect(preferRicherCandidatePv(short, long)?.pv).toEqual(['C3', 'Q16', 'D4']);
-    expect(preferRicherCandidatePv(long, short)?.pv).toEqual(['C3', 'Q16', 'D4']);
+    expect(preferRicherCandidatePv(short, long)?.pv).toEqual(long.pv);
+    expect(preferRicherCandidatePv(long, short)?.pv).toEqual(long.pv);
   });
 
   it('keeps an explicit candidate hover when the probe is for a different point', () => {

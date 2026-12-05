@@ -48,6 +48,7 @@ import { getTapConfirmAction, TAP_CONFIRM_TIMEOUT_MS, type TapConfirmPoint } fro
 import {
   formatHoverProbeLabel,
   HOVER_PROBE_DWELL_MS,
+  HOVER_PROBE_RETRY_MS,
 } from '../utils/hoverProbe';
 import { isValidMove } from '../utils/gameLogic';
 import { koReferenceBoard } from '../utils/positionHistory';
@@ -992,6 +993,15 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       hoverProbe.y === cursorPt.y &&
       (hoverProbe.status === 'running' || hoverProbe.status === 'ready')
   );
+  /** 同點探測被取消／失敗：以短間隔重試，避免再空等完整 2 秒 dwell。 */
+  const probeNeedsRetry = Boolean(
+    hoverProbe &&
+      cursorPt &&
+      hoverProbe.nodeId === currentNode.id &&
+      hoverProbe.x === cursorPt.x &&
+      hoverProbe.y === cursorPt.y &&
+      hoverProbe.status === 'error'
+  );
 
   // Desktop empty-point dwell: after 2s on a legal empty intersection, ask the
   // store for score + PV (candidate reuse or off-tree probe). Available in both
@@ -1044,10 +1054,14 @@ export const GoBoard: React.FC<GoBoardProps> = ({
       return;
     }
 
-    clearIfStaleProbe();
+    // 同點 error（含 canceled）不要清掉，否則重試旗標會丟；換點才清。
+    if (!probeNeedsRetry) {
+      clearIfStaleProbe();
+    }
 
     const x = cursorPt.x;
     const y = cursorPt.y;
+    const delayMs = probeNeedsRetry ? HOVER_PROBE_RETRY_MS : HOVER_PROBE_DWELL_MS;
     hoverProbeTimerRef.current = window.setTimeout(() => {
       hoverProbeTimerRef.current = null;
       const live = hoverProbeLiveRef.current;
@@ -1070,7 +1084,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
         return;
       }
       live.requestHoverProbe(x, y);
-    }, HOVER_PROBE_DWELL_MS);
+    }, delayMs);
 
     return () => {
       if (hoverProbeTimerRef.current !== null) {
@@ -1087,6 +1101,7 @@ export const GoBoard: React.FC<GoBoardProps> = ({
     isEditMode,
     isSelectingRegionOfInterest,
     probeCoversCursor,
+    probeNeedsRetry,
     scoringMode,
   ]);
 

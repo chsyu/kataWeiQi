@@ -30,6 +30,7 @@ import {
   candidatePvNeedsExpansion,
   findHoverProbeCandidate,
   HOVER_PROBE_MAX_TIME_MS,
+  HOVER_PROBE_MIN_ANALYSIS_PV_LEN,
   HOVER_PROBE_VISITS,
   shouldDeferIdleAnalysisForHoverProbe,
   simulateHoverProbeMove,
@@ -2291,7 +2292,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
             komi,
             rules,
             topK: Math.max(1, Math.min(state.settings.katagoTopK, 8)),
-            analysisPvLen: state.settings.katagoAnalysisPvLen,
+            // 探針必須帶出多手後續；不可被過低設定／淺搜壓成只剩兩手。
+            analysisPvLen: Math.max(
+              HOVER_PROBE_MIN_ANALYSIS_PV_LEN,
+              Math.min(state.settings.katagoAnalysisPvLen, 20),
+            ),
             visits,
             maxTimeMs,
             batchSize: Math.max(1, Math.min(state.settings.katagoBatchSize, 64)),
@@ -2338,7 +2343,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
       })
       .catch((err: unknown) => {
         if (isAnalysisCanceled(err)) {
-          set((s) => (ownsResult(s) ? { hoverProbe: null } : {}));
+          // 標記 canceled，讓 GoBoard 以短間隔重試（勿默默變 null 讓使用者空等完整 dwell）。
+          set((s) =>
+            ownsResult(s)
+              ? {
+                  hoverProbe: {
+                    nodeId: node.id,
+                    x,
+                    y,
+                    status: 'error',
+                    move: null,
+                    error: 'canceled',
+                  },
+                }
+              : {}
+          );
           return;
         }
         const message = err instanceof Error ? err.message : String(err);
